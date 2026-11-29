@@ -324,6 +324,7 @@
   [data-slot="tooltip-content"], [data-slot="tooltip-content"] *,
   [data-slot="sheet-overlay"], [data-slot="sheet-content"], [data-slot="sheet-content"] *,
   [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"],
+  [data-slot="popover-content"],
   [data-slot="select-content"], [data-slot="combobox-content"],
   [data-slot="dialog-overlay"], [data-slot="dialog-content"],
   .admin-bottom-nav, .admin-bottom-nav *

@@ -1,10 +1,6 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { FILTER_TRIGGER_CLASS } from "./filter-bar";
 import { adminDateSelectionLabel, type AdminDateRangeProps as Props } from "./AdminDateRangeFilter";
 import {
@@ -40,8 +36,27 @@ function formatBoxDate(date: string) {
   return `${day} ${ADMIN_MONTH_NAMES[(month || 1) - 1].slice(0, 3)} ${year}`;
 }
 
+/** "Senin, 22 Agustus 2026" — the name a screen reader reads for a day (the button shows "22"). */
+const DAY_NAMES = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+function spokenDate(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  const weekday = DAY_NAMES[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  return `${weekday}, ${day} ${ADMIN_MONTH_NAMES[month - 1]} ${year}`;
+}
+
+/** The ISO date `days` away, in UTC, so a WIB day never shifts. */
+function addDays(date: string, days: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
 type CalendarMonthProps = {
   ym: string;
+  /** The day that takes Tab in this grid (roving tabindex); arrows move it. */
+  focusDate: string;
+  onFocusDate: (date: string) => void;
+  /** True while the keyboard is moving through the days: the focused day follows focusDate. */
+  keyboardInDays: React.RefObject<boolean>;
   today: string;
   start: string;
   end: string;
@@ -60,6 +75,9 @@ function CalendarMonth({
   onHover,
   onPick,
   isDisabled,
+  focusDate,
+  onFocusDate,
+  keyboardInDays,
 }: CalendarMonthProps) {
   const weeks = adminMonthGrid(ym);
   // While an end is being chosen, the not-yet-committed hover previews the range.
@@ -74,7 +92,30 @@ function CalendarMonth({
           </span>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-y-1">
+      {/* One tab stop for the calendar; arrows move a day or a week, Home/End the row.
+          A labelled group: the ARIA date-table role would also need rows and cells. */}
+      <div
+        role="group"
+        data-day-grid
+        aria-label={`${ADMIN_MONTH_NAMES[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}`}
+        className="grid grid-cols-7 gap-y-1"
+        onKeyDown={(event) => {
+          const target = event.target as HTMLElement;
+          const date = target.dataset.date;
+          if (!date) return;
+          // Rows start on Sunday (ADMIN_WEEKDAY_NAMES, adminMonthGrid): Home/End stay in the row.
+          const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+          const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -weekday, End: 6 - weekday };
+          if (!(event.key in step)) return;
+          event.preventDefault();
+          const next = addDays(date, step[event.key]);
+          if (next > today) return;
+          // Set before the move: a month change unmounts the focused day, which
+          // would otherwise leave nothing to say focus belongs in the calendar.
+          keyboardInDays.current = true;
+          onFocusDate(next);
+        }}
+      >
         {weeks.flat().map((date, index) => {
           if (!date) return <span key={`blank-${index}`} aria-hidden="true" />;
           const day = Number(date.slice(-2));
@@ -89,9 +130,17 @@ function CalendarMonth({
             <button
               key={date}
               type="button"
-              disabled={disabled}
-              onClick={() => onPick(date)}
+              // Focusable while disabled (aria-disabled, not disabled): the arrows can
+              // cross a day the span cap forbids without stranding the focus on it.
+              aria-disabled={disabled || undefined}
+              data-date={date}
+              tabIndex={date === focusDate ? 0 : -1}
+              ref={date === focusDate ? (element) => { if (element && keyboardInDays.current && element.ownerDocument.activeElement !== element) element.focus(); } : undefined}
+              onClick={() => { if (!disabled) onPick(date); }}
               onMouseEnter={() => onHover(date)}
+              onFocus={() => { onHover(date); if (date !== focusDate) onFocusDate(date); }}
+              onBlur={(event) => { if (!event.relatedTarget?.closest?.("[data-day-grid]")) keyboardInDays.current = false; }}
+              aria-label={`${spokenDate(date)}${isToday ? ", hari ini" : ""}`}
               aria-pressed={isStart || isEnd}
               className={[
                 "mx-auto grid h-8 w-8 place-items-center rounded-lg text-xs tabular-nums transition-colors",
@@ -127,6 +176,7 @@ export function AdminDateRangePanel({
   const [draftStart, setDraftStart] = React.useState(value.start);
   const [draftEnd, setDraftEnd] = React.useState(value.end);
   const [hover, setHover] = React.useState("");
+  const [focusDate, setFocusDate] = React.useState(value.end || value.start || formatJakartaDate(new Date()));
 
   const today = formatJakartaDate(new Date());
   // Left month; the right is always the next one. Opens on the month that
@@ -143,11 +193,16 @@ export function AdminDateRangePanel({
       setDraftEnd(value.end);
       setHover("");
       setViewMonth(adminMonthOf(value.end || value.start || today));
+      setFocusDate(value.end || value.start || today);
     }
   }, [open, value.start, value.end, today]);
 
   const presets = ADMIN_DATE_FILTER_OPTIONS.filter(
     (option) => !hiddenPresets.includes(option.value),
+  );
+  // The preset list's one tab stop: the active preset, else the first.
+  const [presetFocus, setPresetFocus] = React.useState(
+    () => (presets.some((option) => option.value === value.filter) ? value.filter : presets[0]?.value ?? ""),
   );
 
   const draft = resolveAdminDateSelection(ADMIN_CUSTOM_DATE_FILTER, {
@@ -200,8 +255,42 @@ export function AdminDateRangePanel({
   // Never let the left month sit in the future; the right may reach today.
   const canGoNext = rightMonth <= adminMonthOf(today);
 
+  // How many months are on screen: two from `sm`, one on a phone.
+  const [monthsShown, setMonthsShown] = React.useState(2);
+  React.useEffect(() => {
+    const media = window.matchMedia("(min-width: 640px)");
+    const update = () => setMonthsShown(media.matches ? 2 : 1);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const lastShown = shiftAdminMonth(viewMonth, monthsShown - 1);
+
+  // The arrows can walk the focus out of the months on screen: follow it.
+  const moveFocus = (date: string) => {
+    setFocusDate(date);
+    const month = adminMonthOf(date);
+    if (month < viewMonth) setViewMonth(month);
+    else if (month > lastShown) setViewMonth(shiftAdminMonth(month, -(monthsShown - 1)));
+  };
+
+  // Paging the months keeps the calendar's one tab stop inside them: the same
+  // day of the month in the first month shown, never past today.
+  const pageMonths = (by: number) => {
+    const next = shiftAdminMonth(viewMonth, by);
+    setViewMonth(next);
+    const day = focusDate.slice(8);
+    const candidate = `${next}-${day}`;
+    const lastDay = new Date(Date.UTC(Number(next.slice(0, 4)), Number(next.slice(5)), 0)).getUTCDate();
+    const clamped = Number(day) > lastDay ? `${next}-${String(lastDay).padStart(2, "0")}` : candidate;
+    setFocusDate(clamped > today ? today : clamped);
+  };
+
+  const keyboardInDays = React.useRef(false);
   const monthProps = {
     today,
+    keyboardInDays,
+    onFocusDate: moveFocus,
     start: draftStart,
     end: draftEnd,
     hover,
@@ -211,12 +300,14 @@ export function AdminDateRangePanel({
   };
 
   return (
-    <DropdownMenu
+    // A popover, not a menu: it holds a calendar, fields and buttons, which a
+    // role="menu" container hides from the arrow keys and misnames.
+    <Popover
       open={open}
       onOpenChange={(next) => {
         // Open rightward from the trigger's left edge when the panel fits;
         // otherwise line its right edge up with the trigger. Where neither
-        // fits (a phone), Radix shifts it inside the 16px collision gutter.
+        // fits (a phone), Base UI shifts it inside the 16px collision gutter.
         // 704 is the panel's 44rem cap below.
         const trigger = triggerRef.current?.getBoundingClientRect();
         if (next && trigger) {
@@ -226,7 +317,7 @@ export function AdminDateRangePanel({
         setOpen(next);
       }}
     >
-      <DropdownMenuTrigger disabled={disabled} render={<button
+      <PopoverTrigger disabled={disabled} render={<button
           ref={triggerRef}
           type="button"
           disabled={disabled}
@@ -234,21 +325,44 @@ export function AdminDateRangePanel({
           <CalendarDays className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{adminDateSelectionLabel(value)}</span>
           <ChevronDown className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
-        </DropdownMenuTrigger>
-      <DropdownMenuContent
+        </PopoverTrigger>
+      <PopoverContent
         align={align}
         collisionPadding={16}
-        className="w-[min(44rem,calc(100vw-2rem))] p-0"
+        aria-label="Pilih periode"
+        className="w-[min(44rem,calc(100vw-2rem))] gap-0 p-0"
       >
         <div className="grid grid-cols-1 gap-0 sm:grid-cols-[11rem_1fr]">
-          <div className="max-h-56 overflow-y-auto border-b border-slate-200 p-1.5 sm:max-h-none sm:border-b-0 sm:border-r">
+          {/* The presets apply on Enter or a click (a radio group would apply one on
+              every arrow press and close the popup): a list of buttons with one tab
+              stop, the arrows moving between them, the active one pressed. */}
+          <div
+            role="group"
+            aria-label="Periode cepat"
+            className="grid max-h-56 grid-cols-1 content-start gap-0 overflow-y-auto border-b border-slate-200 p-1.5 sm:max-h-none sm:border-b-0 sm:border-r"
+            onKeyDown={(event) => {
+              const keys: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+              if (!(event.key in keys) && event.key !== "Home" && event.key !== "End") return;
+              const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-preset]")];
+              const index = buttons.indexOf(event.target as HTMLButtonElement);
+              if (index < 0) return;
+              event.preventDefault();
+              const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + keys[event.key] + buttons.length) % buttons.length;
+              setPresetFocus(buttons[next].dataset.preset!);
+              buttons[next].focus();
+            }}
+          >
             {presets.map((option) => {
               const active = value.filter === option.value;
               return (
                 <button
                   key={option.value}
                   type="button"
+                  data-preset={option.value}
+                  aria-pressed={active}
+                  tabIndex={option.value === presetFocus ? 0 : -1}
                   onClick={() => choosePreset(option.value)}
+                  onFocus={() => setPresetFocus(option.value)}
                   className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors hover:bg-slate-100 ${
                     active ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-700"
                   }`}
@@ -265,14 +379,9 @@ export function AdminDateRangePanel({
 
           <div className="p-3">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setViewMonth(shiftAdminMonth(viewMonth, -1))}
-                className="grid size-7 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100"
-                aria-label="Bulan sebelumnya"
-              >
-                <ChevronLeft className="size-4" aria-hidden="true" />
-              </button>
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => pageMonths(-1)} aria-label="Bulan sebelumnya">
+                <ChevronLeft aria-hidden="true" />
+              </Button>
               <div className="flex flex-1 items-center justify-around gap-2 text-xs font-semibold text-slate-900">
                 <span>
                   {ADMIN_MONTH_NAMES[Number(viewMonth.slice(5)) - 1]} {viewMonth.slice(0, 4)}
@@ -281,22 +390,16 @@ export function AdminDateRangePanel({
                   {ADMIN_MONTH_NAMES[Number(rightMonth.slice(5)) - 1]} {rightMonth.slice(0, 4)}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => canGoNext && setViewMonth(shiftAdminMonth(viewMonth, 1))}
-                disabled={!canGoNext}
-                className="grid size-7 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
-                aria-label="Bulan berikutnya"
-              >
-                <ChevronRight className="size-4" aria-hidden="true" />
-              </button>
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => canGoNext && pageMonths(1)} disabled={!canGoNext} aria-label="Bulan berikutnya">
+                <ChevronRight aria-hidden="true" />
+              </Button>
             </div>
 
             <div className="flex gap-5">
-              <CalendarMonth ym={viewMonth} {...monthProps} />
+              <CalendarMonth ym={viewMonth} focusDate={focusDate} {...monthProps} />
               {/* Two months on desktop; one on a phone, navigated by the arrows. */}
               <div className="hidden flex-1 sm:block">
-                <CalendarMonth ym={rightMonth} {...monthProps} />
+                <CalendarMonth ym={rightMonth} focusDate={focusDate} {...monthProps} />
               </div>
             </div>
 
@@ -341,7 +444,7 @@ export function AdminDateRangePanel({
             </p>
           </div>
         </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   );
 }

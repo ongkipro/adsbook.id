@@ -33,7 +33,7 @@ export function adminDateSelectionLabel(value: AdminDateSelection) {
     : "Rentang tanggal";
 }
 
-// The presets and two-month calendar (AdminDateRangePanel, a Base UI Menu)
+// The presets and two-month calendar (AdminDateRangePanel, a Base UI Popover)
 // load on the first click; until then a plain button with the same face shows
 // the period in force. The dashboard and Insights render this above the fold.
 const AdminDateRangePanel = React.lazy(() => import("./AdminDateRangePanel").then((module) => ({ default: module.AdminDateRangePanel })));
@@ -44,7 +44,7 @@ export function AdminDateRangeFilter(props: AdminDateRangeProps) {
     <button
       type="button"
       disabled={props.disabled}
-      aria-haspopup="menu"
+      aria-haspopup="dialog"
       aria-expanded={false}
       className={`${FILTER_TRIGGER_CLASS} ${props.className ?? ""}`}
       onClick={onClick}
