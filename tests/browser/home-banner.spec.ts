@@ -1,4 +1,7 @@
-// R1b: the manual home banner from "Tampilan toko", end to end on a seeded store.
+// R1b: the old draft/publish home banner (/admin/content/tampilan), end to end on
+// a seeded store. Owner and admin are sent to Tema › Atur beranda (REVIEW-2026-11-28
+// F-5); the advertiser, who has no Tema menu, keeps this page, so it is driven
+// as an advertiser here.
 //   1. A banner saved to the draft is invisible to buyers; the signed-in preview
 //      shows it (private, no-store, noindex) and the publish stores exactly the
 //      slides the preview rendered.
@@ -7,7 +10,7 @@
 //   3. A store's banner image does not exist on another store's host.
 //   4. Removing the banner returns the hero to the catalogue rotation.
 import { expect, test, type Page } from "@playwright/test";
-import { origin, owner, TENANTS } from "./tenants.ts";
+import { origin, owner, PLATFORM, TENANTS } from "./tenants.ts";
 
 const [store, other] = TENANTS;
 
@@ -18,6 +21,38 @@ async function signIn(page: Page, slug: string) {
   await page.getByLabel("Password", { exact: true }).fill(creds.password);
   await page.getByRole("button", { name: "Masuk" }).click();
   await page.waitForURL(/\/admin\//);
+}
+
+/**
+ * The store's advertiser in a context of its own (two sessions never share a
+ * cookie jar): created by the owner on `ownerPage` once (a second run reuses
+ * it), temporary password replaced.
+ */
+async function advertiserPage(ownerPage: Page, slug: string) {
+  // One sign-in door (adsbook.id/masuk) finds a store by username: unique per store.
+  const username = `iklan_${slug.replace(/[^a-z0-9]/g, "")}`;
+  const call = (page: Page, path: string, method: string, body: unknown) =>
+    page.evaluate(async ([path, method, body]) => {
+      const response = await fetch(path as string, { method: method as string, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return { status: response.status, text: await response.text() };
+    }, [path, method, body] as const);
+  const created = await call(ownerPage, "/api/admin/access", "POST", { username, display_name: "Iklan Banner", role: "advertiser", password: "sementara-banner-1" });
+  expect([201, 409], created.text).toContain(created.status);
+  const page = await (await ownerPage.context().browser()!.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
+  const masuk = async (password: string) => {
+    await page.goto(`${PLATFORM}/masuk`);
+    await page.getByLabel("Email atau username").fill(username);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Masuk ke Dashboard →" }).click();
+    await page.waitForURL((url) => url.href.startsWith(`${origin(slug)}/admin/`), { timeout: 30_000 });
+  };
+  if (created.status === 201) {
+    await masuk("sementara-banner-1");
+    const changed = await call(page, "/api/admin/profile", "PUT", { username, current_password: "sementara-banner-1", new_password: "banner-fixture-123", confirm_password: "banner-fixture-123" });
+    expect(changed.status, changed.text).toBe(200);
+  }
+  await masuk("banner-fixture-123");
+  return page;
 }
 
 /** A 600x600 PNG drawn in the page, so the upload runs the real admin image pipeline. */
@@ -36,9 +71,28 @@ async function bannerFile(page: Page, colour: string) {
 
 const heroImages = (html: string) => [...html.matchAll(/aria-roledescription="slide"[\s\S]*?<img[^>]*?src="([^"]+)"/g)].map((match) => match[1]);
 
-test("a banner goes draft → exact private preview → publish, and is removed back to the catalogue", async ({ page, request }) => {
-  test.setTimeout(90_000);
-  await signIn(page, store.slug);
+test("a banner goes draft → exact private preview → publish, and is removed back to the catalogue", async ({ page: ownerPage, request }) => {
+  test.setTimeout(120_000);
+  // Owner and admin are sent to the one homepage editor.
+  await signIn(ownerPage, store.slug);
+  await ownerPage.goto(`${origin(store.slug)}/admin/content/tampilan`);
+  await ownerPage.waitForURL(/\/admin\/settings\/theme\/beranda$/);
+  const page = await advertiserPage(ownerPage, store.slug);
+  // The banner leads the hero only while its source is Otomatis: the page says so when it is not.
+  const theme = await ownerPage.evaluate(async () => (await (await fetch("/api/admin/settings/theme")).json()).data);
+  const saveTheme = (settings: unknown) => ownerPage.evaluate(async ([settings, accent]) => (await fetch("/api/admin/settings/theme", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save", accent, settings }) })).status, [settings, theme.accent] as const);
+  const original = theme.settings;
+  if (original?.sections?.hero) {
+    // The hero switched off: a banner published here would not show.
+    expect(await saveTheme({ ...original, sections: { ...original.sections, hero: { ...original.sections.hero, enabled: false } } })).toBe(200);
+    await page.goto(`${origin(store.slug)}/admin/content/tampilan`);
+    await expect(page.locator("[data-banner-hidden-note]")).toBeVisible();
+    expect(await saveTheme(original)).toBe(200);
+    await page.goto(`${origin(store.slug)}/admin/content/tampilan`);
+    await expect(page.locator("[data-banner-hidden-note]")).toHaveCount(original.sections.hero.enabled && original.sections.hero.source === "auto" ? 0 : 1);
+  } else {
+    throw new Error(`theme settings shape: ${JSON.stringify(theme).slice(0, 200)}`);
+  }
   // Start with no draft banner. The steps below remove only the published
   // banner, so the draft a previous run saved is left behind; the editor then
   // prefills it, the upload label shows that old image, and the check against
@@ -134,7 +188,7 @@ const TAGS = { meta: "123456789012345", gtm: "GTM-TESTR1B", googleAds: "AW-12345
 const PROVIDER_HOSTS = /^https:\/\/([^/]+\.)?(facebook\.net|facebook\.com|googletagmanager\.com|google-analytics\.com|googleadservices\.com|doubleclick\.net|google\.com|tiktok\.com|tiktokw\.us)\//;
 
 test("buyer ad tags load on the public home of a subscribed store and never on the banner preview", async ({ browser, page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   const base = origin(other.slug);
   await signIn(page, other.slug);
   const admin = (body: Record<string, unknown>) =>
@@ -149,15 +203,16 @@ test("buyer ad tags load on the public home of a subscribed store and never on t
     expect(await admin({ action: "save-google", google_tag_manager_id: TAGS.gtm, google_ads_conversion_id: TAGS.googleAds, google_ads_conversion_label: TAGS.googleLabel })).toBe(200);
     expect(await admin({ action: "save-tiktok", tiktok_pixel_id: TAGS.tiktok })).toBe(200);
 
-    // A draft banner to preview.
-    await page.goto(`${base}/admin/content/tampilan`);
-    await page.getByLabel("Pilih gambar banner").setInputFiles(await bannerFile(page, "#047857"));
-    await page.getByRole("button", { name: "Unggah gambar" }).click();
-    await expect(page.getByText(/^Gambar: \/media\/content\//)).toBeVisible();
-    await page.getByLabel("Teks alternatif (wajib)").fill("Banner uji pelacakan");
-    await page.getByRole("button", { name: /banner draft$/ }).first().click();
-    await expect(page.locator('[data-publish-op="insert-first"]')).toBeVisible();
-    const previewHref = (await page.locator('[data-publish-op="insert-first"]').getByRole("link", { name: "Pratinjau" }).getAttribute("href"))!;
+    // A draft banner to preview, made by the advertiser (owner and admin are sent to Atur beranda).
+    const ads = await advertiserPage(page, other.slug);
+    await ads.goto(`${base}/admin/content/tampilan`);
+    await ads.getByLabel("Pilih gambar banner").setInputFiles(await bannerFile(ads, "#047857"));
+    await ads.getByRole("button", { name: "Unggah gambar" }).click();
+    await expect(ads.getByText(/^Gambar: \/media\/content\//)).toBeVisible();
+    await ads.getByLabel("Teks alternatif (wajib)").fill("Banner uji pelacakan");
+    await ads.getByRole("button", { name: /banner draft$/ }).first().click();
+    await expect(ads.locator('[data-publish-op="insert-first"]')).toBeVisible();
+    const previewHref = (await ads.locator('[data-publish-op="insert-first"]').getByRole("link", { name: "Pratinjau" }).getAttribute("href"))!;
 
     /** Loads `url` in `context`, answering every provider and relay request locally; returns html and what was attempted. */
     const visit = async (context: import("@playwright/test").BrowserContext, url: string) => {

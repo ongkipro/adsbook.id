@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
-import { ImagePlus, LoaderCircle, RefreshCw, Trash2 } from "lucide-react";
+import { ImagePlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "../ui/badge";
 import { Button, buttonVariants } from "../ui/button";
 import { Input } from "../ui/input";
@@ -670,12 +670,13 @@ export function ProductForm({
                   )}
                   {uploading && (
                     <span className="absolute inset-0 flex items-center justify-center bg-white/80">
-                      <LoaderCircle className="size-6 animate-spin text-emerald-700" aria-hidden="true" />
+                      <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
                     </span>
                   )}
                 </button>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-800">
+                  {/* The upload's progress is announced from here: the spinner sits inside a labelled button. */}
+                  <p className="text-sm font-medium text-slate-800" role="status">
                     {uploading
                       ? "Mengunggah foto…"
                       : imageUrl

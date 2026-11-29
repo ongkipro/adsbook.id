@@ -415,7 +415,7 @@ export default function LandingPageCatalog({ initialPages }: { initialPages?: La
       <Card className="border border-slate-200 shadow-xs overflow-hidden">
         <CardContent className="p-0">
           {loading ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-12 text-slate-500">
+            <div className="flex flex-col items-center justify-center gap-2 py-12 text-slate-500" role="status">
               <Loader2 className="size-6 animate-spin text-slate-500" aria-hidden="true" />
               <span className="text-xs font-medium">Memuat katalog landing page...</span>
             </div>

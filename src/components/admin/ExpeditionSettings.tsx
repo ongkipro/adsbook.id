@@ -24,6 +24,7 @@ import { courierDisplayName } from '../../lib/courier-names';
 import { INDONESIAN_PROVINCES } from '../../lib/province';
 import { RadioGroup, RadioGroupOption, RADIO_SEGMENT_TRACK } from '@/components/ui/radio-group';
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 
 const PROVINCE_NAMES = new Map(INDONESIAN_PROVINCES.map((province) => [province.code, province.name]));
 const provinceLabel = (code: string) => PROVINCE_NAMES.get(code) ?? code;
@@ -104,7 +105,7 @@ function Toggle({ checked, disabled, pending, label, onChange }: {
 }) {
   return (
     <div className="flex items-center gap-2">
-      {pending && <LoaderCircleIcon className="size-4 animate-spin text-slate-400" aria-hidden="true" />}
+      {pending && <Spinner className="text-slate-400" aria-label="Menyimpan" />}
       <Switch
         checked={checked}
         disabled={disabled || pending}
