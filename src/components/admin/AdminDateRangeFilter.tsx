@@ -44,7 +44,7 @@ export function AdminDateRangeFilter(props: AdminDateRangeProps) {
     <button
       type="button"
       disabled={props.disabled}
-      aria-haspopup="menu"
+      aria-haspopup="dialog"
       aria-expanded={false}
       className={`${FILTER_TRIGGER_CLASS} ${props.className ?? ""}`}
       onClick={onClick}

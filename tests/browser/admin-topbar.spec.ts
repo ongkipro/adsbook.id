@@ -38,7 +38,17 @@ for (const width of [1366, 390]) {
     // Notifications: the bell opens its panel with a heading and the mute switch.
     await page.getByRole("button", { name: /^Notifikasi/ }).click();
     await expect(page.getByText("Notifikasi", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^(Bisukan|Bunyikan) notifikasi$/ })).toBeVisible();
+    const mute = page.getByRole("menuitem", { name: /^(Bisukan|Bunyikan) notifikasi$/ });
+    await expect(mute).toBeVisible();
+    // Every action in the panel is a menu item: the arrow keys reach the mute switch,
+    // and choosing it keeps the panel open.
+    for (let step = 0; step < 6 && !(await mute.evaluate((el) => el === document.activeElement)); step += 1) await page.keyboard.press("ArrowDown");
+    await expect(mute).toBeFocused();
+    const before = await mute.getAttribute("aria-label");
+    await page.keyboard.press("Enter");
+    await expect(mute).not.toHaveAttribute("aria-label", before!);
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
 
@@ -93,10 +103,16 @@ test("Dashboard filters load their list on first click and still filter", async 
 
   // The date range opens its presets on the first click and applies one.
   await page.getByRole("button", { name: /hari|Hari ini|Kemarin|Rentang|minggu|bulan/i }).first().click();
-  const preset = page.getByRole("button", { name: "Kemarin", exact: true });
+  const preset = page.getByRole("radio", { name: "Kemarin", exact: true });
   await expect(preset).toBeVisible();
+  // A popover with a named day grid: every day carries its full date, and the arrows move one day.
+  const today = page.getByRole("button", { name: /, hari ini$/ });
+  await expect(today).toHaveAttribute("tabindex", "0");
+  await today.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("[data-day-grid] button:focus")).toHaveAttribute("aria-label", /^\w+, \d+ \w+ \d{4}$/);
   await preset.click();
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);
   await expect(page.locator("section[aria-label='Date range dan pembanding'] button").first()).toContainText("Kemarin");
 });
 
