@@ -6,6 +6,8 @@ import {
   ChartNoAxesCombined,
   Boxes,
   CircleUserRound,
+  Images,
+  PanelsTopLeft,
   Download,
   ClipboardCheck,
   CreditCard,
@@ -91,8 +93,13 @@ export const adminNavGroups: AdminNavGroup[] = [
         description: "Produk, varian, dan landing page",
         icon: Package,
         keywords: "products produk katalog varian stock landing pages tampilan toko banner beranda",
+        // The storefront content pages had no link anywhere (REVIEW-2026-11-28 F-5):
+        // they sit under Katalog for every role that may open them, advertiser
+        // included, who has no Tema menu.
         children: [
           { href: "/admin/landing-pages", label: "Landing page", icon: FilePenLine },
+          { href: "/admin/content/tampilan", label: "Banner beranda", icon: PanelsTopLeft },
+          { href: "/admin/content", label: "Konten & media", icon: Images },
         ],
       },
     ],
@@ -313,8 +320,7 @@ function navGroupsForRole(role: AdminRole) {
   const visibleIds = role === "admin"
     ? new Set(adminNavGroups.flatMap((group) => group.items.map((item) => item.id)))
     : role === "advertiser"
-      // "content" was here too, but no group defines that id any more - the page is
-      // deliberately off the menu and reached from Pengaturan > Toko.
+      // The content pages are Katalog children (REVIEW-2026-11-28 F-5).
       ? new Set(["dashboard", "products", "analytics", "ads"])
       : new Set(["dashboard", "orders", "shipping", "scoring"]);
   return adminNavGroups
