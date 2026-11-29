@@ -78,7 +78,7 @@ test("dashboard SSR renders KPIs with low CLS, single-fetch rankings, and URL-pe
 
   // Switching preset & compare updates URL query and uses the single combined endpoint.
   await page.locator("section[aria-label='Date range dan pembanding'] button").first().click();
-  await page.getByRole("radio", { name: "Kemarin", exact: true }).click();
+  await page.locator('[data-slot="popover-content"]').getByRole("button", { name: "Kemarin", exact: true }).click();
   await page.waitForFunction(() => new URL(window.location.href).searchParams.get("preset") === "yesterday");
   await page.waitForLoadState("networkidle");
 

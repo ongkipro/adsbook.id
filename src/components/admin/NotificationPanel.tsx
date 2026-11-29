@@ -91,6 +91,7 @@ export function NotificationPanel({
               closeOnClick={false}
               onClick={onToggleMuted}
               aria-label={muted ? "Bunyikan notifikasi" : "Bisukan notifikasi"}
+              label={muted ? "Bunyikan notifikasi" : "Bisukan notifikasi"}
               title={muted ? "Bunyikan notifikasi" : "Bisukan notifikasi"}
               className="size-8 justify-center px-0 text-slate-500"
             >

@@ -82,6 +82,7 @@ test("admin popups and containers avoid lingering click-away borders and decorat
     "src/components/ui/dropdown-menu.tsx",
     "src/components/ui/select.tsx",
     "src/components/ui/dialog.tsx",
+    "src/components/ui/popover.tsx",
   ]) {
     const src = readFileSync(popupFile, "utf8");
     // One shared rule (final-focus.ts): a close made in code must not drop a keyboard user on <body>.

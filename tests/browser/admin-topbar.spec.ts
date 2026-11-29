@@ -89,7 +89,7 @@ test("Dashboard filters load their list on first click and still filter", async 
   await page.goto(`${STORE}/admin/dashboard`);
   await page.waitForFunction(() => [...document.querySelectorAll("astro-island")].every((el) => !el.hasAttribute("ssr")));
   const loaded = (name: string) => scripts.some((url) => new RegExp(`/${name}\\.`).test(url));
-  expect(["dropdown-menu", "AdminDateRangePanel", "FilterSelectMenu", "AccountMenu", "NotificationPanel"].filter(loaded), "no menu code with the first paint").toEqual([]);
+  expect(["dropdown-menu", "popover", "AdminDateRangePanel", "FilterSelectMenu", "AccountMenu", "NotificationPanel"].filter(loaded), "no menu or popover code with the first paint").toEqual([]);
 
   // Pembanding: the first click opens the list; a pick closes it and shows the choice.
   const compare = page.locator("#dashboard-compare");
@@ -103,16 +103,36 @@ test("Dashboard filters load their list on first click and still filter", async 
 
   // The date range opens its presets on the first click and applies one.
   await page.getByRole("button", { name: /hari|Hari ini|Kemarin|Rentang|minggu|bulan/i }).first().click();
-  const preset = page.getByRole("radio", { name: "Kemarin", exact: true });
+  const popup = page.locator('[data-slot="popover-content"]');
+  const preset = popup.getByRole("button", { name: "Kemarin", exact: true });
   await expect(preset).toBeVisible();
-  // A popover with a named day grid: every day carries its full date, and the arrows move one day.
-  const today = page.getByRole("button", { name: /, hari ini$/ });
+  // Presets: the arrows move between them without applying one or closing the popup.
+  const presets = popup.locator("button[data-preset]");
+  await expect(presets.and(page.locator('[tabindex="0"]'))).toHaveCount(1);
+  await presets.and(page.locator('[tabindex="0"]')).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(popup).toBeVisible();
+  await expect(presets.and(page.locator(":focus"))).toHaveCount(1);
+  // The day grid: one tab stop, each day named in full, the arrows move a day, Home/End stay in the row.
+  const today = popup.getByRole("button", { name: /, hari ini$/ });
   await expect(today).toHaveAttribute("tabindex", "0");
   await today.focus();
   await page.keyboard.press("ArrowLeft");
-  await expect(page.locator("[data-day-grid] button:focus")).toHaveAttribute("aria-label", /^\w+, \d+ \w+ \d{4}$/);
+  const focused = popup.locator("[data-day-grid] button:focus");
+  await expect(focused).toHaveAttribute("aria-label", /^\w+, \d+ \w+ \d{4}$/);
+  await page.keyboard.press("Home");
+  await expect(focused).toHaveAttribute("aria-label", /^Minggu, /);
+  await page.keyboard.press("End");
+  await expect(focused).toHaveAttribute("aria-label", /^Sabtu, /);
+  // Paging back a month keeps one day in the tab order.
+  await popup.getByRole("button", { name: "Bulan sebelumnya" }).click();
+  await expect(popup.locator('[data-day-grid] button[tabindex="0"]')).toHaveCount(1);
   await preset.click();
-  await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);
+  await expect(popup).toHaveCount(0);
+  // The active preset, clicked again, still closes the popup.
+  await page.locator("section[aria-label='Date range dan pembanding'] button").first().click();
+  await popup.getByRole("button", { name: "Kemarin", exact: true }).click();
+  await expect(popup).toHaveCount(0);
   await expect(page.locator("section[aria-label='Date range dan pembanding'] button").first()).toContainText("Kemarin");
 });
 

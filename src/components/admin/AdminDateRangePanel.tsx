@@ -1,7 +1,6 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { RadioGroup, RadioGroupOption } from "@/components/ui/radio-group";
 import { FILTER_TRIGGER_CLASS } from "./filter-bar";
 import { adminDateSelectionLabel, type AdminDateRangeProps as Props } from "./AdminDateRangeFilter";
 import {
@@ -56,6 +55,8 @@ type CalendarMonthProps = {
   /** The day that takes Tab in this grid (roving tabindex); arrows move it. */
   focusDate: string;
   onFocusDate: (date: string) => void;
+  /** True while the keyboard is moving through the days: the focused day follows focusDate. */
+  keyboardInDays: React.RefObject<boolean>;
   today: string;
   start: string;
   end: string;
@@ -76,6 +77,7 @@ function CalendarMonth({
   isDisabled,
   focusDate,
   onFocusDate,
+  keyboardInDays,
 }: CalendarMonthProps) {
   const weeks = adminMonthGrid(ym);
   // While an end is being chosen, the not-yet-committed hover previews the range.
@@ -90,7 +92,7 @@ function CalendarMonth({
           </span>
         ))}
       </div>
-      {/* One tab stop per month; arrows move a day or a week, Home/End the week.
+      {/* One tab stop for the calendar; arrows move a day or a week, Home/End the row.
           A labelled group: the ARIA date-table role would also need rows and cells. */}
       <div
         role="group"
@@ -101,12 +103,16 @@ function CalendarMonth({
           const target = event.target as HTMLElement;
           const date = target.dataset.date;
           if (!date) return;
+          // Rows start on Sunday (ADMIN_WEEKDAY_NAMES, adminMonthGrid): Home/End stay in the row.
           const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-          const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -((weekday + 6) % 7), End: 6 - ((weekday + 6) % 7) };
+          const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -weekday, End: 6 - weekday };
           if (!(event.key in step)) return;
           event.preventDefault();
           const next = addDays(date, step[event.key]);
           if (next > today) return;
+          // Set before the move: a month change unmounts the focused day, which
+          // would otherwise leave nothing to say focus belongs in the calendar.
+          keyboardInDays.current = true;
           onFocusDate(next);
         }}
       >
@@ -124,13 +130,16 @@ function CalendarMonth({
             <button
               key={date}
               type="button"
-              disabled={disabled}
+              // Focusable while disabled (aria-disabled, not disabled): the arrows can
+              // cross a day the span cap forbids without stranding the focus on it.
+              aria-disabled={disabled || undefined}
               data-date={date}
               tabIndex={date === focusDate ? 0 : -1}
-              ref={date === focusDate ? (element) => { if (element && element.ownerDocument.activeElement?.closest("[data-day-grid]")) element.focus(); } : undefined}
-              onClick={() => onPick(date)}
+              ref={date === focusDate ? (element) => { if (element && keyboardInDays.current && element.ownerDocument.activeElement !== element) element.focus(); } : undefined}
+              onClick={() => { if (!disabled) onPick(date); }}
               onMouseEnter={() => onHover(date)}
               onFocus={() => { onHover(date); if (date !== focusDate) onFocusDate(date); }}
+              onBlur={(event) => { if (!event.relatedTarget?.closest?.("[data-day-grid]")) keyboardInDays.current = false; }}
               aria-label={`${spokenDate(date)}${isToday ? ", hari ini" : ""}`}
               aria-pressed={isStart || isEnd}
               className={[
@@ -191,6 +200,10 @@ export function AdminDateRangePanel({
   const presets = ADMIN_DATE_FILTER_OPTIONS.filter(
     (option) => !hiddenPresets.includes(option.value),
   );
+  // The preset list's one tab stop: the active preset, else the first.
+  const [presetFocus, setPresetFocus] = React.useState(
+    () => (presets.some((option) => option.value === value.filter) ? value.filter : presets[0]?.value ?? ""),
+  );
 
   const draft = resolveAdminDateSelection(ADMIN_CUSTOM_DATE_FILTER, {
     customRange: { start: draftStart, end: draftEnd },
@@ -242,16 +255,41 @@ export function AdminDateRangePanel({
   // Never let the left month sit in the future; the right may reach today.
   const canGoNext = rightMonth <= adminMonthOf(today);
 
+  // How many months are on screen: two from `sm`, one on a phone.
+  const [monthsShown, setMonthsShown] = React.useState(2);
+  React.useEffect(() => {
+    const media = window.matchMedia("(min-width: 640px)");
+    const update = () => setMonthsShown(media.matches ? 2 : 1);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const lastShown = shiftAdminMonth(viewMonth, monthsShown - 1);
+
   // The arrows can walk the focus out of the months on screen: follow it.
   const moveFocus = (date: string) => {
     setFocusDate(date);
     const month = adminMonthOf(date);
     if (month < viewMonth) setViewMonth(month);
-    else if (month > shiftAdminMonth(viewMonth, 1)) setViewMonth(shiftAdminMonth(month, -1));
+    else if (month > lastShown) setViewMonth(shiftAdminMonth(month, -(monthsShown - 1)));
   };
 
+  // Paging the months keeps the calendar's one tab stop inside them: the same
+  // day of the month in the first month shown, never past today.
+  const pageMonths = (by: number) => {
+    const next = shiftAdminMonth(viewMonth, by);
+    setViewMonth(next);
+    const day = focusDate.slice(8);
+    const candidate = `${next}-${day}`;
+    const lastDay = new Date(Date.UTC(Number(next.slice(0, 4)), Number(next.slice(5)), 0)).getUTCDate();
+    const clamped = Number(day) > lastDay ? `${next}-${String(lastDay).padStart(2, "0")}` : candidate;
+    setFocusDate(clamped > today ? today : clamped);
+  };
+
+  const keyboardInDays = React.useRef(false);
   const monthProps = {
     today,
+    keyboardInDays,
     onFocusDate: moveFocus,
     start: draftStart,
     end: draftEnd,
@@ -269,7 +307,7 @@ export function AdminDateRangePanel({
       onOpenChange={(next) => {
         // Open rightward from the trigger's left edge when the panel fits;
         // otherwise line its right edge up with the trigger. Where neither
-        // fits (a phone), Radix shifts it inside the 16px collision gutter.
+        // fits (a phone), Base UI shifts it inside the 16px collision gutter.
         // 704 is the panel's 44rem cap below.
         const trigger = triggerRef.current?.getBoundingClientRect();
         if (next && trigger) {
@@ -295,21 +333,37 @@ export function AdminDateRangePanel({
         className="w-[min(44rem,calc(100vw-2rem))] gap-0 p-0"
       >
         <div className="grid grid-cols-1 gap-0 sm:grid-cols-[11rem_1fr]">
-          {/* The presets are one choice: a radio group (arrow keys, one tab stop). */}
-          <RadioGroup
+          {/* The presets apply on Enter or a click (a radio group would apply one on
+              every arrow press and close the popup): a list of buttons with one tab
+              stop, the arrows moving between them, the active one pressed. */}
+          <div
+            role="group"
             aria-label="Periode cepat"
-            value={value.filter === ADMIN_CUSTOM_DATE_FILTER ? null : value.filter}
-            onValueChange={(next) => choosePreset(String(next))}
-            className="max-h-56 content-start gap-0 overflow-y-auto border-b border-slate-200 p-1.5 sm:max-h-none sm:border-b-0 sm:border-r"
+            className="grid max-h-56 grid-cols-1 content-start gap-0 overflow-y-auto border-b border-slate-200 p-1.5 sm:max-h-none sm:border-b-0 sm:border-r"
+            onKeyDown={(event) => {
+              const keys: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+              if (!(event.key in keys) && event.key !== "Home" && event.key !== "End") return;
+              const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-preset]")];
+              const index = buttons.indexOf(event.target as HTMLButtonElement);
+              if (index < 0) return;
+              event.preventDefault();
+              const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + keys[event.key] + buttons.length) % buttons.length;
+              setPresetFocus(buttons[next].dataset.preset!);
+              buttons[next].focus();
+            }}
           >
             {presets.map((option) => {
               const active = value.filter === option.value;
               return (
-                <RadioGroupOption
+                <button
                   key={option.value}
-                  value={option.value}
-                  variant="bare"
-                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium hover:bg-slate-100 ${
+                  type="button"
+                  data-preset={option.value}
+                  aria-pressed={active}
+                  tabIndex={option.value === presetFocus ? 0 : -1}
+                  onClick={() => choosePreset(option.value)}
+                  onFocus={() => setPresetFocus(option.value)}
+                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors hover:bg-slate-100 ${
                     active ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-700"
                   }`}
                 >
@@ -318,14 +372,14 @@ export function AdminDateRangePanel({
                     aria-hidden="true"
                   />
                   <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                </RadioGroupOption>
+                </button>
               );
             })}
-          </RadioGroup>
+          </div>
 
           <div className="p-3">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <Button type="button" variant="ghost" size="icon-sm" onClick={() => setViewMonth(shiftAdminMonth(viewMonth, -1))} aria-label="Bulan sebelumnya">
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => pageMonths(-1)} aria-label="Bulan sebelumnya">
                 <ChevronLeft aria-hidden="true" />
               </Button>
               <div className="flex flex-1 items-center justify-around gap-2 text-xs font-semibold text-slate-900">
@@ -336,7 +390,7 @@ export function AdminDateRangePanel({
                   {ADMIN_MONTH_NAMES[Number(rightMonth.slice(5)) - 1]} {rightMonth.slice(0, 4)}
                 </span>
               </div>
-              <Button type="button" variant="ghost" size="icon-sm" onClick={() => canGoNext && setViewMonth(shiftAdminMonth(viewMonth, 1))} disabled={!canGoNext} aria-label="Bulan berikutnya">
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => canGoNext && pageMonths(1)} disabled={!canGoNext} aria-label="Bulan berikutnya">
                 <ChevronRight aria-hidden="true" />
               </Button>
             </div>
