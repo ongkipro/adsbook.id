@@ -4,33 +4,42 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
 import { HomeBannerEditor } from '../../../components/admin/HomeBannerEditor';
 import { resolveStorefrontTemplate } from '../../../lib/storefront-template';
+import { loadThemeSettings } from '../../../lib/storefront-theme';
 
 export const prerender = false;
 
-// R1b "Tampilan toko": the store's one template (read-only here) and the manual
-// home banner. Same roles as /admin/content (owner, admin, advertiser).
+// The old draft/publish home banner (R1b). Owner and admin edit the homepage in
+// Tema › Atur beranda, the one editor since 2026-11-24 (BUILD-LOG Entry 362), so
+// they are sent there (REVIEW-2026-11-28 F-5, owner's choice 2026-11-29). The
+// advertiser has no Tema menu and keeps this page, reached by URL.
+const role = Astro.locals.admin?.role;
+if (role === 'owner' || role === 'admin') return Astro.redirect('/admin/settings/theme/beranda', 302);
 const database = tenantDatabase(Astro.locals);
+// The banner published here leads the hero only while the hero is on and its
+// source is "Otomatis" in Atur beranda; say so rather than let a publish do nothing.
+const theme = await loadThemeSettings(database && typeof database === 'object' ? (database as D1Database) : undefined);
+const bannerShows = theme.sections.hero.enabled && theme.sections.hero.source === 'auto';
 const template = await resolveStorefrontTemplate(
   database && typeof database === 'object' ? (database as D1Database) : undefined,
   Astro.locals.tenant.storefrontTemplate,
 );
 const templateName = template.state === 'ready' ? template.definition.name : Astro.locals.tenant.storefrontTemplate;
-const role = Astro.locals.admin?.role;
-const mayChangeTemplate = role === 'owner' || role === 'admin';
 ---
 
-<AdminLayout title="Tampilan toko" activeMenu={mayChangeTemplate ? 'theme' : 'products'}>
+<AdminLayout title="Banner beranda" activeMenu="products">
   <section class="space-y-5">
     <AdminPageHeader
-      title="Tampilan toko"
-      description="Tema toko dan banner beranda. Tanpa AI: unggah gambar, pratinjau, lalu terbitkan."
+      title="Banner beranda"
+      description="Banner di beranda toko. Tanpa AI: unggah gambar, pratinjau, lalu terbitkan."
     />
     <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
       <p><span class="text-slate-500">Tema:</span> <span class="font-semibold text-slate-900">{templateName}</span></p>
-      {mayChangeTemplate && (
-        <a href="/admin/settings/theme" class="text-xs font-semibold text-blue-700 underline underline-offset-2">Atur di menu Tema</a>
-      )}
     </div>
+    {!bannerShows && (
+      <p role="note" class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" data-banner-hidden-note>
+        Banner dari halaman ini belum tampil di toko: pemilik toko mengatur bagian hero beranda {theme.sections.hero.enabled ? 'dengan produk pilihan atau gambar sendiri' : 'dalam keadaan nonaktif'}. Minta pemilik atau admin mengubah sumber hero ke "Otomatis" di Tema › Atur beranda.
+      </p>
+    )}
     <HomeBannerEditor client:load storeName={Astro.locals.tenant.name} />
   </section>
 </AdminLayout>

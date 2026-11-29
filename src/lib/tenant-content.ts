@@ -94,7 +94,7 @@ export function decideBannerPreview(input: {
     return { granted: true, published: null, notice: "Operasi pratinjau tidak dikenal." };
   }
   if (!input.row || String(input.row.version) !== input.version) {
-    return { granted: true, published: null, notice: "Konten berubah sejak dimuat. Muat ulang Tampilan toko, lalu buka pratinjau lagi." };
+    return { granted: true, published: null, notice: "Konten berubah sejak dimuat. Muat ulang halaman Banner beranda, lalu buka pratinjau lagi." };
   }
   const projected = projectPublishedBanner(input.row, input.op, input.seed);
   if (!projected.ok) return { granted: true, published: null, notice: bannerRefusalMessage(projected) };
