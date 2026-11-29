@@ -36,7 +36,8 @@ test("scoped roles see their complete workspace without privileged settings", ()
   );
   assert.deepEqual(
     advertiserItems.map((item) => item.id),
-    // No "content" item: the storefront content pages are Katalog children.
+    // "content" is deliberately absent: the storefront content editor is
+    // reachable at /admin/content and left out of the menu (ADR-018).
     ["dashboard", "products", "analytics", "ads"],
   );
   assert.equal(
@@ -141,15 +142,9 @@ test("Tema sits right above Plugin for owner and admin, opens its beranda page, 
     assert.equal(canAccessAdminRoute(role, "/api/admin/settings/theme"), false, `${role}: no API`);
   }
   assert.equal(isAdminNavHrefActive(`${THEME}/beranda`, THEME), true, "the beranda page lights Tema");
-  // The banner editor and the content workbench are Katalog children, reachable by
-  // every role that may open them (they had no link at all: REVIEW-2026-11-28 F-5).
-  for (const role of ["owner", "admin", "advertiser"] as const) {
-    const katalog = getVisibleNavGroups(role).flatMap((group) => group.items).find((item) => item.id === "products");
-    for (const href of ["/admin/content/tampilan", "/admin/content"]) {
-      assert.ok(katalog?.children?.some((child) => child.href === href), `${role}: ${href} under Katalog`);
-      assert.equal(canAccessAdminRoute(role, href), true, `${role} may open ${href}`);
-    }
-  }
+  // "Tampilan toko" left Katalog: the banner lives under Tema now.
+  const katalog = getVisibleNavGroups("owner").flatMap((group) => group.items).find((item) => item.id === "products");
+  assert.equal(katalog?.children?.some((child) => child.href === "/admin/content/tampilan"), false);
 });
 
 test("Pengaturan's rail lists only sections the role may open, and the sidebar's Pengaturan children are that same list", () => {

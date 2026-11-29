@@ -1,4 +1,4 @@
-// R1b: the manual home banner from "Banner beranda" (Katalog), end to end on a seeded store.
+// R1b: the manual home banner from "Tampilan toko", end to end on a seeded store.
 //   1. A banner saved to the draft is invisible to buyers; the signed-in preview
 //      shows it (private, no-store, noindex) and the publish stores exactly the
 //      slides the preview rendered.
