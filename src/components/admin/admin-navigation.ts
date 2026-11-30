@@ -354,3 +354,28 @@ export function getSearchableNavItems(role: AdminRole, catalogMode: CatalogMode 
     { ...profileNavItem, group: "Akun" },
   ];
 }
+
+/**
+ * The top bar's location: the menu item the page belongs to, then the page
+ * itself when it is a child of that item (Pesanan › Produk fisik). The page
+ * heading carries the title; the top bar says where it sits instead of
+ * repeating it. Falls back to the page title alone (a page off the menu).
+ */
+export function adminBreadcrumb(
+  groups: AdminNavGroup[],
+  activeMenu: string,
+  currentPath: string,
+  title: string,
+): Array<{ label: string; href?: string }> {
+  const item =
+    groups.flatMap((group) => group.items).find((candidate) => candidate.id === activeMenu) ??
+    [profileNavItem, statusNavItem].find((candidate) => candidate.id === activeMenu);
+  if (!item) return [{ label: title }];
+  const child = item.children?.find((candidate) => isAdminNavHrefActive(currentPath, candidate.href));
+  // A child may share the item's own href (Produk fisik is /admin/orders on a hybrid store).
+  if (child) return [{ label: item.label, href: item.href }, { label: child.label }];
+  // On the item's own page, or a page below it the menu does not list (an order,
+  // a product, Atur beranda under Tema: lit by NESTED_NAV_HREFS, not its own page).
+  const ownPage = new URL(currentPath, "https://admin.local").pathname === new URL(item.href, "https://admin.local").pathname;
+  return ownPage ? [{ label: item.label }] : [{ label: item.label, href: item.href }, { label: title }];
+}

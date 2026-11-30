@@ -25,6 +25,7 @@ import {
 } from "./AdminDateRangeFilter";
 import { Button, buttonVariants } from "../ui/button";
 import { DataTableShell } from "./DataTableShell";
+import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
 import { ExportCsvButton } from "./ExportCsvButton";
 import { SHIPPING_STATUS_LABELS } from "@/lib/shipping-status";
 import { FilterBar, FilterField, FilterSelect, SearchInput, type FilterOption } from "./filter-bar";
@@ -1337,47 +1338,7 @@ export function OrdersTable({
         </div>
       </section>
 
-      <nav
-        className="flex gap-2 overflow-x-auto pb-1"
-        aria-label="Filter cepat status order"
-      >
-        {statusFilters.map((filter) => {
-          const active = shippingFilter === filter.value;
-          return (
-            <button
-              key={filter.value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => {
-                setShippingFilter(filter.value);
-                setPage(1);
-              }}
-              className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
-                active
-                  ? "border-slate-950 bg-slate-950 text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-              }`}
-            >
-              {filter.value !== "all" && (
-                <span
-                  className={`size-2 shrink-0 rounded-full ${shippingStatusStyles[filter.value] || "bg-slate-400"}`}
-                  aria-hidden="true"
-                />
-              )}
-              {filter.label}
-              <span
-                className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-xs tabular-nums ${
-                  active
-                    ? "bg-white/20 text-white"
-                    : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {statusCounts[filter.value]}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
+
 
       {selectedOrderIds.length > 0 && (
         <section
@@ -1446,6 +1407,29 @@ export function OrdersTable({
       )}
 
       <DataTableShell
+        tabs={
+          // The status views of this list: shadcn Tabs (line), one band of the
+          // table's card. Each tab carries its count; the active one is the filter.
+          <Tabs
+            value={shippingFilter}
+            onValueChange={(value) => {
+              setShippingFilter(String(value));
+              setPage(1);
+            }}
+          >
+            <TabsList variant="line" aria-label="Status pesanan" className="h-11 gap-0">
+              {statusFilters.map((filter) => (
+                <TabsTrigger key={filter.value} value={filter.value} className="h-11 flex-none px-3">
+                  {filter.value !== "all" && (
+                    <span className={`size-2 shrink-0 rounded-full ${shippingStatusStyles[filter.value] || "bg-slate-400"}`} aria-hidden="true" />
+                  )}
+                  {filter.label}
+                  <span className="tabular-nums text-xs text-slate-500">{statusCounts[filter.value]}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        }
         toolbar={
           <FilterBar>
             <FilterField label="Cari pesanan" htmlFor="search-order" size="grow">
@@ -1520,9 +1504,6 @@ export function OrdersTable({
                 />
               </FilterField>
             </div>
-            <Button variant="outline" onClick={resetFilters} disabled={!hasFilters}>
-              <RotateCcw aria-hidden="true" /> Reset
-            </Button>
           </FilterBar>
         }
         meta={
@@ -1533,6 +1514,12 @@ export function OrdersTable({
                   ? "Memperbarui…"
                   : `Menampilkan ${firstVisibleOrder}–${lastVisibleOrder} dari ${pagination.totalItems} order`}
               </p>
+              {/* Reset sits with the count it changes, only while a filter is on (it used to take a row of its own, disabled). */}
+              {hasFilters && (
+                <Button type="button" variant="link" size="xs" className="px-0" onClick={resetFilters}>
+                  <RotateCcw aria-hidden="true" /> Hapus filter
+                </Button>
+              )}
               {updateNotice && (
                 <p className="text-xs font-medium text-blue-700" role="status">
                   {updateNotice}

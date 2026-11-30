@@ -12,12 +12,9 @@ const { id } = Astro.params;
   <div class="space-y-5">
     <AdminPageHeader
       title="Edit landing page"
-      description="Ubah konfigurasi dan layout halaman promosi."
-    >
-      <div slot="actions">
-        <a href="/admin/landing-pages" class="btn-secondary">Kembali</a>
-      </div>
-    </AdminPageHeader>
+      backHref="/admin/landing-pages"
+      backLabel="Landing page"
+    />
     {id ? <LandingPageEditor landingPageId={id} client:only="react" /> : null}
   </div>
 </AdminLayout>

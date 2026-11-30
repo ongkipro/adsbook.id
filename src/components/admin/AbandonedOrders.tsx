@@ -67,6 +67,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { DistrictCombobox, type DistrictOption } from "@/components/admin/DistrictCombobox";
 import { AdminRequestError, isSubscriptionError, SubscriptionLink } from "@/components/admin/subscription-error";
 import { RadioGroup, RadioGroupOption } from "@/components/ui/radio-group";
+import { DataTableShell } from "@/components/admin/DataTableShell";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type FollowUpStatus = "new" | "contacted" | "qualified" | "not_interested";
 type LeadKind = "all" | "physical" | "digital";
@@ -839,14 +841,26 @@ export function AbandonedOrders({ initialQuery = "", operator = "", splitByKind 
   );
 
   return (
-    <div className="space-y-4">
-      {/* No card title here: the page header above already names this screen and
-          describes it, so a second heading only cost vertical space. */}
-      <Card size="sm">
-        <CardContent>
-          {/* FilterBar/FilterField (DESIGN-SYSTEM.md §7.1), the same row as
-              OrdersTable: one label style, widths from `size`, and the row
-              wraps instead of overlapping. */}
+    // One card (DataTableShell): the status tabs, the filters, the count, the
+    // queue and its pages. Nothing floats between cards.
+    <>
+    <DataTableShell
+      tabs={
+        // The queue by follow-up status. Counts are the whole queue (the API
+        // ignores search, source and date for them).
+        <Tabs value={status} onValueChange={(value) => { setStatus(value as FollowUpStatus | "all"); setPage(1); }}>
+          <TabsList variant="line" aria-label="Status follow-up" className="h-11 gap-0" data-lead-status-chips>
+            {(["all", ...LEAD_FOLLOW_UP_STATUSES] as const).map((value) => (
+              <TabsTrigger key={value} value={value} className="h-11 flex-none px-3">
+                {value !== "all" && <span className={`size-2 shrink-0 rounded-full ${LEAD_FOLLOW_UP_TONE[value].dot}`} aria-hidden="true" />}
+                {value === "all" ? "Semua" : followUpLabels[value]}
+                {statusCounts?.[value] !== undefined && <span className="tabular-nums text-xs text-slate-500">{statusCounts[value]}</span>}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      }
+      toolbar={
           <FilterBar>
             <FilterField label="Cari lead" htmlFor="abandoned-search" size="lg">
               <SearchInput id="abandoned-search" value={search} onValueChange={(value) => { setSearch(value); setPage(1); }} placeholder="Produk, nama, WhatsApp, atau ABN" />
@@ -909,58 +923,51 @@ export function AbandonedOrders({ initialQuery = "", operator = "", splitByKind 
               })}
               title="Semua pesanan tertinggal dengan filter ini"
             />
-            {/* The count sits on the row's trailing edge, which is otherwise blank. */}
-            <p className="w-full text-xs font-medium text-muted-foreground sm:ml-auto sm:w-auto sm:pb-2.5" role="status" aria-live="polite">
-              {refreshing ? "Memperbarui pesanan tertinggal…" : `${pagination.totalItems} pesanan tertinggal`}
-            </p>
           </FilterBar>
-        </CardContent>
-      </Card>
-      {/* The queue by follow-up status: one chip per status with its count and colour.
-          Counts are the whole queue (the API ignores search, source and date for them). */}
-      <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="Filter status follow-up (jumlah dari semua lead)" data-lead-status-chips>
-        {(["all", ...LEAD_FOLLOW_UP_STATUSES] as const).map((value) => {
-          const active = status === value;
-          const count = statusCounts?.[value];
-          return (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => { setStatus(value); setPage(1); }}
-              className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
-                active
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-              }`}
-            >
-              {value !== "all" && <span className={`size-2 shrink-0 rounded-full ${LEAD_FOLLOW_UP_TONE[value].dot}`} aria-hidden="true" />}
-              {value === "all" ? "Semua" : followUpLabels[value]}
-              {count !== undefined && (
-                <span className={`tabular-nums ${active ? "text-white/70" : "text-slate-500"}`}>{count}</span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      }
+      meta={
+        <>
+          <p className="text-xs font-medium text-slate-600" role="status" aria-live="polite">
+            {refreshing ? "Memperbarui pesanan tertinggal…" : `${pagination.totalItems} pesanan tertinggal`}
+          </p>
       {notice && (
-        <p role="status" aria-live="polite" className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">{notice}</p>
+        <p role="status" aria-live="polite" className="text-xs font-medium text-blue-700">{notice}</p>
       )}
+        </>
+      }
+      footer={pagination.totalPages > 1 ? (
+        <Pagination aria-label="Halaman pesanan tertinggal" className="justify-between">
+          <PaginationContent className="w-full justify-between gap-3">
+            <PaginationItem>
+              <Button type="button" variant="outline" disabled={refreshing || pagination.page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
+                <ChevronLeft /> <span className="hidden sm:inline">Sebelumnya</span>
+              </Button>
+            </PaginationItem>
+            <PaginationItem>
+              <span className="text-sm font-medium text-muted-foreground" aria-current="page">Halaman {pagination.page} dari {pagination.totalPages}</span>
+            </PaginationItem>
+            <PaginationItem>
+              <Button type="button" variant="outline" disabled={refreshing || pagination.page >= pagination.totalPages} onClick={() => setPage((current) => current + 1)}>
+                <span className="hidden sm:inline">Berikutnya</span> <ChevronRight />
+              </Button>
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      ) : undefined}
+    >
       {leads.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="py-10 text-center">
+        <div className="px-4 py-10 text-center">
             <PackageSearch className="mx-auto size-9 text-muted-foreground" aria-hidden="true" />
             <h2 className="mt-3 font-semibold">{search.trim() || status !== "all" || kind !== "all" || sourceSlug !== "all" ? "Tidak ada hasil yang cocok" : "Belum ada pesanan tertinggal"}</h2>
             <p className="mx-auto mt-1 max-w-xl text-sm text-muted-foreground">{search.trim() || status !== "all" || kind !== "all" || sourceSlug !== "all" ? "Ubah pencarian atau filter." : "Lead akan muncul ketika pembeli sudah mengisi nama dan WhatsApp tetapi belum menyelesaikan order."}</p>
-          </CardContent>
-        </Card>
+        </div>
       ) : (
         /* One divided list rather than a card per lead. This is a work queue: at
            a card each, seven leads ran 2097px in an 832px viewport - roughly
            240px per lead, most of it padding and a footer holding two buttons.
            The row keeps every field and both actions, and stacks on small
            screens. */
-        <section className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white" aria-label="Daftar pesanan tertinggal">
+        <section className="divide-y divide-slate-100" aria-label="Daftar pesanan tertinggal">
           {leads.map((lead) => {
             const tone = LEAD_FOLLOW_UP_TONE[lead.followUpStatus];
             const age = leadAge(lead.createdAt);
@@ -1075,25 +1082,7 @@ export function AbandonedOrders({ initialQuery = "", operator = "", splitByKind 
           })}
         </section>
       )}
-      {pagination.totalPages > 1 && (
-        <Pagination aria-label="Halaman pesanan tertinggal" className="justify-between">
-          <PaginationContent className="w-full justify-between gap-3">
-            <PaginationItem>
-              <Button type="button" variant="outline" disabled={refreshing || pagination.page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
-                <ChevronLeft /> <span className="hidden sm:inline">Sebelumnya</span>
-              </Button>
-            </PaginationItem>
-            <PaginationItem>
-              <span className="text-sm font-medium text-muted-foreground" aria-current="page">Halaman {pagination.page} dari {pagination.totalPages}</span>
-            </PaginationItem>
-            <PaginationItem>
-              <Button type="button" variant="outline" disabled={refreshing || pagination.page >= pagination.totalPages} onClick={() => setPage((current) => current + 1)}>
-                <span className="hidden sm:inline">Berikutnya</span> <ChevronRight />
-              </Button>
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
-      )}
+    </DataTableShell>
       <ConversionDialog lead={selectedLead} products={products} onClose={(orderNumber, warning) => {
         setSelectedLead(null);
         if (!orderNumber) return;
@@ -1107,6 +1096,6 @@ export function AbandonedOrders({ initialQuery = "", operator = "", splitByKind 
         }
         window.location.assign(`/admin/orders/${encodeURIComponent(orderNumber)}`);
       }} />
-    </div>
+    </>
   );
 }

@@ -52,7 +52,7 @@ test("a lead's status is a coloured label that changes it, chips count the queue
   expect(await trigger.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
 
   const chips = page.locator("[data-lead-status-chips]");
-  const count = async (label: string) => Number((await chips.getByRole("button", { name: new RegExp(`^${label}`) }).innerText()).match(/(\d+)\s*$/)?.[1] ?? NaN);
+  const count = async (label: string) => Number((await chips.getByRole("tab", { name: new RegExp(`^${label}`) }).innerText()).match(/(\d+)\s*$/)?.[1] ?? NaN);
   const newBefore = await count("Belum dihubungi");
   const qualifiedBefore = await count("Berminat");
 
@@ -84,15 +84,15 @@ test("a lead's status is a coloured label that changes it, chips count the queue
   await expect(page.getByRole("article", { name })).toHaveAttribute("data-lead-status", "qualified");
 
   // The chip filters the queue to that status.
-  await chips.getByRole("button", { name: /^Berminat/ }).click();
+  await chips.getByRole("tab", { name: /^Berminat/ }).click();
   await expect(page.getByRole("article", { name })).toBeVisible();
-  await chips.getByRole("button", { name: /^Belum dihubungi/ }).click();
+  await chips.getByRole("tab", { name: /^Belum dihubungi/ }).click();
   await expect(page.getByRole("article", { name })).toHaveCount(0);
 
   // A second lead: opening WhatsApp marks it contacted.
   const second = `Lead WA ${stamp}`;
   await seedLead(page, second, `0813${stamp}92`);
-  await chips.getByRole("button", { name: /^Semua/ }).click();
+  await chips.getByRole("tab", { name: /^Semua/ }).click();
   await page.reload();
   await ready(page);
   const waRow = page.getByRole("article", { name: second });

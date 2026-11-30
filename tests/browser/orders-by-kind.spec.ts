@@ -95,7 +95,7 @@ test("a hybrid store's Pesanan splits into Produk fisik, Produk digital and Pesa
     const sub = page.locator('[data-sidebar="menu-sub"]').first();
     await expect(sub.getByRole("link")).toHaveText(["Produk fisik", "Produk digital", "Pesanan tertinggal"]);
     await expect(sub.getByRole("link", { name: "Produk fisik" })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("heading", { level: 2, name: "Pesanan produk fisik" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Pesanan produk fisik" })).toBeVisible();
 
     // Produk fisik: the physical order with shipping and RTS, never the digital one.
     await page.getByLabel("Cari pesanan").fill(stamp);
@@ -114,7 +114,7 @@ test("a hybrid store's Pesanan splits into Produk fisik, Produk digital and Pesa
     // Produk digital: access instead of shipping, no RTS, digital chips.
     await page.waitForURL(/\/admin\/orders\/digital\?search=/);
     await ready(page);
-    await expect(page.getByRole("heading", { level: 2, name: "Pesanan produk digital" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Pesanan produk digital" })).toBeVisible();
     await expect(page.locator('[data-sidebar="menu-sub"]').first().getByRole("link", { name: "Produk digital" })).toHaveAttribute("aria-current", "page");
     await expect(desktop.getByRole("row")).toHaveCount(2);
     await expect(desktop).toContainText(digitalBody.order.order_number);
@@ -123,7 +123,7 @@ test("a hybrid store's Pesanan splits into Produk fisik, Produk digital and Pesa
     await expect(desktop.locator(`[data-digital-access="Menunggu pembayaran"]`)).toBeVisible();
     // The cards and the count come with the first paint, not after a refetch.
     await expect(page.getByText("Menampilkan 1–1 dari 1 order")).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Filter cepat status order" }).getByRole("button")).toHaveText([/^Semua/, /^Menunggu pembayaran/, /^Akses terbuka/, /^Batal/]);
+    await expect(page.getByRole("tablist", { name: "Status pesanan" }).getByRole("tab")).toHaveText([/^Semua/, /^Menunggu pembayaran/, /^Akses terbuka/, /^Batal/]);
     await expect(page.getByText("Lunas, belum dibuka")).toBeVisible();
     await page.screenshot({ path: "test-results/orders-digital-1366.png", fullPage: true });
     await expect(page.locator("#admin-main header").getByRole("link", { name: "Pengiriman", exact: true }), "no shipping shortcut on the digital list").toHaveCount(0);
@@ -160,7 +160,7 @@ test("a hybrid store's Pesanan splits into Produk fisik, Produk digital and Pesa
     await page.goto(`${STORE}/admin/orders/digital?search=${stamp}`);
     await page.waitForURL(new RegExp(`/admin/orders\\?search=${stamp}$`));
     await ready(page);
-    await expect(page.getByRole("heading", { level: 2, name: "Pesanan", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Pesanan", exact: true })).toBeVisible();
     await expect(page.locator('[data-sidebar="menu-sub"]').first().getByRole("link")).toHaveText(["Pesanan tertinggal"]);
     expect(errors).toEqual([]);
   } finally {

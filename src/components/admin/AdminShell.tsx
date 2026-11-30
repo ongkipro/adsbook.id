@@ -42,7 +42,9 @@ import {
   profileNavItem,
   type AdminRole,
   mobilePrimaryNavIds,
+  adminBreadcrumb,
 } from "./admin-navigation";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 
 interface AdminShellProps {
   children: React.ReactNode;
@@ -128,6 +130,7 @@ export function AdminShell({
   const docsHref = !mustChangePassword && (adminRole === "owner" || adminRole === "admin") ? "/admin/docs" : undefined;
   const searchItems = mustChangePassword ? [] : getSearchableNavItems(adminRole, catalogMode);
   const allItems = groups.flatMap((group) => group.items);
+  const crumbs = mustChangePassword ? [{ label: title }] : adminBreadcrumb(groups, activeMenu, currentPath, title);
   const mobilePrimary = (mustChangePassword ? ["profile"] : mobilePrimaryNavIds(adminRole, catalogMode))
     .map((id) => [...allItems, profileNavItem].find((item) => item.id === id))
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
@@ -198,9 +201,23 @@ export function AdminShell({
                 <a href={mustChangePassword ? "/admin/profile" : "/admin/dashboard"} className="flex size-9 shrink-0 items-center justify-center md:hidden" aria-label={mustChangePassword ? "Keamanan akun" : `Dashboard ${adminName}`}>
                   <StoreMark logo={siteLogo} name={storeName} className="size-8" />
                 </a>
-                <h1 className="min-w-0 truncate text-base font-semibold tracking-tight text-slate-950">
-                  {title}
-                </h1>
+                {/* Where the page sits (Pesanan › Produk fisik); the page's own heading is its h1. */}
+                <Breadcrumb className="min-w-0">
+                  <BreadcrumbList className="flex-nowrap text-sm">
+                    {crumbs.map((crumb, index) => (
+                      <React.Fragment key={`${crumb.label}-${index}`}>
+                        {index > 0 && <BreadcrumbSeparator className={index < crumbs.length - 1 ? "" : "max-md:hidden"} />}
+                        <BreadcrumbItem className={`min-w-0 ${index < crumbs.length - 1 ? "max-md:hidden" : ""}`}>
+                          {index < crumbs.length - 1 && crumb.href ? (
+                            <BreadcrumbLink href={crumb.href} className="truncate">{crumb.label}</BreadcrumbLink>
+                          ) : (
+                            <BreadcrumbPage className="truncate font-semibold">{crumb.label}</BreadcrumbPage>
+                          )}
+                        </BreadcrumbItem>
+                      </React.Fragment>
+                    ))}
+                  </BreadcrumbList>
+                </Breadcrumb>
               </div>
 
               {!mustChangePassword && <button

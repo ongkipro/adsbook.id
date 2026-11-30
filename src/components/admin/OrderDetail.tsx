@@ -1361,7 +1361,7 @@ export function OrderDetail({
   if (error || !order) {
     return (
       <section className="mx-auto my-12 max-w-xl rounded-lg border border-slate-200 bg-white p-6 text-center" role="alert">
-        <h2 className="text-lg font-semibold text-slate-950">Order tidak ditemukan</h2>
+        <h1 className="text-lg font-semibold text-slate-950">Order tidak ditemukan</h1>
         <p className="mt-2 text-sm text-slate-600">{error || "Nomor invoice ini tidak ada di toko ini."}</p>
         <a href="/admin/orders" className={buttonVariants({ variant: "outline", className: "mt-5" })}>
           <ArrowLeft aria-hidden="true" />
@@ -1487,7 +1487,7 @@ export function OrderDetail({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h2 className="font-mono text-2xl font-semibold tracking-tight text-slate-950">{order.order_number}</h2>
+              <h1 className="font-mono text-2xl font-semibold tracking-tight text-slate-950">{order.order_number}</h1>
               <Button
                 type="button"
                 variant="ghost"

@@ -1,7 +1,18 @@
 ---
+/**
+ * The one page heading (DESIGN-SYSTEM §0, §8): the page's h1, an optional one-
+ * line description, and the page's own actions. The top bar names where the
+ * page sits (a breadcrumb), so the title is said once.
+ *
+ * - description: one sentence on what the page is for, not a list of tasks
+ *   (admin-page-header.test.ts caps it).
+ * - actions: what acts on this page's objects (Tambah produk, Export, Simpan);
+ *   at most one primary. Never a shortcut to another menu: the sidebar has it.
+ * - backHref: a quiet link above the title for a page below a list.
+ */
 interface Props {
   title: string;
-  description: string;
+  description?: string;
   backHref?: string;
   backLabel?: string;
 }
@@ -10,15 +21,15 @@ const { title, description, backHref, backLabel = 'Kembali' } = Astro.props;
 const hasActions = Astro.slots.has('actions');
 ---
 
-<header class="flex flex-col gap-3 border-b border-slate-200/80 pb-4 sm:flex-row sm:items-end sm:justify-between sm:pb-5">
+<header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" data-page-header>
   <div class="min-w-0">
     {backHref && (
-      <a href={backHref} class="mb-1 -ml-1 inline-flex min-h-11 items-center px-1 text-xs font-semibold text-slate-500 transition-colors hover:text-slate-950">
-        <span aria-hidden="true">←</span><span class="ml-1.5">{backLabel}</span>
+      <a href={backHref} class="mb-1 -ml-1 inline-flex min-h-8 items-center gap-1.5 px-1 text-sm text-slate-500 transition-colors hover:text-slate-950">
+        <span aria-hidden="true">←</span>{backLabel}
       </a>
     )}
-    <h2 class="text-xl font-semibold tracking-tight text-slate-950 md:text-2xl">{title}</h2>
-    <p class="mt-1 max-w-2xl text-sm leading-5 text-slate-500 md:leading-6">{description}</p>
+    <h1 class="text-xl font-semibold tracking-tight text-slate-950 md:text-2xl">{title}</h1>
+    {description && <p class="mt-1 text-sm text-slate-500" data-page-description>{description}</p>}
   </div>
-  {hasActions && <div class="shrink-0"><slot name="actions" /></div>}
+  {hasActions && <div class="flex shrink-0 flex-wrap items-center gap-2" data-page-actions><slot name="actions" /></div>}
 </header>

@@ -179,7 +179,8 @@ export function PlatformShell({
                 <Menu className="size-5" aria-hidden="true" />
               </button>
               <div className="min-w-0">
-                <h1 className="truncate text-base font-semibold tracking-tight text-slate-950">{title}</h1>
+                {/* The page's own heading (AdminPageHeader) is its h1; the top bar only names the place. */}
+                <p className="truncate text-base font-semibold tracking-tight text-slate-950">{title}</p>
                 <p className="hidden truncate text-xs font-medium text-slate-500 lg:block">{description ?? "Console platform adsbook.id"}</p>
               </div>
             </div>

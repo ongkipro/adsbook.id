@@ -120,6 +120,8 @@ test("Dashboard filters load their list on first click and still filter", async 
   await page.keyboard.press("ArrowLeft");
   const focused = popup.locator("[data-day-grid] button:focus");
   await expect(focused).toHaveAttribute("aria-label", /^\w+, \d+ \w+ \d{4}$/);
+  // A week back, so the whole row is in the past whatever weekday today is.
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Home");
   await expect(focused).toHaveAttribute("aria-label", /^Minggu, /);
   await page.keyboard.press("End");

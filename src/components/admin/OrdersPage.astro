@@ -49,14 +49,7 @@ try {
 
 <AdminLayout title={title} activeMenu="orders">
   <div class="space-y-5">
-    <AdminPageHeader title={title} description={description}>
-      {view === 'physical' && (
-        <div slot="actions" class="grid grid-cols-2 gap-2 sm:flex">
-          <a href="/admin/check" class="btn-secondary">Cek risiko</a>
-          <a href="/admin/shipping" class="btn-primary">Pengiriman</a>
-        </div>
-      )}
-    </AdminPageHeader>
+    <AdminPageHeader title={title} description={description} />
     <OrdersTable
       kind={kind}
       view={view}

@@ -12,7 +12,6 @@ if (!/^\d+$/.test(productId)) return Astro.redirect('/admin/products', 302);
   <div class="space-y-5">
     <AdminPageHeader
       title="Edit produk"
-      description="Perbarui identitas produk dan varian. Product ID tersedia di ringkasan; varian yang sudah dipakai order tidak dapat dihapus."
     />
     <ProductForm productId={productId} storeName={Astro.locals.tenant.name} catalogMode={Astro.locals.tenant.catalogMode} client:load />
   </div>

@@ -11,6 +11,7 @@ import {
   type DashboardAnalyticsData,
 } from '../../lib/dashboard-analytics';
 import { readOrderAttention } from '../../lib/order-attention';
+import AdminPageHeader from '../../components/admin/AdminPageHeader.astro';
 import { buildSetupChecklist, readSetupFacts } from '../../lib/setup-checklist';
 import SetupChecklist from '../../components/admin/SetupChecklist.astro';
 
@@ -62,19 +63,6 @@ const [setupFacts, initialAnalytics, initialAttentionRaw] = await Promise.all([
 const setupSteps = setupFacts ? buildSetupChecklist(setupFacts) : [];
 const setupHost = Astro.locals.tenantContext?.primaryHost ?? Astro.locals.tenantContext?.host ?? null;
 const setupStoreUrl = setupHost ? `${Astro.url.protocol}//${setupHost}${Astro.url.port && !setupHost.includes(':') ? `:${Astro.url.port}` : ''}` : null;
-const primaryActions = mayManageOrders
-  ? [
-      { href: '/admin/orders', label: 'Kelola order', primary: false },
-      // DIGITAL-PRODUCTS-SPEC §4.1: a digital store ships nothing.
-      Astro.locals.tenant.catalogMode === 'digital'
-        ? { href: '/admin/products', label: 'Kelola produk', primary: true }
-        : { href: '/admin/shipping', label: 'Buka pengiriman', primary: true },
-    ]
-  : [
-      { href: '/admin/products', label: 'Kelola produk', primary: false },
-      { href: '/admin/ads', label: 'Buka Ads', primary: true },
-    ];
-
 const initialAttention = initialAttentionRaw
   ? { items: initialAttentionRaw.items, capped: initialAttentionRaw.capped, at: now.getTime() }
   : null;
@@ -82,16 +70,9 @@ const initialAttention = initialAttentionRaw
 
 <AdminLayout title="Dashboard" activeMenu="dashboard">
   <div class="space-y-4 md:space-y-5">
-    <header class="flex flex-col gap-3 border-b border-slate-200/80 pb-4 sm:flex-row sm:items-end sm:justify-between sm:pb-5">
-      <div>
-        <h2 class="text-xl font-semibold tracking-tight text-slate-950 md:text-2xl">Ringkasan bisnis</h2>
-      </div>
-      <div class="grid grid-cols-2 gap-2 sm:flex">
-        {primaryActions.map((action) => (
-          <a href={action.href} class={action.primary ? "btn-primary" : "btn-secondary"}>{action.label}</a>
-        ))}
-      </div>
-    </header>
+    {/* No shortcut buttons: Pesanan and Pengiriman are in the sidebar, and the work
+        waiting in them is the "Perlu tindakan" card below, one click from its list. */}
+    <AdminPageHeader title="Ringkasan bisnis" />
     {setupSteps.length > 0 && <SetupChecklist steps={setupSteps} storeUrl={setupStoreUrl} compact />}
     <AnalyticsDashboard
       client:load
