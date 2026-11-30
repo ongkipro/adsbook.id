@@ -183,10 +183,11 @@ export type BillingChannel = { code: string; name: string; fee: number; feeType:
 export function gatewayRequestAmount(totalIdr: number, channel: Pick<BillingChannel, "fee" | "feeType">): number {
   if (!Number.isFinite(channel.fee) || channel.fee < 0) return 0;
   if (channel.feeType === "fix") return totalIdr - Math.round(channel.fee);
-  // `fee` is a percentage with up to three decimals (0.7 is 0.7%).
-  const perHundredThousand = Math.round(channel.fee * 1000);
-  const billed = (amount: number) => amount + Math.ceil((amount * perHundredThousand) / 100_000);
-  let amount = Math.floor((totalIdr * 100_000) / (100_000 + perHundredThousand));
+  // `fee` is a percentage (0.7 is 0.7%), kept to six decimals and rounded up:
+  // a finer rate is read as slightly dearer, never cheaper.
+  const perHundredMillion = Math.ceil(channel.fee * 1_000_000 - 1e-6);
+  const billed = (amount: number) => amount + Math.ceil((amount * perHundredMillion) / 100_000_000);
+  let amount = Math.floor((totalIdr * 100_000_000) / (100_000_000 + perHundredMillion));
   while (amount > 0 && billed(amount) > totalIdr) amount -= 1;
   while (billed(amount + 1) <= totalIdr) amount += 1;
   return amount;
@@ -209,7 +210,8 @@ export async function listBillingChannels(env: BillingEnv, fetcher: typeof fetch
       code: String(row.channel_code ?? "").trim().toUpperCase(),
       name: String(row.name ?? "").trim(),
       fee: Number(row.admin ?? 0) || 0,
-      feeType: row.tipe_admin === "persen" ? ("persen" as const) : ("fix" as const),
+      // Read loosely: the fee type decides what a seller is asked, and "Persen" is still a percentage.
+      feeType: /^(persen|percent)/i.test(String(row.tipe_admin ?? "").trim()) ? ("persen" as const) : ("fix" as const),
     }))
     .filter((row) => row.code && isBillingChannel(row.code));
 }

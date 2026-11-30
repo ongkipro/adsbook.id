@@ -187,6 +187,18 @@ test("ADR-043: a seller is billed price + PPN 11% on every channel, and the gate
   }
   assert.equal(gatewayRequestAmount(165_390, { fee: 0.7, feeType: "persen" }), 164_240);
   assert.equal(gatewayRequestAmount(100, { fee: 6500, feeType: "fix" }), -6400, "a fee above the bill leaves nothing to ask");
+  // A rate finer than the usual one decimal is read as slightly dearer, never
+  // cheaper: whatever the provider rounds, the seller stays at or under the bill.
+  for (const fee of [0.0004, 0.6999, 0.7001, 0.75, 1.2345678, 3]) {
+    for (const code of Object.keys(BILLING_CYCLES) as CycleCode[]) {
+      const billed = cycleTotalIdr(code);
+      const asked = gatewayRequestAmount(billed, { fee, feeType: "persen" });
+      for (const rounding of ["ceil", "round", "floor"] as const) {
+        const total = asked + Math[rounding]((asked * fee) / 100);
+        assert.ok(total <= billed, `${code} at ${fee}% ${rounding}: ${total} passes ${billed}`);
+      }
+    }
+  }
 
   // End to end, per channel and per rounding: the stored total is the provider's, and it is the bill.
   for (const rounding of ["ceil", "round", "floor"] as const) {
@@ -202,6 +214,16 @@ test("ADR-043: a seller is billed price + PPN 11% on every channel, and the gate
     const va = await createInvoice(db, ENV, { tenantId: "t-b", cycle: "1m", channel: "VABCA", customer }, NOW, net.fetcher);
     assert.ok(va.ok && va.value.total_idr === 165_390 && va.value.admin_fee_idr === 4_000, "a fixed fee lands exactly");
   }
+});
+
+test("the channel list's fee type is read loosely: a percentage stays a percentage whatever its casing", async () => {
+  const { listBillingChannels } = await import("./billing.ts");
+  const fetcher = (async () => Response.json({ rc: "00", data: [
+    { channel_code: "QRIS", name: "QRIS", admin: "0.70", tipe_admin: " Persen " },
+    { channel_code: "VABNI", name: "BNI", admin: "3000.0", tipe_admin: "FIX" },
+    { channel_code: "VABRI", name: "BRI", admin: "3000.0" },
+  ] })) as unknown as typeof fetch;
+  assert.deepEqual((await listBillingChannels(ENV, fetcher)).map((row) => [row.code, row.fee, row.feeType]), [["QRIS", 0.7, "persen"], ["VABNI", 3000, "fix"], ["VABRI", 3000, "fix"]]);
 });
 
 test("the gateway is given a real number or none, never an invented one", () => {

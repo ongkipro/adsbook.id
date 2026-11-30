@@ -63,6 +63,19 @@ test("JSON-LD names the organization and the application, claims no rating, and 
   for (const faq of [...FAQ_SHORT, ...FAQ_MORE]) {
     if (/Rp149\.000/.test(faq.a)) assert.match(faq.a, /belum termasuk PPN/, `"${faq.q}" quotes the price without its tax note`);
   }
+  // Wherever seller-facing source quotes the plan price in a sentence, the same
+  // sentence says it is before PPN. The plan table itself is covered by PLAN_TAX_NOTE.
+  const quoting = [
+    "src/platform/site/site.ts", "src/platform/site/SiteHeader.astro", "src/layouts/AdminLayout.astro",
+    "src/components/admin/ChangelogModal.tsx", "scripts/generate-platform-visuals.mjs",
+  ];
+  for (const file of quoting) {
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      // A JSON-LD offer carries the flag instead of a sentence.
+      if (!/Rp149\.000/.test(line)) continue;
+      assert.match(line, /PPN/, `${file} quotes Rp149.000 without naming PPN: ${line.trim().slice(0, 90)}`);
+    }
+  }
 });
 
 test("the platform Pixel id is read only when Pixel-shaped", () => {

@@ -315,7 +315,7 @@ under both headings wherever they are named; which database a statement meant is
 | `/api/platform/tenants` | GET | platform session | platform_owner, platform_support | `src/pages/api/platform/tenants/index.ts` | `env` `platform/admin/tenants` | — | `plans` `tenant_events` `tenant_health` `tenant_hosts` `tenants` | `lib/env.test.ts` `platform/console.test.ts` `platform/two-tenants.test.ts` |
 | `/api/platform/tenants/[id]` | GET | platform session | platform_owner, platform_support | `src/pages/api/platform/tenants/[id]/index.ts` | `env` `platform/admin/tenants` | — | `plans` `tenant_events` `tenant_health` `tenant_hosts` `tenants` | `lib/env.test.ts` `platform/console.test.ts` `platform/two-tenants.test.ts` |
 | `/api/platform/tenants/[id]/[action]` | POST | platform session | platform_owner, platform_support | `src/pages/api/platform/tenants/[id]/[action].ts` | `env` `platform/admin/tenants` | — | `plans` `tenant_events` `tenant_health` `tenant_hosts` `tenants` | `lib/env.test.ts` `platform/console.test.ts` `platform/two-tenants.test.ts` |
-| `/api/platform/webhooks/autolaris/[token]` | POST | webhook token | — | `src/pages/api/platform/webhooks/autolaris/[token].ts` | `env` `platform/billing` | — | `subscription_invoices` `tenant_events` `tenants` | `lib/env.test.ts` `lib/store-closed.test.ts` `platform/billing.test.ts` `platform/platform-site.test.ts` `platform/two-tenants.test.ts` |
+| `/api/platform/webhooks/autolaris/[token]` | POST | webhook token | — | `src/pages/api/platform/webhooks/autolaris/[token].ts` | `env` `platform/billing` `platform/control-plane` | — | `subscription_invoices` `tenant_events` `tenant_hosts` `tenants` | `lib/env.test.ts` `lib/store-closed.test.ts` `platform/backup.test.ts` `platform/billing.test.ts` `platform/console.test.ts` `platform/domain-poll.test.ts` `platform/gate.test.ts` `platform/hostnames.test.ts` `platform/isolation.test.ts` `platform/jobs.test.ts` `platform/middleware-gate.test.ts` `platform/notify.test.ts` `platform/owner-identity.test.ts` `platform/password.test.ts` `platform/plans.test.ts` `platform/platform-site.test.ts` `platform/seller-email.test.ts` `platform/signup-verification.test.ts` `platform/tenant-store.test.ts` `platform/trust-watch.test.ts` `platform/two-tenants.test.ts` |
 
 ## Modules
 
@@ -501,7 +501,7 @@ is either transitive (imported by another lib) or dead, and only reading tells w
 | `platform/backup` | 9 | — | — | 1 | — |
 | `platform/billing` | 37 | — | `subscription_invoices` `tenant_events` `tenants` | 3 | `/api/admin/billing` `/api/admin/billing/[id]/check` `/api/admin/content` `/api/platform/invoices/[id]/check` `/api/platform/webhooks/autolaris/[token]` |
 | `platform/bundled-migrations` | 1 | — | — | **none** | — |
-| `platform/control-plane` | 12 | — | `tenant_hosts` `tenants` | 18 | `/api/admin/settings` `/api/platform/slug` |
+| `platform/control-plane` | 12 | — | `tenant_hosts` `tenants` | 18 | `/api/admin/settings` `/api/platform/slug` `/api/platform/webhooks/autolaris/[token]` |
 | `platform/cron` | 3 | — | `tenants` | 1 | — |
 | `platform/demo` | 2 | — | — | **none** | — |
 | `platform/domain-poll` | 6 | — | `tenant_hosts` `tenants` | 1 | `/api/admin/domains/[host]/recheck` |

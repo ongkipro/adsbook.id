@@ -34,7 +34,7 @@ export const DEFAULT_OG = { image: "/og/og-home.png", alt: "adsbook.id: satu pes
 export const SIGNUP_PAGE: SitePage = {
   path: "/daftar",
   title: "Buat Toko Gratis di Mode Preview - adsbook.id",
-  description: "Daftar dan siapkan toko online COD Anda di Mode Preview tanpa biaya. Aktifkan langganan mulai Rp149.000 per bulan saat toko siap beriklan.",
+  description: "Daftar dan siapkan toko online COD Anda di Mode Preview tanpa biaya. Aktifkan langganan mulai Rp149.000 per bulan (belum PPN) saat toko siap beriklan.",
   noindex: true,
 };
 
@@ -87,7 +87,7 @@ export const SITE_PAGES: Record<"home" | "fitur" | "caraKerja" | "harga" | "faq"
     title: "Harga Langganan Toko Online dan Mode Preview - adsbook.id",
     description: "Mode Preview gratis untuk menyiapkan toko. Untuk menerima pesanan, langganan Rp149.000 per 30 hari atau Rp1.490.000 per tahun, belum termasuk PPN 11%.",
     ogImage: "/og/og-harga.png",
-    ogImageAlt: "Harga adsbook.id: Rp149.000 per bulan per toko, 0% potongan transaksi",
+    ogImageAlt: "Harga adsbook.id: Rp149.000 per bulan per toko, belum termasuk PPN, 0% potongan transaksi",
   },
   faq: {
     path: "/faq",
