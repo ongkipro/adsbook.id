@@ -1,5 +1,5 @@
 import { ADMIN_CUSTOM_DATE_FILTER, adminDateSelectionFromQuery } from "./admin-date-filter.ts";
-import type { OrderListKind } from "./order-list-filter.ts";
+import { ORDER_LIST_SHIPPING_FILTERS, type OrderListKind } from "./order-list-filter.ts";
 
 /**
  * One description of the `/admin/orders` list request, shared by the
@@ -21,14 +21,39 @@ export type OrderListFilters = {
   kind: OrderListKind;
 };
 
-/** The filters a deep link opens the list under. */
-export function initialOrderListFilters(pageQuery: URLSearchParams, kind: OrderListKind = "all"): OrderListFilters {
+/**
+ * The statuses a list view has a tab for. A digital order waits for payment,
+ * then its access is open, or it is void (DIGITAL-PRODUCTS-SPEC §2.3); it is
+ * never processing, shipped or returned.
+ */
+export const DIGITAL_LIST_STATUSES = ["all", "pending", "delivered", "cancelled"] as const;
+
+export function listStatusesForView(view: "physical" | "digital"): readonly string[] {
+  return view === "digital" ? DIGITAL_LIST_STATUSES : ORDER_LIST_SHIPPING_FILTERS;
+}
+
+/** The payment and source choices the list's filter menus offer. */
+export const LIST_PAYMENT_FILTERS = ["all", "unpaid", "paid", "expired", "failed"] as const;
+export const LIST_SOURCE_FILTERS = ["all", "meta", "google", "organic"] as const;
+
+/** A query value the menu offers, lowercased, or "all". */
+function offered(value: string | null, choices: readonly string[]) {
+  const normalized = (value || "all").trim().toLowerCase();
+  return choices.includes(normalized) ? normalized : "all";
+}
+
+/**
+ * The filters a deep link opens the list under. A value no tab or menu offers
+ * (`?status=processing` on Produk digital, `?payment_status=refunded`, a typo)
+ * opens Semua: a filter nothing shows is a list nobody can see they are in.
+ */
+export function initialOrderListFilters(pageQuery: URLSearchParams, kind: OrderListKind = "all", view: "physical" | "digital" = "physical"): OrderListFilters {
   return {
     search: pageQuery.get("search") || "",
-    shippingFilter: pageQuery.get("status") || pageQuery.get("shipping_status") || "all",
-    paymentFilter: pageQuery.get("payment_status") || "all",
+    shippingFilter: offered(pageQuery.get("status") || pageQuery.get("shipping_status"), listStatusesForView(view)),
+    paymentFilter: offered(pageQuery.get("payment_status"), LIST_PAYMENT_FILTERS),
     dateSelection: adminDateSelectionFromQuery(pageQuery),
-    sourceFilter: pageQuery.get("source") || "all",
+    sourceFilter: offered(pageQuery.get("source"), LIST_SOURCE_FILTERS),
     sourceSlugFilter: pageQuery.get("source_slug") || "all",
     kind,
   };

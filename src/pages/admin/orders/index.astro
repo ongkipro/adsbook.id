@@ -3,7 +3,7 @@ import OrdersPage from '../../../components/admin/OrdersPage.astro';
 
 export const prerender = false;
 
-const legacyStatus = Astro.url.searchParams.get('status') ?? Astro.url.searchParams.get('shipping_status');
+const legacyStatus = (Astro.url.searchParams.get('status') ?? Astro.url.searchParams.get('shipping_status'))?.trim().toLowerCase();
 if (legacyStatus === 'abandoned') {
   const target = new URL('/admin/orders/abandoned', Astro.url.origin);
   const search = Astro.url.searchParams.get('search');

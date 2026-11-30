@@ -206,12 +206,18 @@ export function AdminShell({
                   <BreadcrumbList className="flex-nowrap text-sm">
                     {crumbs.map((crumb, index) => (
                       <React.Fragment key={`${crumb.label}-${index}`}>
-                        {index > 0 && <BreadcrumbSeparator className={index < crumbs.length - 1 ? "" : "max-md:hidden"} />}
-                        <BreadcrumbItem className={`min-w-0 ${index < crumbs.length - 1 ? "max-md:hidden" : ""}`}>
-                          {index < crumbs.length - 1 && crumb.href ? (
+                        {/* A phone shows the last crumb alone; a middle crumb (Landing page) waits
+                            for 2xl, the page's back link names it below. Parents keep their words;
+                            only the page's own name truncates. */}
+                        {index > 0 && <BreadcrumbSeparator className={index < crumbs.length - 1 ? "max-2xl:hidden" : "max-md:hidden"} />}
+                        <BreadcrumbItem className={index === crumbs.length - 1 ? "min-w-0" : index > 0 ? "max-w-48 shrink-0 max-2xl:hidden" : "max-w-48 shrink-0 max-md:hidden"}>
+                          {index === crumbs.length - 1 ? (
+                            <BreadcrumbPage className="truncate font-semibold">{crumb.label}</BreadcrumbPage>
+                          ) : crumb.href ? (
                             <BreadcrumbLink href={crumb.href} className="truncate">{crumb.label}</BreadcrumbLink>
                           ) : (
-                            <BreadcrumbPage className="truncate font-semibold">{crumb.label}</BreadcrumbPage>
+                            // A parent with no page of its own here (Pesanan on Produk fisik): plain text, not the current page.
+                            <span className="truncate text-muted-foreground">{crumb.label}</span>
                           )}
                         </BreadcrumbItem>
                       </React.Fragment>
@@ -223,7 +229,7 @@ export function AdminShell({
               {!mustChangePassword && <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="group mx-2 hidden h-9 w-full max-w-md flex-1 items-center gap-2.5 rounded-lg bg-slate-100/80 px-3 text-left text-sm text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 md:flex xl:mx-4"
+                className="group mx-2 hidden h-9 min-w-0 flex-[0_1_16rem] items-center xl:flex-[0_1_22rem] gap-2.5 rounded-lg bg-slate-100/80 px-3 text-left text-sm text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 md:flex xl:mx-4"
               >
                 <Search className="size-4 text-slate-500 transition-colors group-hover:text-slate-700" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate">Cari halaman atau tugas…</span>
@@ -232,7 +238,7 @@ export function AdminShell({
                 </kbd>
               </button>}
 
-              <div className="flex shrink-0 items-center justify-end gap-0.5 md:flex-1 md:gap-1">
+              <div className="flex shrink-0 items-center justify-end gap-0.5 md:gap-1">
                 {!mustChangePassword && <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
