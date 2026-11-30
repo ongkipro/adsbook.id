@@ -86,6 +86,9 @@ declare namespace App {
       username: string;
       role: import("./lib/auth").AdminRole;
       mustChangePassword: boolean;
+      /** Set only for an audited `platform_owner` read-only store inspection session. */
+      readOnly?: boolean;
+      inspectorEmail?: string;
     };
     /**
      * Set by the request gate (TD-1) on a tenant host only: the tenant this

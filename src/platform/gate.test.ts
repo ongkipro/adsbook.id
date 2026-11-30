@@ -502,6 +502,7 @@ test("AUTH migration 0010 on a live control plane: owners backfilled, live token
   );
   assert.deepEqual({ ...db.sqlite.prepare("SELECT token_hash, purpose, username FROM handoff_tokens").get() }, { token_hash: "h1", purpose: "signup", username: null });
   db.sqlite.prepare("INSERT INTO handoff_tokens (token_hash, tenant_id, purpose, host, expires_at, username) VALUES ('h2', 't_a', 'login', 'h', '2099-01-01', 'x')").run();
+  db.sqlite.prepare("INSERT INTO handoff_tokens (token_hash, tenant_id, purpose, host, expires_at, username, operator_id) VALUES ('h_ins', 't_a', 'inspect', 'h', '2099-01-01', 'ops@adsbook.id', 'pu_1')").run();
   assert.throws(() => db.sqlite.prepare("INSERT INTO handoff_tokens (token_hash, tenant_id, purpose, host, expires_at) VALUES ('h3', 't_a', 'lain', 'h', '2099-01-01')").run(), /CHECK/);
   assert.ok(db.sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name = 'handoff_tokens_expires'").get(), "the expiry index is back");
 

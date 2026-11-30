@@ -9,12 +9,13 @@
  * change or a deleted credential voids it before it is spent. The token
  * travels only in a POST body (never a URL that is logged or cached).
  */
-export type HandoffPurpose = "signup" | "owner_recovery" | "login";
+export type HandoffPurpose = "signup" | "owner_recovery" | "login" | "inspect";
 
 const LIFETIME_MS: Record<HandoffPurpose, number> = {
   signup: 10 * 60 * 1000,
   owner_recovery: 24 * 60 * 60 * 1000,
   login: 2 * 60 * 1000,
+  inspect: 2 * 60 * 1000,
 };
 
 const TOKEN = /^[0-9a-f]{64}$/;
@@ -142,6 +143,56 @@ export async function consumeSessionHandoff(
       ? { id: Number(row.credential_id), username: row.username, updatedAt: row.credential_updated_at }
       : null;
   return { tenantId: row.tenant_id, purpose: row.purpose, credential };
+}
+
+/**
+ * One-time 2-minute handoff for `platform_owner` read-only store inspection,
+ * returned as a statement so the caller batches it atomically with its
+ * `platform_inspect_started` audit event.
+ */
+export async function prepareInspectHandoff(
+  platformDb: D1Database,
+  tenantId: string,
+  host: string,
+  operator: { id: string; email: string },
+  now = new Date(),
+): Promise<{ token: string; issuance: string; statement: D1PreparedStatement; expiresAt: string }> {
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const hash = await sha256Hex(token);
+  const expiresAt = new Date(now.getTime() + LIFETIME_MS.inspect).toISOString();
+  return {
+    token,
+    issuance: hash.slice(0, 16),
+    expiresAt,
+    statement: platformDb
+      .prepare(
+        "INSERT INTO handoff_tokens (token_hash, tenant_id, purpose, host, expires_at, username, operator_id) VALUES (?, ?, 'inspect', ?, ?, ?, ?)",
+      )
+      .bind(hash, tenantId, host, expiresAt, operator.email.toLowerCase(), operator.id),
+  };
+}
+
+/**
+ * Redeems a read-only inspection handoff for `host` atomically once. Never
+ * accepts signup, login, or owner_recovery tokens.
+ */
+export async function consumeInspectHandoff(
+  platformDb: D1Database,
+  token: unknown,
+  host: string,
+  now = new Date(),
+): Promise<{ tenantId: string; operatorId: string; operatorEmail: string } | null> {
+  if (typeof token !== "string" || !TOKEN.test(token)) return null;
+  const row = await platformDb
+    .prepare(
+      `UPDATE handoff_tokens SET used_at = ?
+       WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? AND host = ? AND purpose = 'inspect'
+       RETURNING tenant_id, username, operator_id`,
+    )
+    .bind(now.toISOString(), await sha256Hex(token), now.toISOString(), host)
+    .first<{ tenant_id: string; username: string | null; operator_id: string | null }>();
+  if (!row || !row.operator_id || !row.username) return null;
+  return { tenantId: row.tenant_id, operatorId: row.operator_id, operatorEmail: row.username };
 }
 
 /**

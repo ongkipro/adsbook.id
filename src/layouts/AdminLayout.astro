@@ -18,6 +18,8 @@ const { title, activeMenu } = Astro.props;
 const currentPath = (Astro.url.pathname + Astro.url.search).replace(/\/$/, '') || '/';
 const adminRole = Astro.locals.admin?.role ?? 'customer_service';
 const mustChangePassword = Astro.locals.admin?.mustChangePassword ?? false;
+const isReadOnlyInspect = Boolean(Astro.locals.admin?.readOnly);
+const inspectorEmail = Astro.locals.admin?.inspectorEmail ?? Astro.locals.admin?.username ?? '';
 // ADR-041 (T-50): Preview, grace and expired say so on every admin page; the
 // owner and admin get the way to pay. Subscribed stores show nothing.
 // PR-26: the demo store never pays, so it never carries a subscription notice.
@@ -90,6 +92,21 @@ const browserUnsupported = lacksFetchMetadata(Astro.request.headers);
       wideLayoutDefault={wideLayoutDefault}
       catalogMode={Astro.locals.tenant.catalogMode}
     >
+      {isReadOnlyInspect && (
+        <div
+          id="inspectNotice"
+          role="status"
+          class="mb-4 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p class="leading-5">
+            <strong class="font-semibold">Mode pantau platform (read-only).</strong>{' '}
+            Masuk sebagai <span class="font-mono text-xs">{inspectorEmail}</span>. Semua perubahan data, pesanan, dan pemanggilan provider eksternal dinonaktifkan.
+          </p>
+          <form method="POST" action="/api/admin/logout" data-logout-form class="shrink-0">
+            <button type="submit" class="btn-secondary shrink-0">Keluar mode pantau</button>
+          </form>
+        </div>
+      )}
       {browserUnsupported && (
         <div id="browserUnsupportedNotice" role="alert" class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
           {BROWSER_UNSUPPORTED_MESSAGE}

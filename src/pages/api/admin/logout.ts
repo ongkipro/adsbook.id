@@ -3,6 +3,7 @@ import { SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS, getSessionCookie, verifyJw
 import { deleteAdminSession } from '../../../lib/admin-session';
 import { resolveAuthSecret } from '../../../lib/auth-secret';
 import { tenantDatabase } from '../../../lib/tenant-database.ts';
+import { INSPECT_COOKIE_NAME, INSPECT_COOKIE_OPTIONS } from '../../../platform/inspect.ts';
 
 export const prerender = false;
 
@@ -20,5 +21,6 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
     }
   }
   cookies.delete(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
+  cookies.delete(INSPECT_COOKIE_NAME, INSPECT_COOKIE_OPTIONS);
   return redirect('/hello', 303);
 };

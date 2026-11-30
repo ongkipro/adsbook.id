@@ -27,6 +27,19 @@ function runtime(locals: App.Locals) {
 }
 
 export const GET: APIRoute = async ({ locals }) => {
+  if (locals.admin?.readOnly) {
+    return jsonOk({
+      data: {
+        username: locals.admin.username,
+        role: locals.admin.role,
+        display_name: 'Mode Pantau Platform',
+        email: locals.admin.inspectorEmail ?? locals.admin.username,
+        must_change_password: false,
+        read_only: true,
+        updated_at: null,
+      },
+    });
+  }
   const { database } = runtime(locals);
   if (!database) return jsonError('Database profil admin belum tersedia.', 503);
 
