@@ -118,6 +118,7 @@ test("send the code, then sign up: two calls, the exact payloads, a fresh token 
   await expect.poll(() => calls.length).toBe(2);
   expect(calls[1].body).toEqual({
     store_name: STORE.storeName,
+    owner_name: "",
     slug: STORE.slug,
     email: STORE.email,
     whatsapp: "",
