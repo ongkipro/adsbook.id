@@ -54,7 +54,7 @@ test("signup with a chosen plan: the address first with free alternatives, the n
   await page.getByRole("button", { name: "Buat Toko Gratis →" }).click();
 
   await page.waitForURL(new RegExp(`^http://${slug}\\.localhost:\\d+/admin/billing\\?cycle=12m$`));
-  await expect(page.getByRole("button", { name: "Bayar Rp1.490.000" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bayar Rp1.653.900" })).toBeVisible();
 });
 
 test("/masuk is the sign-in page; an old /daftar?masuk=1 link lands there", async ({ page }) => {

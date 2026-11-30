@@ -2,6 +2,9 @@
  * Subscription billing (ADR-041, T-49, PR-31): Option A cycles, the billing
  * state of a store, and the platform's own AutoLaris rail.
  *
+ * Money (ADR-043): a seller is billed the cycle price plus PPN, the same on
+ * every channel; the gateway's fee comes out of the platform's share.
+ *
  * Isolation (BILL-3, TEN-4): this module reads only the platform's secrets
  * (`PLATFORM_AUTOLARIS_*`) and only `PLATFORM_DB`. It never reads a tenant's
  * `stores.autolaris_api_key` and never touches a buyer's order or payment row.
@@ -28,6 +31,30 @@ export const BILLING_CYCLES: Readonly<Record<CycleCode, { days: number; amountId
   "6m": { days: 180, amountIdr: 759_000, label: "6 Bulan" },
   "12m": { days: 365, amountIdr: 1_490_000, label: "1 Tahun" },
 };
+
+/**
+ * PPN on the cycle price, billed to the seller on top of it (ADR-043). The
+ * statutory rate is 12% on a taxable base of 11/12 of the price for goods and
+ * services that are not luxury (PMK 131/2024): an effective 11%. Integer IDR;
+ * every cycle price is a multiple of Rp100, so nothing rounds.
+ */
+export const VAT_LABEL = "PPN 11%";
+export function vatIdr(amountIdr: number): number {
+  return Math.round((amountIdr * 12 * 11) / (12 * 100));
+}
+
+/** What a seller is billed for a cycle: its price plus PPN, the same on every channel. */
+export function cycleTotalIdr(code: CycleCode): number {
+  const amount = BILLING_CYCLES[code].amountIdr;
+  return amount + vatIdr(amount);
+}
+
+/**
+ * The gateway rounds a percentage fee by a rule it has not published, and a
+ * fee step can skip one total, so a seller may be billed this much less than
+ * price + PPN. Never more.
+ */
+export const GATEWAY_ROUNDING_IDR = 2;
 
 export const GRACE_HOURS = 48;
 /** How long one QRIS/VA instruction stays payable. */
@@ -145,6 +172,26 @@ export function isBillingChannel(code: string): boolean {
 
 export type BillingChannel = { code: string; name: string; fee: number; feeType: "fix" | "persen" };
 
+/**
+ * The platform bears the gateway's fee (ADR-043), and `create_payment` adds
+ * that fee on top of the amount it is asked for. So the amount asked is the
+ * largest one whose total (amount + fee) does not exceed what the seller is
+ * billed. A percentage fee is taken as rounded up, the largest it can be, so
+ * no rounding rule the provider uses can bill the seller more. Integer maths:
+ * `149000 * 0.007` is not 1043 in floating point.
+ */
+export function gatewayRequestAmount(totalIdr: number, channel: Pick<BillingChannel, "fee" | "feeType">): number {
+  if (!Number.isFinite(channel.fee) || channel.fee < 0) return 0;
+  if (channel.feeType === "fix") return totalIdr - Math.round(channel.fee);
+  // `fee` is a percentage with up to three decimals (0.7 is 0.7%).
+  const perHundredThousand = Math.round(channel.fee * 1000);
+  const billed = (amount: number) => amount + Math.ceil((amount * perHundredThousand) / 100_000);
+  let amount = Math.floor((totalIdr * 100_000) / (100_000 + perHundredThousand));
+  while (amount > 0 && billed(amount) > totalIdr) amount -= 1;
+  while (billed(amount + 1) <= totalIdr) amount += 1;
+  return amount;
+}
+
 /** Live channel list of the platform account (`GET /api/h2h/list_payment`). */
 export async function listBillingChannels(env: BillingEnv, fetcher: typeof fetch = fetch): Promise<BillingChannel[]> {
   const rail = platformRail(env);
@@ -179,8 +226,13 @@ export type InvoiceRow = {
   tenant_id: string;
   cycle_code: CycleCode;
   days: number;
+  /** The cycle price, before PPN. */
   amount_idr: number;
+  /** PPN billed on top of the price; 0 on an invoice from before ADR-043. */
+  vat_idr: number;
+  /** What the gateway keeps. The platform's cost since ADR-043; billed to the seller before it. */
   admin_fee_idr: number;
+  /** What the seller pays. */
   total_idr: number;
   channel_code: string;
   provider_trx_id: string | null;
@@ -193,7 +245,7 @@ export type InvoiceRow = {
   created_at: string;
 };
 
-const INVOICE_COLUMNS = `id, invoice_number, tenant_id, cycle_code, days, amount_idr, admin_fee_idr, total_idr, channel_code,
+const INVOICE_COLUMNS = `id, invoice_number, tenant_id, cycle_code, days, amount_idr, vat_idr, admin_fee_idr, total_idr, channel_code,
   provider_trx_id, qr_payload, virtual_account, payment_url, status, expires_at, paid_at, created_at`;
 
 export async function listInvoices(platformDb: D1Database, tenantId: string, limit = 20): Promise<InvoiceRow[]> {
@@ -216,6 +268,19 @@ function randomCode(length: number): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const bytes = crypto.getRandomValues(new Uint8Array(length));
   return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+}
+
+/**
+ * The number the gateway is given for an invoice: the first candidate with at
+ * least eight digits, or null. Never an invented one — a made-up number is
+ * someone else's.
+ */
+export function gatewayPhone(...candidates: (string | null | undefined)[]): string | null {
+  for (const candidate of candidates) {
+    const digits = (candidate ?? "").replace(/\D/g, "");
+    if (digits.length >= 8 && digits.length <= 20) return digits;
+  }
+  return null;
 }
 
 export type BillingResult<T> = { ok: true; value: T } | { ok: false; status: number; error: string };
@@ -247,19 +312,24 @@ export async function createInvoice(
   } catch (error) {
     return { ok: false, status: 502, error: error instanceof Error ? error.message : "Metode pembayaran tidak tersedia." };
   }
-  if (!channels.some((row) => row.code === channel)) return { ok: false, status: 422, error: "Metode pembayaran tidak tersedia." };
+  const gateway = channels.find((row) => row.code === channel);
+  if (!gateway) return { ok: false, status: 422, error: "Metode pembayaran tidak tersedia." };
 
   const cycle = BILLING_CYCLES[input.cycle];
+  const vat = vatIdr(cycle.amountIdr);
+  const billed = cycle.amountIdr + vat;
+  const requested = gatewayRequestAmount(billed, gateway);
+  if (requested < 1) return { ok: false, status: 422, error: "Metode pembayaran tidak tersedia." };
   const id = `inv_${crypto.randomUUID().replace(/-/g, "")}`;
   const day = now.toISOString().slice(0, 10).replace(/-/g, "");
   const invoiceNumber = `ADB-${day}-${randomCode(8)}`;
   const expiresAt = new Date(now.getTime() + INVOICE_TTL_MS);
   await platformDb
     .prepare(
-      `INSERT INTO subscription_invoices (id, invoice_number, tenant_id, cycle_code, days, amount_idr, total_idr, channel_code, status, expires_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      `INSERT INTO subscription_invoices (id, invoice_number, tenant_id, cycle_code, days, amount_idr, vat_idr, total_idr, channel_code, status, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
     )
-    .bind(id, invoiceNumber, input.tenantId, input.cycle, cycle.days, cycle.amountIdr, cycle.amountIdr, channel, expiresAt.toISOString(), now.toISOString())
+    .bind(id, invoiceNumber, input.tenantId, input.cycle, cycle.days, cycle.amountIdr, vat, billed, channel, expiresAt.toISOString(), now.toISOString())
     .run();
 
   const token = typeof env.PLATFORM_AUTOLARIS_WEBHOOK_TOKEN === "string" ? env.PLATFORM_AUTOLARIS_WEBHOOK_TOKEN.trim() : "";
@@ -276,22 +346,26 @@ export async function createInvoice(
         customer_phone: input.customer.phone,
         customer_email: input.customer.email,
         expired: autoLarisExpiry(expiresAt),
-        amount: String(cycle.amountIdr),
+        amount: String(requested),
         callback_url: token ? `${site}/api/platform/webhooks/autolaris/${token}` : "",
       }),
       signal: AbortSignal.timeout(15_000),
     });
     const payload = await response.json().catch(() => null);
-    const payment = parseAutoLarisPaymentResponse(payload, cycle.amountIdr);
-    if (payment.amount !== cycle.amountIdr || payment.total < cycle.amountIdr) {
-      throw new Error("AutoLaris mengembalikan nominal yang tidak sesuai.");
+    const payment = parseAutoLarisPaymentResponse(payload, requested);
+    // The provider's total is what the seller pays. It may fall short of
+    // price + PPN by the rounding of a percentage fee, and never exceeds it: a
+    // fee other than the one `list_payment` quoted is refused, not billed.
+    const total = Math.round(payment.total);
+    if (payment.amount !== requested || total > billed || total < billed - GATEWAY_ROUNDING_IDR) {
+      throw new Error(`AutoLaris: nominal tidak sesuai (diminta ${requested}, total ${payment.total}, tagihan ${billed}).`);
     }
     await platformDb
       .prepare(
         `UPDATE subscription_invoices SET provider_trx_id = ?, qr_payload = ?, virtual_account = ?, payment_url = ?,
            admin_fee_idr = ?, total_idr = ? WHERE id = ?`,
       )
-      .bind(payment.transactionId, payment.qr ?? null, payment.virtualAccount ?? null, payment.url ?? null, Math.round(payment.admin), Math.round(payment.total), id)
+      .bind(payment.transactionId, payment.qr ?? null, payment.virtualAccount ?? null, payment.url ?? null, Math.round(payment.admin), total, id)
       .run();
   } catch (error) {
     // lazy: an unknown outcome (timeout after the provider created it) leaves no
@@ -357,7 +431,7 @@ export async function settleInvoice(
       .prepare(
         `INSERT INTO tenant_events (tenant_id, kind, actor, at, detail_json)
          SELECT tenant_id, 'subscription_paid', 'platform-billing', ?1,
-           json_object('invoice', invoice_number, 'cycle', cycle_code, 'days', days, 'total_idr', total_idr, 'channel', channel_code, 'by', ?3)
+           json_object('invoice', invoice_number, 'cycle', cycle_code, 'days', days, 'total_idr', total_idr, 'vat_idr', vat_idr, 'channel', channel_code, 'by', ?3)
          FROM subscription_invoices WHERE id = ?4 AND settlement_id = ?2`,
       )
       .bind(at, settlement, settledBy, invoiceId),

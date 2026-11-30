@@ -49,8 +49,20 @@ test("JSON-LD names the organization and the application, claims no rating, and 
   assert.deepEqual(offers.map((offer) => [offer.name, offer.price, offer.priceCurrency]), [
     ["1 Bulan", "149000", "IDR"], ["3 Bulan", "399000", "IDR"], ["6 Bulan", "759000", "IDR"], ["1 Tahun", "1490000", "IDR"],
   ]);
-  const { BILLING_CYCLES } = await import("./billing.ts");
+  const { BILLING_CYCLES, vatIdr } = await import("./billing.ts");
   assert.deepEqual(offers.map((offer) => Number(offer.price)), Object.values(BILLING_CYCLES).map((cycle) => cycle.amountIdr));
+  // ADR-043: every published price is before PPN, and says so wherever it is quoted.
+  for (const offer of offers as Array<{ priceSpecification?: { valueAddedTaxIncluded?: boolean; price?: string } }>) {
+    assert.equal(offer.priceSpecification?.valueAddedTaxIncluded, false);
+  }
+  assert.equal(vatIdr(BILLING_CYCLES["1m"].amountIdr), 16_390, "the 11% the copy names");
+  const { PLAN_TAX_NOTE, PREVIEW, FAQ_SHORT, FAQ_MORE } = await import("./site/content.ts");
+  assert.match(PLAN_TAX_NOTE, /belum termasuk PPN 11%/);
+  assert.match(PREVIEW.payment, /PPN 11%[^.]*tanpa biaya admin/);
+  assert.match(SITE_PAGES.harga.description, /belum termasuk PPN 11%/);
+  for (const faq of [...FAQ_SHORT, ...FAQ_MORE]) {
+    if (/Rp149\.000/.test(faq.a)) assert.match(faq.a, /belum termasuk PPN/, `"${faq.q}" quotes the price without its tax note`);
+  }
 });
 
 test("the platform Pixel id is read only when Pixel-shaped", () => {

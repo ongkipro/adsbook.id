@@ -11,6 +11,7 @@ import {
   actionItems,
   dailySeries,
   describeEvent,
+  invoiceTotals,
   isStuckHost,
   listActivity,
   listPlatformInvoices,
@@ -84,6 +85,30 @@ test("UX-7 KPIs: paying stores, WIB month revenue, MRR from the latest paid invo
   assert.equal(kpis.estimatedMrr, Math.round(1490000 * 30 / 365 + 149000), "latest paid invoice each; granted-only counts 0");
   assert.equal(kpis.activated, 5, "provisioning and demo excluded");
   assert.equal(kpis.everSubscribed, 4, "annual, grace, granted, lapsed");
+});
+
+test("ADR-043: revenue is the price; PPN and the gateway fee the platform bears are counted apart", async () => {
+  const { db, tenant, invoice } = await controlPlane();
+  tenant("baru", { subscription_ends_at: iso(20 * DAY), grace_ends_at: iso(22 * DAY) });
+  tenant("lama", { subscription_ends_at: iso(20 * DAY), grace_ends_at: iso(22 * DAY) });
+  const december = "2026-11-30T18:00:00.000Z"; // December 1, 01:00 WIB
+  // Since ADR-043: the seller pays price + PPN, the gateway keeps its fee out of it.
+  invoice("v1", "baru", { amount_idr: 149000, vat_idr: 16390, admin_fee_idr: 1150, total_idr: 165390, paid_at: december });
+  invoice("v2", "baru", { cycle_code: "12m", days: 365, amount_idr: 1490000, vat_idr: 163900, admin_fee_idr: 6500, total_idr: 1653900, channel_code: "VABCA", paid_at: december });
+  // Before it: no PPN, and the gateway fee was the seller's (total = price + fee).
+  invoice("o1", "lama", { amount_idr: 149000, admin_fee_idr: 3000, total_idr: 152000, channel_code: "VABNI", paid_at: december });
+  invoice("u1", "lama", { amount_idr: 149000, vat_idr: 16390, total_idr: 165390, status: "pending", paid_at: null });
+
+  const totals = await invoiceTotals(db, NOW);
+  assert.equal(totals.thisMonth, 165390 + 1653900 + 152000, "what sellers paid");
+  assert.equal(totals.revenueThisMonth, 149000 + 1490000 + 149000, "the price of each paid invoice, never its PPN");
+  assert.equal(totals.vatThisMonth, 16390 + 163900, "owed to the state");
+  assert.equal(totals.gatewayCostThisMonth, 1150 + 6500, "the old invoice's fee was paid by its seller, not borne");
+  assert.equal(totals.pending, 1);
+  const kpis = await overviewKpis(db, NOW);
+  assert.equal(kpis.collectedThisMonth, totals.revenueThisMonth, "the overview's revenue is the same number");
+  const listed = await listPlatformInvoices(db, { search: "v1" });
+  assert.deepEqual([listed[0].amount_idr, listed[0].vat_idr, listed[0].admin_fee_idr, listed[0].total_idr], [149000, 16390, 1150, 165390]);
 });
 
 test("UX-7 action list, Preview leads and the daily series", async () => {

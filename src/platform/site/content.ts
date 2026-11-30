@@ -107,6 +107,9 @@ export const PLANS = [
   { code: "12m", label: "1 Tahun", price: "Rp1.490.000", period: "365 hari", note: "Bayar 10 bulan, gratis 2 bulan", best: true },
 ] as const;
 
+/** ADR-043: every plan price is before PPN; the gateway's fee is the platform's. */
+export const PLAN_TAX_NOTE = "Harga belum termasuk PPN 11%. Tanpa biaya admin pembayaran: total sama di QRIS dan Virtual Account.";
+
 export const PLAN_POINTS = [
   "1 toko di nama-toko.adsbook.my.id, plus 1 domain sendiri",
   "Analitik sumber dan kampanye berdasarkan parameter UTM yang tercatat",
@@ -118,7 +121,7 @@ export const PLAN_POINTS = [
 export const PREVIEW = {
   title: "Gratis sampai siap beriklan",
   text: "Daftar tanpa biaya awal. Mode Preview tidak dibatasi waktu: di sana Anda bisa menyiapkan produk, landing page, gudang, dan pengaturan pixel, lalu melihat toko seperti pembeli melihatnya. Pesanan pembeli, sinyal iklan, AI, dan domain sendiri aktif begitu langganan dibayar.",
-  payment: "Bayar langganan dengan QRIS atau Virtual Account (BCA, Mandiri, BNI, BRI, Permata). Perpanjangan menambah hari dari tanggal berakhir, jadi sisa hari tidak hilang.",
+  payment: "Bayar langganan dengan QRIS atau Virtual Account (BCA, Mandiri, BNI, BRI, Permata). Tagihan berisi harga paket ditambah PPN 11%, tanpa biaya admin pembayaran. Perpanjangan menambah hari dari tanggal berakhir, jadi sisa hari tidak hilang.",
   grace: "Masa tenggang 48 jam berlaku setelah langganan berbayar jatuh tempo: toko tetap jalan agar iklan aktif tidak terhenti mendadak. Setelah itu pesanan dan iklan dijeda, data toko tetap aman, dan Anda tetap bisa masuk ke admin untuk memperpanjang.",
   fees: "Biaya kurir dan pembayaran pembeli ditagih Mengantar dan AutoLaris langsung ke akun Anda.",
 };
@@ -129,7 +132,7 @@ export const FAQ_SHORT: Faq[] = [
   { q: "Bagaimana Hybrid Form menangani klik dari provinsi di luar area COD?", a: "Saat Hybrid Form aktif, pembeli di provinsi tempat COD tersedia mendapat form COD singkat. Pengunjung dari provinsi yang Anda kecualikan (bawaannya antara lain Papua, Maluku, dan NTT; daftarnya bisa Anda ubah) mendapat form lengkap non-COD dengan QRIS atau Virtual Account dan ongkir per kecamatan, dan COD ke provinsi itu juga ditolak di server. Dari area tersebut, event Purchase hanya terkirim untuk pesanan yang sudah lunas." },
   { q: "Apa bedanya tracking 1:1 di sini dengan memasang Pixel atau CAPI biasa?", a: "Pixel bergantung pada browser pembeli. Meta dan TikTok dapat mengenali event pembelian yang sama dari browser dan server lewat event_id. Google Ads memakai tag konversi dan pengiriman konversi offline. Pengiriman dari server tidak menjamin setiap pesanan diatribusikan ke iklan; hasilnya bergantung pada data pencocokan dan aturan platform iklan." },
   { q: "Benarkah 0% potongan transaksi QRIS/VA dan tanpa kuota order bulanan?", a: "Benar. COD dicairkan oleh Mengantar, sedangkan QRIS dan Virtual Account oleh AutoLaris, langsung ke akun milik Anda sendiri. adsbook.id tidak memegang dana penjualan, tidak memotong persentase per transaksi, dan tidak membatasi jumlah order maupun produk." },
-  { q: "Bisa menyiapkan dan review tampilan toko gratis sebelum bayar?", a: "Bisa, tanpa biaya awal dan tanpa batas waktu persiapan, di Mode Preview. Setelah toko siap menerima pesanan dari iklan, aktifkan langganan mulai Rp149.000 per bulan atau Rp1.490.000 per tahun (bayar 10 bulan, gratis 2 bulan)." },
+  { q: "Bisa menyiapkan dan review tampilan toko gratis sebelum bayar?", a: "Bisa, tanpa biaya awal dan tanpa batas waktu persiapan, di Mode Preview. Setelah toko siap menerima pesanan dari iklan, aktifkan langganan mulai Rp149.000 per bulan atau Rp1.490.000 per tahun (bayar 10 bulan, gratis 2 bulan). Harga belum termasuk PPN 11%." },
   { q: "Apakah satu toko dapat domain sendiri, dan bagaimana tracking TikTok Ads?", a: "Setiap langganan mencakup satu toko dan satu domain sendiri dengan SSL otomatis. Untuk TikTok Ads, isi Pixel ID dan Events API Access Token di admin: ttclid disimpan 90 hari, dan CompletePayment dikirim dari browser dan server dengan event_id yang sama, yaitu nomor pesanan. Untuk platform iklan lain, buat link campaign di menu Link UTM." },
 ];
 

@@ -85,7 +85,7 @@ export const SITE_PAGES: Record<"home" | "fitur" | "caraKerja" | "harga" | "faq"
     path: "/harga",
     nav: "Harga",
     title: "Harga Langganan Toko Online dan Mode Preview - adsbook.id",
-    description: "Mode Preview gratis untuk menyiapkan toko. Langganan Rp149.000 per 30 hari atau Rp1.490.000 per tahun diperlukan untuk menerima pesanan.",
+    description: "Mode Preview gratis untuk menyiapkan toko. Untuk menerima pesanan, langganan Rp149.000 per 30 hari atau Rp1.490.000 per tahun, belum termasuk PPN 11%.",
     ogImage: "/og/og-harga.png",
     ogImageAlt: "Harga adsbook.id: Rp149.000 per bulan per toko, 0% potongan transaksi",
   },
@@ -160,11 +160,12 @@ export function siteJsonLd(env: Record<string, unknown> | null | undefined, page
         description: SITE_PAGES.home.description,
         publisher: { "@id": `${origin}/#organization` },
         // ADR-041 Option A, per store (src/platform/billing.ts BILLING_CYCLES).
+        // Prices are before PPN (ADR-043); `valueAddedTaxIncluded` says so.
         offers: [
-          { "@type": "Offer", name: "1 Bulan", price: "149000", priceCurrency: "IDR" },
-          { "@type": "Offer", name: "3 Bulan", price: "399000", priceCurrency: "IDR" },
-          { "@type": "Offer", name: "6 Bulan", price: "759000", priceCurrency: "IDR" },
-          { "@type": "Offer", name: "1 Tahun", price: "1490000", priceCurrency: "IDR" },
+          { "@type": "Offer", name: "1 Bulan", price: "149000", priceCurrency: "IDR", priceSpecification: { "@type": "PriceSpecification", price: "149000", priceCurrency: "IDR", valueAddedTaxIncluded: false } },
+          { "@type": "Offer", name: "3 Bulan", price: "399000", priceCurrency: "IDR", priceSpecification: { "@type": "PriceSpecification", price: "399000", priceCurrency: "IDR", valueAddedTaxIncluded: false } },
+          { "@type": "Offer", name: "6 Bulan", price: "759000", priceCurrency: "IDR", priceSpecification: { "@type": "PriceSpecification", price: "759000", priceCurrency: "IDR", valueAddedTaxIncluded: false } },
+          { "@type": "Offer", name: "1 Tahun", price: "1490000", priceCurrency: "IDR", priceSpecification: { "@type": "PriceSpecification", price: "1490000", priceCurrency: "IDR", valueAddedTaxIncluded: false } },
         ],
       },
       ...(crumb
@@ -205,7 +206,7 @@ export function platformLlmsTxt(env: Record<string, unknown> | null | undefined)
     "> Platform toko online untuk pengiklan di Indonesia, dengan landing page, checkout form, dan tracking konversi. Mendukung produk fisik dengan COD dan produk digital dengan akses otomatis setelah pembayaran lunas.",
     "",
     "- Satu toko per langganan, di alamat nama-toko.adsbook.my.id atau domain sendiri.",
-    "- Mode Preview gratis tanpa batas waktu persiapan. Untuk menerima pesanan, aktifkan langganan melalui QRIS atau Virtual Account. Paket 30 hari Rp149.000; paket tahunan Rp1.490.000.",
+    "- Mode Preview gratis tanpa batas waktu persiapan. Untuk menerima pesanan, aktifkan langganan melalui QRIS atau Virtual Account. Paket 30 hari Rp149.000; paket tahunan Rp1.490.000. Harga belum termasuk PPN 11%; tidak ada biaya admin pembayaran.",
     "- 0% potongan transaksi: ongkir dan pembayaran memakai akun kurir dan payment gateway milik seller sendiri.",
     "- Jika tracking aktif, konversi COD dicatat saat pesanan dibuat. Konversi QRIS dan Virtual Account dicatat saat pembayaran lunas.",
     "- Masa tenggang langganan berlangsung 48 jam setelah jatuh tempo.",

@@ -499,7 +499,7 @@ is either transitive (imported by another lib) or dead, and only reading tells w
 | `platform/admin/tenants` | 9 | — | `plans` `tenant_events` `tenant_health` `tenant_hosts` `tenants` | 2 | `/api/platform/tenants` `/api/platform/tenants/[id]` `/api/platform/tenants/[id]/[action]` |
 | `platform/admin/totp` | 6 | — | — | 4 | — |
 | `platform/backup` | 9 | — | — | 1 | — |
-| `platform/billing` | 31 | — | `subscription_invoices` `tenant_events` `tenants` | 3 | `/api/admin/billing` `/api/admin/billing/[id]/check` `/api/admin/content` `/api/platform/invoices/[id]/check` `/api/platform/webhooks/autolaris/[token]` |
+| `platform/billing` | 37 | — | `subscription_invoices` `tenant_events` `tenants` | 3 | `/api/admin/billing` `/api/admin/billing/[id]/check` `/api/admin/content` `/api/platform/invoices/[id]/check` `/api/platform/webhooks/autolaris/[token]` |
 | `platform/bundled-migrations` | 1 | — | — | **none** | — |
 | `platform/control-plane` | 12 | — | `tenant_hosts` `tenants` | 18 | `/api/admin/settings` `/api/platform/slug` |
 | `platform/cron` | 3 | — | `tenants` | 1 | — |
@@ -526,7 +526,7 @@ is either transitive (imported by another lib) or dead, and only reading tells w
 | `platform/shared-areas` | 5 | — | `shared_mengantar_areas` | 1 | `/api/locations` |
 | `platform/signup-verification` | 24 | — | `signup_email_challenges` | 2 | — |
 | `platform/signup` | 14 | `admin_credentials` `stores` | `platform_identities` `tenant_events` `tenant_hosts` `tenants` | 3 | `/api/platform/signup` |
-| `platform/site/content` | 16 | — | — | 1 | `/platform/signup` `/platform/site` `/platform/site/faq` `/platform/site/harga` |
+| `platform/site/content` | 17 | — | — | 1 | `/platform/signup` `/platform/site` `/platform/site/faq` `/platform/site/harga` |
 | `platform/site/kinetic-stage` | 1 | — | — | **none** | — |
 | `platform/site/site` | 24 | — | — | 1 | `/platform/masuk` `/platform/signup` `/platform/site` `/platform/site/cara-kerja` `/platform/site/faq` `/platform/site/fitur` `/platform/site/harga` `/platform/site/kontak` `/platform/site/llms.txt` `/platform/site/robots.txt` `/platform/site/sitemap.xml` `/platform/lupa-password` `/api/platform/signup` |
 | `platform/slugs` | 6 | — | `tenants` | 1 | `/api/platform/slug` |

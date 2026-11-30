@@ -26,7 +26,7 @@ const billingState = isDemo ? undefined : Astro.locals.billing?.state;
 const canPay = adminRole === 'owner' || adminRole === 'admin';
 const billingNotice =
   billingState === 'preview'
-    ? { urgent: false, title: 'Mode Preview.', body: 'Siapkan toko sepuasnya. Pembeli belum bisa memesan dan iklan belum aktif sampai langganan diaktifkan (mulai Rp149.000/bulan).', cta: 'Aktifkan langganan' }
+    ? { urgent: false, title: 'Mode Preview.', body: 'Siapkan toko sepuasnya. Pembeli belum bisa memesan dan iklan belum aktif sampai langganan diaktifkan (mulai Rp149.000/bulan, belum termasuk PPN).', cta: 'Aktifkan langganan' }
     : billingState === 'grace'
       ? { urgent: true, title: 'Langganan sudah jatuh tempo.', body: 'Toko masih menerima pesanan dan iklan tetap jalan selama masa tenggang 48 jam. Perpanjang sekarang agar tidak terhenti.', cta: 'Perpanjang sekarang' }
       : billingState === 'expired'

@@ -47,7 +47,7 @@ async function signIn(page: Page, base: string, slug: string) {
   await expect(page).toHaveURL(new RegExp(`^${base}/admin`));
 }
 
-const totalOf = async (page: Page) => Number((await page.locator("dd").filter({ hasText: /^Rp/ }).last().innerText()).replace(/\D/g, ""));
+const totalOf = async (page: Page) => Number((await page.locator("[data-invoice-total]").innerText()).replace(/\D/g, ""));
 
 for (const width of [390, 1280]) {
   test(`T-50 at ${width}px: preview → pay QRIS → live → lapse → owner renews by VA`, async ({ page, browser }) => {
@@ -79,11 +79,28 @@ for (const width of [390, 1280]) {
     await expect(page.getByText("Bayar 10 bulan, gratis 2 bulan")).toBeVisible();
     await page.screenshot({ path: `test-results/billing-${width}-preview.png`, fullPage: true });
 
+    // ADR-043: the price, its PPN and the total are shown before any invoice exists,
+    // and the total does not move with the payment method.
+    const summary = page.locator("#billingSummary");
+    await expect(summary).toContainText("Rp1.490.000");
+    await expect(summary).toContainText("PPN 11%");
+    await expect(summary).toContainText("Rp163.900");
+    await expect(summary).toContainText("Rp1.653.900");
+    await page.getByLabel(/Virtual Account BCA/).check();
+    await expect(page.getByRole("button", { name: "Bayar Rp1.653.900" })).toBeVisible();
+
     // An annual QRIS invoice; the QR and the countdown render.
     await page.getByLabel(/QRIS/).check();
-    await page.getByRole("button", { name: "Bayar Rp1.490.000" }).click();
+    await page.getByRole("button", { name: "Bayar Rp1.653.900" }).click();
     await expect(page.getByRole("heading", { name: "Selesaikan pembayaran" })).toBeVisible();
     await expect(page.getByRole("img", { name: "Kode QRIS untuk pembayaran langganan" })).toBeVisible();
+    // The invoice bills price + PPN and no payment fee: the gateway's is the platform's.
+    const invoice = page.locator("section", { has: page.getByRole("heading", { name: "Selesaikan pembayaran" }) });
+    await expect(invoice).toContainText("Rp163.900");
+    await expect(invoice.getByText("Biaya layanan pembayaran")).toHaveCount(0);
+    const qrisTotal = await totalOf(page);
+    expect(qrisTotal, "price + PPN, at most Rp2 under by the gateway's rounding").toBeLessThanOrEqual(1_653_900);
+    expect(qrisTotal).toBeGreaterThanOrEqual(1_653_898);
     await page.screenshot({ path: `test-results/billing-${width}-qris.png`, fullPage: true });
     // Asked before paying: still pending, nothing credited.
     await page.getByRole("button", { name: "Cek Status Pembayaran" }).click();
@@ -112,8 +129,9 @@ for (const width of [390, 1280]) {
     await expect(ownerPage.getByText("Berakhir", { exact: true })).toBeVisible();
     await ownerPage.getByText("1 Bulan", { exact: true }).click();
     await ownerPage.getByLabel(/Virtual Account BCA/).check();
-    await ownerPage.getByRole("button", { name: "Bayar Rp149.000" }).click();
+    await ownerPage.getByRole("button", { name: "Bayar Rp165.390" }).click();
     await expect(ownerPage.getByText("Nomor Virtual Account")).toBeVisible();
+    expect(await totalOf(ownerPage), "a fixed gateway fee lands exactly on price + PPN").toBe(165_390);
     await expect(ownerPage.getByRole("button", { name: /Salin nomor VA/ })).toBeVisible();
     await ownerPage.screenshot({ path: `test-results/billing-${width}-va.png`, fullPage: true });
     await payAtProvider(ownerPage, await totalOf(ownerPage));

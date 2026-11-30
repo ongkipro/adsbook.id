@@ -8,14 +8,20 @@ import test from "node:test";
 
 import {
   BILLING_CYCLES,
+  GATEWAY_ROUNDING_IDR,
   autoLarisExpiry,
   billingState,
   checkInvoice,
   createInvoice,
+  cycleTotalIdr,
+  gatewayPhone,
+  gatewayRequestAmount,
   grantSubscription,
   pollOpenInvoices,
   settleInvoice,
   subscriptionRefusal,
+  vatIdr,
+  type CycleCode,
 } from "./billing.ts";
 import { ensureControlPlane } from "./control-plane.ts";
 import { createSqliteD1 } from "./testing/sqlite-d1.ts";
@@ -42,7 +48,14 @@ async function platform() {
 }
 
 type Call = { url: string; auth: string | null; body: Record<string, unknown> | null };
-function fakeAutoLaris(options: { advice?: { rc: string; ket: string }; create?: (body: Record<string, unknown>) => unknown } = {}) {
+type Rounding = "ceil" | "round" | "floor";
+/**
+ * The provider's fee as it bills it: on top of the amount asked. Its rounding
+ * of a percentage fee is unpublished, so the stand-in can use each.
+ */
+const providerFee = (channel: unknown, amount: number, rounding: Rounding = "ceil") =>
+  channel === "QRIS" ? Math[rounding]((amount * 7) / 1000) : 4000;
+function fakeAutoLaris(options: { advice?: { rc: string; ket: string }; create?: (body: Record<string, unknown>) => unknown; rounding?: Rounding } = {}) {
   const calls: Call[] = [];
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -60,7 +73,10 @@ function fakeAutoLaris(options: { advice?: { rc: string; ket: string }; create?:
     if (url.endsWith("/api/h2h/create_payment")) {
       return Response.json(options.create ? options.create(body!) : {
         rc: "00", ket: "Sukses",
-        data: { trx_id: `trx-${calls.length}`, virtual_account: body!.channel_code === "VABCA" ? "8779611150001393" : "", qr: body!.channel_code === "QRIS" ? "00020101021226…6304ABCD" : "", url: "", amount: Number(body!.amount), admin: 4000, total: Number(body!.amount) + 4000 },
+        data: {
+          trx_id: `trx-${calls.length}`, virtual_account: body!.channel_code === "VABCA" ? "8779611150001393" : "", qr: body!.channel_code === "QRIS" ? "00020101021226…6304ABCD" : "", url: "",
+          amount: Number(body!.amount), admin: providerFee(body!.channel_code, Number(body!.amount), options.rounding), total: Number(body!.amount) + providerFee(body!.channel_code, Number(body!.amount), options.rounding),
+        },
       });
     }
     if (url.endsWith("/api/h2h/advice")) return Response.json(options.advice ?? { rc: "02", ket: "PENDING" });
@@ -124,13 +140,15 @@ test("an invoice is written before the provider call, uses only the platform key
   const invoice = created.ok ? created.value : null!;
   assert.equal(invoice.status, "pending");
   assert.equal(invoice.amount_idr, 1_490_000);
-  assert.equal(invoice.total_idr, 1_494_000, "the provider's total is authoritative");
+  assert.equal(invoice.vat_idr, 163_900, "PPN 11% of the price, billed to the seller");
+  assert.equal(invoice.total_idr, 1_653_900, "price + PPN: the gateway fee is not the seller's");
+  assert.equal(invoice.admin_fee_idr, 4_000, "what the gateway keeps, out of the platform's share");
   assert.equal(invoice.virtual_account, "8779611150001393");
   assert.match(invoice.invoice_number, /^ADB-20261120-[A-Z2-9]{8}$/);
   const create = net.calls.find((call) => call.url.endsWith("/create_payment"))!;
   assert.equal(create.auth, "Bearer platform-key");
   assert.equal(create.body!.reff_id, invoice.invoice_number);
-  assert.equal(create.body!.amount, "1490000");
+  assert.equal(create.body!.amount, "1649900", "asked net of the fee the provider adds on top");
   assert.equal(create.body!.expired, autoLarisExpiry(new Date(NOW.getTime() + DAY)));
   assert.equal(create.body!.expired, "20261121100000", "Jakarta time");
   assert.equal(create.body!.callback_url, "https://adsbook.id/api/platform/webhooks/autolaris/hook-token");
@@ -141,6 +159,78 @@ test("an invoice is written before the provider call, uses only the platform key
   assert.ok(second.ok && second.value.qr_payload);
   const statuses = db.sqlite.prepare("SELECT status FROM subscription_invoices WHERE tenant_id = 't-a' ORDER BY created_at, rowid").all().map((row) => (row as { status: string }).status);
   assert.deepEqual(statuses, ["cancelled", "pending"]);
+});
+
+test("ADR-043: a seller is billed price + PPN 11% on every channel, and the gateway fee comes out of the platform's share", async () => {
+  // 12% on a base of 11/12 of the price: exactly 11%, whole rupiah on every cycle.
+  assert.deepEqual(
+    (Object.keys(BILLING_CYCLES) as CycleCode[]).map((code) => [code, vatIdr(BILLING_CYCLES[code].amountIdr), cycleTotalIdr(code)]),
+    [["1m", 16_390, 165_390], ["3m", 43_890, 442_890], ["6m", 83_490, 842_490], ["12m", 163_900, 1_653_900]],
+  );
+  for (const code of Object.keys(BILLING_CYCLES) as CycleCode[]) {
+    assert.equal(vatIdr(BILLING_CYCLES[code].amountIdr) * 100, BILLING_CYCLES[code].amountIdr * 11, `${code}: nothing rounds`);
+  }
+  // A fixed fee is subtracted whole.
+  assert.equal(gatewayRequestAmount(165_390, { fee: 3000, feeType: "fix" }), 162_390);
+  assert.equal(gatewayRequestAmount(165_390, { fee: 6500, feeType: "fix" }), 158_890);
+  // A percentage fee: the largest amount whose total, fee rounded up, does not
+  // pass what the seller is billed. Whatever the provider's rounding, the
+  // seller pays at most the bill and at most Rp2 less.
+  for (const code of Object.keys(BILLING_CYCLES) as CycleCode[]) {
+    const billed = cycleTotalIdr(code);
+    const asked = gatewayRequestAmount(billed, { fee: 0.7, feeType: "persen" });
+    for (const rounding of ["ceil", "round", "floor"] as const) {
+      const total = asked + providerFee("QRIS", asked, rounding);
+      assert.ok(total <= billed && total >= billed - GATEWAY_ROUNDING_IDR, `${code} ${rounding}: ${total} against ${billed}`);
+    }
+    assert.ok(asked + 1 + Math.ceil(((asked + 1) * 7) / 1000) > billed, `${code}: one rupiah more would overbill`);
+  }
+  assert.equal(gatewayRequestAmount(165_390, { fee: 0.7, feeType: "persen" }), 164_240);
+  assert.equal(gatewayRequestAmount(100, { fee: 6500, feeType: "fix" }), -6400, "a fee above the bill leaves nothing to ask");
+
+  // End to end, per channel and per rounding: the stored total is the provider's, and it is the bill.
+  for (const rounding of ["ceil", "round", "floor"] as const) {
+    const { db } = await platform();
+    const net = fakeAutoLaris({ rounding });
+    const qris = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "QRIS", customer }, NOW, net.fetcher);
+    assert.ok(qris.ok, rounding);
+    const row = qris.ok ? qris.value : null!;
+    assert.equal(row.amount_idr, 149_000);
+    assert.equal(row.vat_idr, 16_390);
+    assert.ok(row.total_idr <= 165_390 && row.total_idr >= 165_390 - GATEWAY_ROUNDING_IDR, `${rounding}: billed ${row.total_idr}`);
+    assert.equal(row.total_idr, 164_240 + row.admin_fee_idr, "the provider's own sum");
+    const va = await createInvoice(db, ENV, { tenantId: "t-b", cycle: "1m", channel: "VABCA", customer }, NOW, net.fetcher);
+    assert.ok(va.ok && va.value.total_idr === 165_390 && va.value.admin_fee_idr === 4_000, "a fixed fee lands exactly");
+  }
+});
+
+test("the gateway is given a real number or none, never an invented one", () => {
+  assert.equal(gatewayPhone(null, "", "0812-3456-7890"), "081234567890", "the first usable one, digits only");
+  assert.equal(gatewayPhone("6281234567890", "081111111111"), "6281234567890");
+  assert.equal(gatewayPhone(undefined, "", "  ", "12345"), null, "too short is no number");
+  assert.equal(gatewayPhone(), null);
+});
+
+test("a provider total above price + PPN, or a fee the channel list did not quote, is refused and never shown as payable", async () => {
+  const { db } = await platform();
+  const previous = console.error;
+  const logged: unknown[][] = [];
+  console.error = (...args: unknown[]) => void logged.push(args);
+  try {
+    // The provider adds a larger fee than list_payment quoted: the seller would pay more than the bill.
+    const dearer = fakeAutoLaris({ create: (body) => ({ rc: "00", data: { trx_id: "t1", qr: "q", amount: Number(body.amount), admin: 9000, total: Number(body.amount) + 9000 } }) });
+    const over = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "VABCA", customer }, NOW, dearer.fetcher);
+    assert.equal(over.ok || over.status, 502);
+    // The provider bills the amount alone (fee deducted at settlement instead): the seller would underpay by the fee.
+    const netted = fakeAutoLaris({ create: (body) => ({ rc: "00", data: { trx_id: "t2", qr: "q", amount: Number(body.amount), admin: 4000, total: Number(body.amount) } }) });
+    const under = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "VABCA", customer }, NOW, netted.fetcher);
+    assert.equal(under.ok || under.status, 502);
+  } finally {
+    console.error = previous;
+  }
+  const rows = db.sqlite.prepare("SELECT status, provider_trx_id, total_idr FROM subscription_invoices").all() as { status: string; provider_trx_id: string | null; total_idr: number }[];
+  assert.deepEqual(rows.map((row) => [row.status, row.provider_trx_id, row.total_idr]), [["cancelled", null, 165_390], ["cancelled", null, 165_390]]);
+  assert.equal(logged.length, 2, "each refusal is logged for the operator");
 });
 
 test("bad cycle, channel outside QRIS/VA, no platform key, or a provider refusal create nothing payable", async () => {

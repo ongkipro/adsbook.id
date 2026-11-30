@@ -198,7 +198,12 @@ export function createDevProviderServer(): Server {
       return send(response, 200, {
         rc: "00",
         ket: "SUCCESS",
-        data: ["QRIS", "VABCA", "VAMANDIRI", "VABNI", "VABRI", "VAPERMATA"].map((channel_code) => ({ channel_code })),
+        // The fees this stand-in's create_payment adds, quoted as the live account quotes them.
+        data: ["QRIS", "VABCA", "VAMANDIRI", "VABNI", "VABRI", "VAPERMATA"].map((channel_code) => ({
+          channel_code,
+          admin: channel_code === "QRIS" ? "0.7" : "4000.0",
+          tipe_admin: channel_code === "QRIS" ? "persen" : "fix",
+        })),
       });
     }
     if (url.pathname === "/api/h2h/submit" && method === "POST") {
