@@ -198,3 +198,12 @@ test("an unknown order kind is refused, not answered as every order", async () =
   const response = await listRoute({ url, request: new Request(url), locals: { tenantDb: d1, runtimeEnv: { OMS_DB: d1 } } } as never);
   assert.equal(response.status, 400);
 });
+
+test("a deep link opens a status the view has a tab for, or Semua", () => {
+  const filters = (link: string, view?: "physical" | "digital") => initialOrderListFilters(new URLSearchParams(link), "all", view).shippingFilter;
+  assert.equal(filters("status=processing"), "processing");
+  assert.equal(filters("shipping_status=Returned"), "returned", "the legacy key and its case still open the tab");
+  assert.equal(filters("status=processing", "digital"), "all", "a digital order is never processing; no tab would show the filter");
+  assert.equal(filters("status=delivered", "digital"), "delivered");
+  assert.equal(filters("status=paid"), "all", "an unknown status is not sent to the API, which would refuse it");
+});

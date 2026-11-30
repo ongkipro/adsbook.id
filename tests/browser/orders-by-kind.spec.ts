@@ -138,6 +138,18 @@ test("a hybrid store's Pesanan splits into Produk fisik, Produk digital and Pesa
     await ready(page);
     await expect(page.getByRole("link", { name: "Pesanan produk digital" })).toHaveAttribute("href", "/admin/orders/digital");
 
+    // A status the digital list has no tab for opens Semua, never an invisible filter;
+    // the top bar names the place, with no link back to the page already open.
+    await page.goto(`${STORE}/admin/orders/digital?status=processing`);
+    await ready(page);
+    await expect(page.getByRole("tablist", { name: "Status pesanan" }).getByRole("tab", { selected: true })).toHaveText(/^Semua/);
+    const crumbs = page.getByRole("navigation", { name: "breadcrumb" });
+    await expect(crumbs).toContainText("Pesanan");
+    await expect(crumbs.locator("a[href]")).toHaveText(["Pesanan"]);
+    await page.goto(`${STORE}/admin/orders`);
+    await expect(crumbs.locator("a[href]")).toHaveCount(0);
+    await expect(crumbs.locator('[aria-current="page"]')).toHaveText("Produk fisik");
+
     // Dashboard: the digital unpaid card opens the digital list.
     await page.goto(`${STORE}/admin/dashboard`);
     await ready(page);

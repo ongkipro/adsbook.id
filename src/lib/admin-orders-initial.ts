@@ -1,5 +1,5 @@
 import { ADMIN_CUSTOM_DATE_FILTER, adminDateSelectionFromQuery } from "./admin-date-filter.ts";
-import type { OrderListKind } from "./order-list-filter.ts";
+import { ORDER_LIST_SHIPPING_FILTERS, type OrderListKind } from "./order-list-filter.ts";
 
 /**
  * One description of the `/admin/orders` list request, shared by the
@@ -21,11 +21,27 @@ export type OrderListFilters = {
   kind: OrderListKind;
 };
 
-/** The filters a deep link opens the list under. */
-export function initialOrderListFilters(pageQuery: URLSearchParams, kind: OrderListKind = "all"): OrderListFilters {
+/**
+ * The statuses a list view has a tab for. A digital order waits for payment,
+ * then its access is open, or it is void (DIGITAL-PRODUCTS-SPEC §2.3); it is
+ * never processing, shipped or returned.
+ */
+export const DIGITAL_LIST_STATUSES = ["all", "pending", "delivered", "cancelled"] as const;
+
+export function listStatusesForView(view: "physical" | "digital"): readonly string[] {
+  return view === "digital" ? DIGITAL_LIST_STATUSES : ORDER_LIST_SHIPPING_FILTERS;
+}
+
+/**
+ * The filters a deep link opens the list under. A status the view has no tab
+ * for (`?status=processing` on Produk digital, a typo) opens Semua: a filter
+ * no tab shows is a list nobody can see they are in.
+ */
+export function initialOrderListFilters(pageQuery: URLSearchParams, kind: OrderListKind = "all", view: "physical" | "digital" = "physical"): OrderListFilters {
+  const status = (pageQuery.get("status") || pageQuery.get("shipping_status") || "all").trim().toLowerCase();
   return {
     search: pageQuery.get("search") || "",
-    shippingFilter: pageQuery.get("status") || pageQuery.get("shipping_status") || "all",
+    shippingFilter: listStatusesForView(view).includes(status) ? status : "all",
     paymentFilter: pageQuery.get("payment_status") || "all",
     dateSelection: adminDateSelectionFromQuery(pageQuery),
     sourceFilter: pageQuery.get("source") || "all",

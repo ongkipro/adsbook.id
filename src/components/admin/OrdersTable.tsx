@@ -13,7 +13,7 @@ import {
   renderCrmMessage,
   type CrmOrderItem,
 } from "../../lib/crm-template";
-import { initialOrderListFilters, orderListQuery } from "../../lib/admin-orders-initial";
+import { DIGITAL_LIST_STATUSES, initialOrderListFilters, orderListQuery } from "../../lib/admin-orders-initial";
 import type { OrderListKind } from "../../lib/order-list-filter";
 import { digitalAccessStage } from "../../lib/digital-access";
 import { providerDispatchErrorText } from "../../lib/payment-dispatch-policy";
@@ -364,12 +364,13 @@ const quickStatusFilters = [
  * `delivered`), or it is void. The chips filter the same status column, in
  * the words of that journey; processing, shipped and returned never occur.
  */
-const digitalStatusFilters = [
-  { value: "all", label: "Semua" },
-  { value: "pending", label: "Menunggu pembayaran" },
-  { value: "delivered", label: "Akses terbuka" },
-  { value: "cancelled", label: "Batal" },
-] as const;
+const digitalStatusLabels: Record<(typeof DIGITAL_LIST_STATUSES)[number], string> = {
+  all: "Semua",
+  pending: "Menunggu pembayaran",
+  delivered: "Akses terbuka",
+  cancelled: "Batal",
+};
+const digitalStatusFilters = DIGITAL_LIST_STATUSES.map((value) => ({ value, label: digitalStatusLabels[value] }));
 
 type QuickStatus = (typeof quickStatusFilters)[number]["value"];
 type StatusCounts = Record<QuickStatus, number>;
@@ -757,7 +758,7 @@ export function OrdersTable({
   // the hydrating client agree (a mismatch is React error #418).
   initialQuery?: string;
 }) {
-  const [initialFilters] = useState(() => initialOrderListFilters(new URLSearchParams(initialQuery), kind));
+  const [initialFilters] = useState(() => initialOrderListFilters(new URLSearchParams(initialQuery), kind, view));
   const digitalView = view === "digital";
   const statusFilters = digitalView ? digitalStatusFilters : quickStatusFilters;
   const [otherKindCount, setOtherKindCount] = useState(initialOtherKindCount ?? 0);
