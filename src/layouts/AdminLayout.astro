@@ -87,6 +87,7 @@ const browserUnsupported = lacksFetchMetadata(Astro.request.headers);
       siteUrl={Astro.locals.tenant.siteUrl}
       adminRole={adminRole}
       adminUsername={Astro.locals.admin?.username ?? ''}
+      readOnlyInspect={isReadOnlyInspect}
       mustChangePassword={mustChangePassword}
       sidebarDefaultOpen={sidebarDefaultOpen}
       wideLayoutDefault={wideLayoutDefault}

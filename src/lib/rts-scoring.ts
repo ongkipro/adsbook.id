@@ -190,7 +190,7 @@ export function scheduleReceiverPerformanceRefresh(
   customerPhone: string,
   locals?: App.Locals,
 ): void {
-  if (locals?.tenantContext?.isDemo) return;
+  if (locals?.tenantContext?.isDemo || locals?.admin?.readOnly) return;
   const task = refreshOrderReceiverPerformance(database, orderNumber, customerPhone, locals)
     .catch((error) => console.error('Background receiver performance error:', error));
 

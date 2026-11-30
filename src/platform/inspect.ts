@@ -40,8 +40,14 @@ const INSPECT_HKDF_INFO = "adsbook.id/platform-inspect-session/v1";
 /** Unsafe paths still permitted during inspection: exit or fresh handoff redemption. */
 const INSPECT_UNSAFE_ALLOWED = new Set(["/api/admin/logout", "/api/handoff"]);
 
-/** Read-only GET routes that would call external paid/rate-limited providers (mirrors demo.ts). */
-const INSPECT_PROVIDER_READS = [
+/**
+ * GET routes blocked during read-only inspection:
+ * - external paid/rate-limited provider lookups (mirrors demo.ts + admin payment-methods),
+ * - bulk buyer-PII CSV export (UU PDP minimization),
+ * - domain host refresh (`GET /api/admin/domains/<host>` mutates `tenant_hosts` and calls Cloudflare;
+ *   the exact list `GET /api/admin/domains` stays readable).
+ */
+const INSPECT_BLOCKED_GETS = [
   "/api/locations",
   "/api/shipping-rates",
   "/api/shipping-options",
@@ -49,9 +55,13 @@ const INSPECT_PROVIDER_READS = [
   "/api/v1/geo",
   "/api/admin/check",
   "/api/admin/ongkir",
+  "/api/admin/orders/export",
 ];
 
-const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+/** Sub-path prefixes whose child GET routes perform external calls or mutations, while the root list stays readable. */
+const INSPECT_BLOCKED_GET_SUBPATHS = ["/api/admin/domains/"];
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export type InspectSessionPayload = {
   tenantId: string;
@@ -232,14 +242,17 @@ export async function resolveInspectSession(
 
 /**
  * Default-deny enforcement for read-only inspection sessions: blocks every
- * unsafe HTTP method except logout/handoff and blocks GET endpoints that call
- * external paid/rate-limited providers.
+ * non-safe HTTP method except logout/handoff, plus GET endpoints that call
+ * external providers, mutate state (`GET /api/admin/domains/<host>`), or bulk
+ * export buyer PII CSVs.
  */
 export function inspectRefusal(pathname: string, method: string): Response | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  const providerRead = INSPECT_PROVIDER_READS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
-  const unsafe = UNSAFE_METHODS.has(method.toUpperCase()) && !INSPECT_UNSAFE_ALLOWED.has(path);
-  if (!providerRead && !unsafe) return null;
+  const blockedGet =
+    INSPECT_BLOCKED_GETS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ||
+    INSPECT_BLOCKED_GET_SUBPATHS.some((prefix) => path.startsWith(prefix));
+  const unsafe = !SAFE_METHODS.has(method.toUpperCase()) && !INSPECT_UNSAFE_ALLOWED.has(path);
+  if (!blockedGet && !unsafe) return null;
   return new Response(
     JSON.stringify({ success: false, error: INSPECT_READ_ONLY_MESSAGE, code: "READ_ONLY_INSPECT" }),
     {

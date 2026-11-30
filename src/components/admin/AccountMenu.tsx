@@ -28,6 +28,7 @@ export function AccountMenu({
   showSettings,
   showStorefront,
   docsHref,
+  logoutLabel = "Keluar",
   version,
   onOpenChangelog,
 }: {
@@ -42,6 +43,7 @@ export function AccountMenu({
   showSettings: boolean;
   showStorefront: boolean;
   docsHref?: string;
+  logoutLabel?: string;
   version: string;
   onOpenChangelog: () => void;
 }) {
@@ -95,9 +97,9 @@ export function AccountMenu({
         {/* The layout's data-logout-form handler does the request and
             relabels the button; the item keeps the menu open meanwhile. */}
         <form method="POST" action="/api/admin/logout" data-logout-form>
-          <DropdownMenuItem variant="destructive" closeOnClick={false} render={<button type="submit" className="w-full" />}>
+            <DropdownMenuItem variant="destructive" closeOnClick={false} render={<button type="submit" className="w-full" />}>
               <LogOut aria-hidden="true" />
-              Keluar
+              {logoutLabel}
             </DropdownMenuItem>
         </form>
       </DropdownMenuContent>
