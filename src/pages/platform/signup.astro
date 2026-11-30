@@ -34,7 +34,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
     </div>
 
     {chosenPlan && (
-      <p class="picked-plan" role="note">Paket pilihan nanti: <strong>{chosenPlan.label} · {chosenPlan.price}</strong> <span>(belum ditagih)</span></p>
+      <p class="picked-plan" role="note">Paket pilihan nanti: <strong>{chosenPlan.label} · {chosenPlan.price}</strong> <span>+ PPN 11% (belum ditagih)</span></p>
     )}
 
     <div class="card-head">

@@ -61,6 +61,16 @@ export function ownerWhatsAppLink(phone: string | null | undefined, slug: string
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
+/**
+ * What a paid invoice earns the platform before the gateway's fee: the cycle
+ * price. PPN is collected for the state, never revenue (ADR-043). An invoice
+ * from before ADR-043 billed the gateway fee to the seller and carries no PPN;
+ * its price is its revenue too.
+ */
+const REVENUE_SQL = "amount_idr";
+/** The gateway's fee the platform bears: only on an invoice that carries PPN (ADR-043). */
+const GATEWAY_COST_SQL = "CASE WHEN vat_idr > 0 THEN admin_fee_idr ELSE 0 END";
+
 // A store pays while its days or its 48-hour grace run (demo excluded).
 const PAYING = "t.is_demo = 0 AND t.status = 'active' AND t.subscription_ends_at IS NOT NULL AND t.grace_ends_at > ?1";
 
@@ -89,8 +99,8 @@ export async function overviewKpis(platformDb: D1Database, now = new Date()): Pr
     platformDb
       .prepare(
         `SELECT
-           COALESCE(SUM(CASE WHEN paid_at >= ?1 THEN total_idr END), 0) AS this_month,
-           COALESCE(SUM(CASE WHEN paid_at >= ?2 AND paid_at < ?1 THEN total_idr END), 0) AS last_month
+           COALESCE(SUM(CASE WHEN paid_at >= ?1 THEN ${REVENUE_SQL} END), 0) AS this_month,
+           COALESCE(SUM(CASE WHEN paid_at >= ?2 AND paid_at < ?1 THEN ${REVENUE_SQL} END), 0) AS last_month
          FROM subscription_invoices WHERE status = 'paid' AND paid_at >= ?2`,
       )
       .bind(thisMonth, lastMonth)
@@ -273,6 +283,9 @@ export type PlatformInvoiceRow = {
   slug: string | null;
   cycle_code: string;
   days: number;
+  amount_idr: number;
+  vat_idr: number;
+  admin_fee_idr: number;
   total_idr: number;
   channel_code: string;
   status: string;
@@ -294,7 +307,7 @@ export async function listPlatformInvoices(
   return (
     await platformDb
       .prepare(
-        `SELECT i.id, i.invoice_number, i.tenant_id, t.slug, i.cycle_code, i.days, i.total_idr, i.channel_code, i.status, i.expires_at, i.paid_at, i.created_at
+        `SELECT i.id, i.invoice_number, i.tenant_id, t.slug, i.cycle_code, i.days, i.amount_idr, i.vat_idr, i.admin_fee_idr, i.total_idr, i.channel_code, i.status, i.expires_at, i.paid_at, i.created_at
          FROM subscription_invoices i LEFT JOIN tenants t ON t.id = i.tenant_id
          WHERE (?1 IS NULL OR i.status = ?1)
            AND (?2 IS NULL OR i.invoice_number LIKE '%' || upper(?2) || '%' OR t.slug LIKE '%' || lower(?2) || '%')
@@ -311,12 +324,24 @@ export async function invoiceTotals(platformDb: D1Database, now = new Date()) {
       `SELECT
          COALESCE(SUM(CASE WHEN status = 'paid' AND paid_at >= ?1 THEN total_idr END), 0) AS this_month,
          COALESCE(SUM(CASE WHEN status = 'paid' AND paid_at >= ?2 AND paid_at < ?1 THEN total_idr END), 0) AS last_month,
+         COALESCE(SUM(CASE WHEN status = 'paid' AND paid_at >= ?1 THEN ${REVENUE_SQL} END), 0) AS revenue,
+         COALESCE(SUM(CASE WHEN status = 'paid' AND paid_at >= ?1 THEN vat_idr END), 0) AS vat,
+         COALESCE(SUM(CASE WHEN status = 'paid' AND paid_at >= ?1 THEN ${GATEWAY_COST_SQL} END), 0) AS gateway_cost,
          SUM(CASE WHEN status = 'pending' AND expires_at > ?3 THEN 1 ELSE 0 END) AS pending
        FROM subscription_invoices`,
     )
     .bind(wibMonthStart(now).toISOString(), wibMonthStart(now, 1).toISOString(), now.toISOString())
-    .first<{ this_month: number; last_month: number; pending: number | null }>();
-  return { thisMonth: Number(row?.this_month ?? 0), lastMonth: Number(row?.last_month ?? 0), pending: Number(row?.pending ?? 0) };
+    .first<{ this_month: number; last_month: number; revenue: number; vat: number; gateway_cost: number; pending: number | null }>();
+  return {
+    /** What sellers paid, PPN included. */
+    thisMonth: Number(row?.this_month ?? 0),
+    lastMonth: Number(row?.last_month ?? 0),
+    /** This month's split of `thisMonth`: the price (revenue), the PPN owed to the state, and the gateway fee borne. */
+    revenueThisMonth: Number(row?.revenue ?? 0),
+    vatThisMonth: Number(row?.vat ?? 0),
+    gatewayCostThisMonth: Number(row?.gateway_cost ?? 0),
+    pending: Number(row?.pending ?? 0),
+  };
 }
 
 export type CustomHostRow = {

@@ -34,11 +34,13 @@ const calendar = [
 ---
 <PlatformLayout title="Tagihan" description="Invoice langganan dan kalender perpanjangan" active="billing">
   <div class="space-y-4 md:space-y-5">
-    <AdminPageHeader title="Tagihan" description="Langganan dibayar lewat AutoLaris platform (QRIS/VA). Hari ditambahkan sekali, saat pembayaran terkonfirmasi." />
+    <AdminPageHeader title="Tagihan" description="Seller membayar harga paket + PPN; biaya gateway ditanggung adsbook." />
 
-    <section aria-label="Angka tagihan" class="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3">
-      <Kpi label={`Diterima ${monthName}`} value={formatIdr(totals.thisMonth)} basis="tagihan lunas, bulan WIB berjalan" />
-      <Kpi label="Bulan lalu" value={formatIdr(totals.lastMonth)} basis="tagihan lunas" />
+    <section aria-label="Angka tagihan" class="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
+      <Kpi id="kpiBilled" label={`Dibayar seller ${monthName}`} value={formatIdr(totals.thisMonth)} basis={`harga + PPN, tagihan lunas bulan WIB berjalan · bulan lalu ${formatIdr(totals.lastMonth)}`} />
+      <Kpi id="kpiRevenue" label="Pendapatan (harga paket)" value={formatIdr(totals.revenueThisMonth)} basis="tanpa PPN, sebelum biaya gateway" />
+      <Kpi id="kpiVat" label="PPN terpungut" value={formatIdr(totals.vatThisMonth)} basis="disetor ke negara, bukan pendapatan" />
+      <Kpi id="kpiGatewayCost" label="Biaya gateway" value={formatIdr(totals.gatewayCostThisMonth)} basis="dipotong AutoLaris dari pembayaran, ditanggung adsbook" />
       <Kpi label="Menunggu bayar" value={String(totals.pending)} basis="tagihan belum kedaluwarsa" tone={totals.pending ? 'text-amber-700' : 'text-slate-950'} />
     </section>
 
@@ -85,7 +87,10 @@ const calendar = [
               <TableHead className="px-4 text-xs text-slate-500">Nomor</TableHead>
               <TableHead className="px-4 text-xs text-slate-500">Toko</TableHead>
               <TableHead className="px-4 text-xs text-slate-500">Paket</TableHead>
+              <TableHead className="px-4 text-right text-xs text-slate-500">Harga</TableHead>
+              <TableHead className="px-4 text-right text-xs text-slate-500">PPN</TableHead>
               <TableHead className="px-4 text-right text-xs text-slate-500">Total</TableHead>
+              <TableHead className="px-4 text-right text-xs text-slate-500">Biaya gateway</TableHead>
               <TableHead className="px-4 text-xs text-slate-500">Metode</TableHead>
               <TableHead className="px-4 text-xs text-slate-500">Status</TableHead>
               <TableHead className="px-4 text-xs text-slate-500">Dibuat</TableHead>
@@ -99,7 +104,10 @@ const calendar = [
                 <TableCell className="px-4 font-mono text-xs">{invoice.invoice_number}</TableCell>
                 <TableCell className="px-4">{invoice.slug ? <a href={`/platform/tenants/${invoice.tenant_id}`} class="font-semibold text-blue-700 hover:underline">{invoice.slug}</a> : '—'}</TableCell>
                 <TableCell className="px-4">{cycleLabel(invoice.cycle_code)}</TableCell>
-                <TableCell className="px-4 text-right tabular-nums">{formatIdr(invoice.total_idr)}</TableCell>
+                <TableCell className="px-4 text-right tabular-nums">{formatIdr(invoice.amount_idr)}</TableCell>
+                <TableCell className="px-4 text-right tabular-nums">{invoice.vat_idr ? formatIdr(invoice.vat_idr) : '—'}</TableCell>
+                <TableCell className="px-4 text-right font-medium tabular-nums">{formatIdr(invoice.total_idr)}</TableCell>
+                <TableCell className="px-4 text-right tabular-nums text-slate-600">{invoice.admin_fee_idr ? formatIdr(invoice.admin_fee_idr) : '—'}{invoice.admin_fee_idr > 0 && !invoice.vat_idr && <span class="block text-xs text-slate-500">dibayar seller</span>}</TableCell>
                 <TableCell className="px-4">{invoice.channel_code}</TableCell>
                 <TableCell className="px-4"><StatusChip value={invoice.status} label={STATUS_LABELS[invoice.status]} /></TableCell>
                 <TableCell className="px-4 text-slate-700">{formatWibDateTime(invoice.created_at)}</TableCell>

@@ -7,8 +7,11 @@ import {
   billingConfigured,
   billingState,
   createInvoice,
+  gatewayPhone,
   listBillingChannels,
   listInvoices,
+  VAT_LABEL,
+  vatIdr,
   type BillingEnv,
   type InvoiceRow,
 } from "../../../../platform/billing.ts";
@@ -22,7 +25,10 @@ export const invoiceView = (row: InvoiceRow) => ({
   cycle: row.cycle_code,
   days: row.days,
   amount: row.amount_idr,
-  adminFee: row.admin_fee_idr,
+  vat: row.vat_idr,
+  // What the seller was billed on top of price and PPN: the gateway fee on an
+  // invoice from before ADR-043, nothing since (the platform's own cost is not theirs to see).
+  adminFee: Math.max(0, row.total_idr - row.amount_idr - row.vat_idr),
   total: row.total_idr,
   channel: row.channel_code,
   qr: row.status === "pending" ? row.qr_payload : null,
@@ -57,7 +63,8 @@ export async function billingSummary(platformDb: D1Database, env: BillingEnv, te
     subscriptionEndsAt,
     graceEndsAt,
     configured: billingConfigured(env),
-    cycles: Object.entries(BILLING_CYCLES).map(([code, cycle]) => ({ code, days: cycle.days, amount: cycle.amountIdr, label: cycle.label })),
+    cycles: Object.entries(BILLING_CYCLES).map(([code, cycle]) => ({ code, days: cycle.days, amount: cycle.amountIdr, vat: vatIdr(cycle.amountIdr), total: cycle.amountIdr + vatIdr(cycle.amountIdr), label: cycle.label })),
+    vatLabel: VAT_LABEL,
     invoices: (await listInvoices(platformDb, tenantId)).map(invoiceView),
   };
 }
@@ -100,7 +107,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .first<{ contact_phone: string }>()
       .catch(() => null),
   ]);
-  const phone = owner?.owner_whatsapp || storeRow?.support_whatsapp || warehouse?.contact_phone || "6281100000000";
+  const phone = gatewayPhone(owner?.owner_whatsapp, storeRow?.support_whatsapp, warehouse?.contact_phone);
+  if (!phone) {
+    return jsonError("Isi nomor WhatsApp toko di Pengaturan → Toko & CS dulu, lalu buat tagihan lagi.", 422, { code: "PHONE_REQUIRED" });
+  }
   const created = await createInvoice(ctx.platformDb, ctx.env, {
     tenantId: ctx.tenantId,
     cycle: body?.cycle,

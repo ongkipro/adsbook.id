@@ -35,7 +35,7 @@ const outline = buttonVariants({ variant: 'outline' });
 
     <section aria-label="Angka utama" class="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
       <Kpi id="kpiPaying" label="Toko berbayar" value={String(kpis.payingStores)} basis={kpis.inGrace ? `${kpis.inGrace} dalam masa tenggang` : 'aktif atau dalam masa tenggang'} />
-      <Kpi id="kpiCollected" label={`Pendapatan ${monthName}`} value={formatIdr(kpis.collectedThisMonth)} basis={`bulan lalu ${formatIdr(kpis.collectedLastMonth)}`} />
+      <Kpi id="kpiCollected" label={`Pendapatan ${monthName}`} value={formatIdr(kpis.collectedThisMonth)} basis={`harga paket tanpa PPN · bulan lalu ${formatIdr(kpis.collectedLastMonth)}`} />
       <Kpi id="kpiMrr" label="Perkiraan MRR" value={formatIdr(kpis.estimatedMrr)} basis="paket terakhir yang dibayar, per 30 hari" />
       <Kpi id="kpiConversion" label="Preview → bayar" value={conversion} basis={`${kpis.everSubscribed} dari ${kpis.activated} toko · ${kpis.signupsLast7Days} daftar 7 hari terakhir`} />
     </section>

@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../../lib/env.ts";
 import { handleBillingWebhook, type BillingEnv } from "../../../../../platform/billing.ts";
+import { ensureControlPlane } from "../../../../../platform/control-plane.ts";
 
 export const prerender = false;
 
@@ -21,6 +22,16 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
     body = text ? JSON.parse(text) : null;
   } catch {
     body = null;
+  }
+  // This may be the first request after a deploy: the control-plane chain is
+  // applied before the invoice columns are read. A callback that cannot be
+  // served is answered 503 so the provider may retry; the hourly Advice poll
+  // settles the payment either way.
+  try {
+    await ensureControlPlane(platformDb);
+  } catch (error) {
+    console.error("platform-billing-webhook-schema", { error: error instanceof Error ? error.message.slice(0, 120) : "unknown" });
+    return new Response(JSON.stringify({ success: false }), { status: 503, headers });
   }
   const result = await handleBillingWebhook(platformDb, env, String(params.token ?? ""), body);
   if (result.status === 404) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });

@@ -181,7 +181,7 @@ const OG = {
   "og-home": ogFrame("Satu pesanan, satu konversi", "Toko COD dan produk digital untuk pengiklan di semua platform.", sceneSignal()),
   "og-fitur": ogFrame("Fitur yang membuat setiap pesanan presisi", "Produk fisik COD, produk digital, dan sinyal 1:1 ke tiga platform iklan.", sceneSteps()),
   "og-cara-kerja": ogFrame("Dari ad click sampai konversi tercatat", "Lima langkah yang sama untuk setiap pesanan, dari platform iklan mana pun.", sceneGates()),
-  "og-harga": ogFrame("Rp149.000 per bulan, per toko", "0% potongan transaksi. Paket tahunan: bayar 10 bulan, gratis 2 bulan.", sceneShields()),
+  "og-harga": ogFrame("Rp149.000 per bulan, per toko", "Belum termasuk PPN. 0% potongan transaksi. Paket tahunan: bayar 10 bulan, gratis 2 bulan.", sceneShields()),
   "og-faq": ogFrame("Pusat jawaban pengiklan", "Tracking, COD dan digital, domain sendiri: dijawab singkat.", sceneTiles()),
   "og-kontak": ogFrame("Dukungan seller, privasi pembeli", "Satu kontak untuk akun dan toko; data pembeli diteruskan ke tokonya.", sceneLanes()),
   "og-legal": ogFrame("Syarat layanan dan kebijakan privasi", "Dokumen resmi adsbook.id untuk seller dan pengunjung.", sceneDocs()),

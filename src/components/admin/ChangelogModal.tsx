@@ -46,7 +46,7 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
       },
       {
         title: "Mode Preview gratis, bayar saat siap beriklan",
-        description: "Siapkan produk, landing page, gudang, dan pixel tanpa biaya. Pesanan pembeli, sinyal iklan, AI, dan domain sendiri aktif setelah berlangganan, mulai Rp149.000/bulan lewat QRIS atau Virtual Account. Lewat jatuh tempo ada masa tenggang 48 jam.",
+        description: "Siapkan produk, landing page, gudang, dan pixel tanpa biaya. Pesanan pembeli, sinyal iklan, AI, dan domain sendiri aktif setelah berlangganan, mulai Rp149.000/bulan (belum termasuk PPN 11%) lewat QRIS atau Virtual Account. Lewat jatuh tempo ada masa tenggang 48 jam.",
       },
       {
         title: "Tracking konversi untuk Meta, Google, dan TikTok",

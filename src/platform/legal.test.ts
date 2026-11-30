@@ -15,6 +15,8 @@ const PUBLISHED: Record<string, string> = {
   "seller-terms@0.2": "72b9a6b5f8fd53d9b8f4126253d799cccacf532ace00cd2f6b9532f3cff8e194",
   // v0.3 (2026-11-16): paid subscription per store, free Preview Mode, 48-hour grace (ADR-041); seller zone adsbook.my.id.
   "seller-terms@0.3": "60aaf8d5344f57ad083dbb0c42a1017816148035d5bbbe471a46a6202d82c0f9",
+  // v0.4 (2026-11-30): plan prices exclude PPN, added on the invoice; the platform bears the subscription payment fee (ADR-043).
+  "seller-terms@0.4": "c2c116e491f400e1351846c23a1cc0daff980b2db19e6664b29be684011dc35f",
   "platform-privacy@0.1": "f4849347f4b174a7374af09732997cde447d3bf91bb674ba6565b5cd36979e4b",
   "store-privacy@0.1": "db557f2aa4be2e0a22345460c04961c25ca8c2d84f1a07841711b259763e827e",
   "store-privacy@0.2": "7b56891efde31eb618d09ec5ae726820daca3df4704d0ac95423479b853697ea",

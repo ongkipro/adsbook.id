@@ -6,7 +6,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type State = "preview" | "subscribed" | "grace" | "expired";
-type Cycle = { code: "1m" | "3m" | "6m" | "12m"; days: number; amount: number; label: string };
+type Cycle = { code: "1m" | "3m" | "6m" | "12m"; days: number; amount: number; vat: number; total: number; label: string };
 type Channel = { code: string; name: string; fee: number; feeType: string };
 type Invoice = {
   id: string;
@@ -14,6 +14,8 @@ type Invoice = {
   cycle: Cycle["code"];
   days: number;
   amount: number;
+  vat: number;
+  /** A gateway fee the seller was billed: only on an invoice from before PPN was added. */
   adminFee: number;
   total: number;
   channel: string;
@@ -31,6 +33,7 @@ type Billing = {
   graceEndsAt: string | null;
   configured: boolean;
   cycles: Cycle[];
+  vatLabel: string;
   invoices: Invoice[];
   channels?: Channel[];
   channelError?: string | null;
@@ -238,11 +241,27 @@ export function BillingManager() {
               )}
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                 <dt className="text-slate-600">Paket</dt>
-                <dd className="text-right font-medium text-slate-950">{idr(open.amount)}</dd>
-                <dt className="text-slate-600">Biaya layanan pembayaran</dt>
-                <dd className="text-right font-medium text-slate-950">{idr(open.adminFee)}</dd>
+                <dd className="text-right font-medium tabular-nums text-slate-950">{idr(open.amount)}</dd>
+                {open.vat > 0 && (
+                  <>
+                    <dt className="text-slate-600">{billing.vatLabel}</dt>
+                    <dd className="text-right font-medium tabular-nums text-slate-950">{idr(open.vat)}</dd>
+                  </>
+                )}
+                {open.adminFee > 0 && (
+                  <>
+                    <dt className="text-slate-600">Biaya layanan pembayaran</dt>
+                    <dd className="text-right font-medium tabular-nums text-slate-950">{idr(open.adminFee)}</dd>
+                  </>
+                )}
+                {open.total < open.amount + open.vat && (
+                  <>
+                    <dt className="text-slate-600">Pembulatan</dt>
+                    <dd className="text-right font-medium tabular-nums text-slate-950">−{idr(open.amount + open.vat - open.total)}</dd>
+                  </>
+                )}
                 <dt className="font-semibold text-slate-950">Total dibayar</dt>
-                <dd className="text-right font-semibold text-slate-950">{idr(open.total)}</dd>
+                <dd className="text-right font-semibold tabular-nums text-slate-950" data-invoice-total>{idr(open.total)}</dd>
               </dl>
               <p className="text-slate-600" aria-live="polite">
                 Bayar sebelum <span className="font-medium text-slate-950">{when(open.expiresAt)}</span> · sisa waktu <span className="font-mono font-medium text-slate-950">{countdown}</span>
@@ -258,7 +277,7 @@ export function BillingManager() {
 
       <section aria-labelledby="plansTitle" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
         <h2 id="plansTitle" className="text-base font-semibold text-slate-950">{billing.state === "preview" ? "Aktifkan langganan" : "Perpanjang langganan"}</h2>
-        <p className="mt-1 text-sm text-slate-600">Perpanjangan menambah hari dari tanggal berakhir sekarang, jadi sisa hari tidak hilang.</p>
+        <p className="mt-1 text-sm text-slate-600">Harga paket belum termasuk PPN. Perpanjangan menambah hari dari tanggal berakhir sekarang, jadi sisa hari tidak hilang.</p>
         <fieldset className="mt-4">
           <legend className="sr-only">Pilih paket</legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -277,6 +296,7 @@ export function BillingManager() {
                   </span>
                   <span className="text-lg font-semibold text-slate-950">{idr(entry.amount)}</span>
                   <span className="text-xs text-slate-600">{entry.days} hari · {CYCLE_NOTES[entry.code]}</span>
+                  <span className="text-xs text-slate-500">+ PPN {idr(entry.vat)}</span>
                 </label>
               );
             })}
@@ -301,10 +321,22 @@ export function BillingManager() {
           )}
         </fieldset>
 
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        {chosenCycle && (
+          <dl id="billingSummary" className="mt-5 grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-t border-slate-200 pt-4 text-sm">
+            <dt className="text-slate-600">Paket {chosenCycle.label}</dt>
+            <dd className="text-right tabular-nums text-slate-950">{idr(chosenCycle.amount)}</dd>
+            <dt className="text-slate-600">{billing.vatLabel}</dt>
+            <dd className="text-right tabular-nums text-slate-950">{idr(chosenCycle.vat)}</dd>
+            <dt className="font-semibold text-slate-950">Total dibayar</dt>
+            <dd className="text-right font-semibold tabular-nums text-slate-950">{idr(chosenCycle.total)}</dd>
+          </dl>
+        )}
+        <p className="mt-2 text-xs text-slate-500">Total sama di semua metode pembayaran, tanpa biaya admin tambahan.</p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button type="button" onClick={() => void create()} disabled={busy !== null || !billing.configured || !channels.some((entry) => entry.code === channel)}>
             <CreditCard className="size-4" aria-hidden="true" />
-            {busy === "create" ? "Membuat tagihan…" : `Bayar ${chosenCycle ? idr(chosenCycle.amount) : ""}`}
+            {busy === "create" ? "Membuat tagihan…" : `Bayar ${chosenCycle ? idr(chosenCycle.total) : ""}`}
           </Button>
           {open && <p className="text-xs text-slate-500">Membuat tagihan baru menggantikan tagihan yang sedang menunggu.</p>}
         </div>
