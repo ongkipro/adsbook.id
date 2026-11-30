@@ -206,4 +206,8 @@ test("a deep link opens a status the view has a tab for, or Semua", () => {
   assert.equal(filters("status=processing", "digital"), "all", "a digital order is never processing; no tab would show the filter");
   assert.equal(filters("status=delivered", "digital"), "delivered");
   assert.equal(filters("status=paid"), "all", "an unknown status is not sent to the API, which would refuse it");
+  const payment = (link: string) => initialOrderListFilters(new URLSearchParams(link)).paymentFilter;
+  assert.equal(payment("payment_status=PAID"), "paid", "the menu shows the filter the API applies");
+  assert.equal(payment("payment_status=refunded"), "all", "the menu has no Refunded choice");
+  assert.equal(initialOrderListFilters(new URLSearchParams("source=Meta")).sourceFilter, "meta");
 });

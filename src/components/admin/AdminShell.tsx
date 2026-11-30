@@ -210,14 +210,14 @@ export function AdminShell({
                             for 2xl, the page's back link names it below. Parents keep their words;
                             only the page's own name truncates. */}
                         {index > 0 && <BreadcrumbSeparator className={index < crumbs.length - 1 ? "max-2xl:hidden" : "max-md:hidden"} />}
-                        <BreadcrumbItem className={index === crumbs.length - 1 ? "min-w-0" : index > 0 ? "shrink-0 max-2xl:hidden" : "shrink-0 max-md:hidden"}>
+                        <BreadcrumbItem className={index === crumbs.length - 1 ? "min-w-0" : index > 0 ? "max-w-48 shrink-0 max-2xl:hidden" : "max-w-48 shrink-0 max-md:hidden"}>
                           {index === crumbs.length - 1 ? (
                             <BreadcrumbPage className="truncate font-semibold">{crumb.label}</BreadcrumbPage>
                           ) : crumb.href ? (
-                            <BreadcrumbLink href={crumb.href}>{crumb.label}</BreadcrumbLink>
+                            <BreadcrumbLink href={crumb.href} className="truncate">{crumb.label}</BreadcrumbLink>
                           ) : (
                             // A parent with no page of its own here (Pesanan on Produk fisik): plain text, not the current page.
-                            <span className="text-muted-foreground">{crumb.label}</span>
+                            <span className="truncate text-muted-foreground">{crumb.label}</span>
                           )}
                         </BreadcrumbItem>
                       </React.Fragment>

@@ -32,19 +32,28 @@ export function listStatusesForView(view: "physical" | "digital"): readonly stri
   return view === "digital" ? DIGITAL_LIST_STATUSES : ORDER_LIST_SHIPPING_FILTERS;
 }
 
+/** The payment and source choices the list's filter menus offer. */
+export const LIST_PAYMENT_FILTERS = ["all", "unpaid", "paid", "expired", "failed"] as const;
+export const LIST_SOURCE_FILTERS = ["all", "meta", "google", "organic"] as const;
+
+/** A query value the menu offers, lowercased, or "all". */
+function offered(value: string | null, choices: readonly string[]) {
+  const normalized = (value || "all").trim().toLowerCase();
+  return choices.includes(normalized) ? normalized : "all";
+}
+
 /**
- * The filters a deep link opens the list under. A status the view has no tab
- * for (`?status=processing` on Produk digital, a typo) opens Semua: a filter
- * no tab shows is a list nobody can see they are in.
+ * The filters a deep link opens the list under. A value no tab or menu offers
+ * (`?status=processing` on Produk digital, `?payment_status=refunded`, a typo)
+ * opens Semua: a filter nothing shows is a list nobody can see they are in.
  */
 export function initialOrderListFilters(pageQuery: URLSearchParams, kind: OrderListKind = "all", view: "physical" | "digital" = "physical"): OrderListFilters {
-  const status = (pageQuery.get("status") || pageQuery.get("shipping_status") || "all").trim().toLowerCase();
   return {
     search: pageQuery.get("search") || "",
-    shippingFilter: listStatusesForView(view).includes(status) ? status : "all",
-    paymentFilter: pageQuery.get("payment_status") || "all",
+    shippingFilter: offered(pageQuery.get("status") || pageQuery.get("shipping_status"), listStatusesForView(view)),
+    paymentFilter: offered(pageQuery.get("payment_status"), LIST_PAYMENT_FILTERS),
     dateSelection: adminDateSelectionFromQuery(pageQuery),
-    sourceFilter: pageQuery.get("source") || "all",
+    sourceFilter: offered(pageQuery.get("source"), LIST_SOURCE_FILTERS),
     sourceSlugFilter: pageQuery.get("source_slug") || "all",
     kind,
   };

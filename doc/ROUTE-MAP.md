@@ -329,7 +329,7 @@ is either transitive (imported by another lib) or dead, and only reading tells w
 | `ad-taxonomy` | 4 | — | — | 1 | `/admin/ads/google` |
 | `admin-credentials` | 13 | `admin_credentials` | — | 5 | `/api/handoff` `/hello` `/admin/profile` `/api/admin/access` `/api/admin/profile` `/api/admin/profile/two-step` |
 | `admin-date-filter` | 26 | — | — | 1 | `/admin/dashboard` |
-| `admin-orders-initial` | 5 | — | — | 1 | — |
+| `admin-orders-initial` | 7 | — | — | 1 | — |
 | `admin-session` | 6 | `admin_credentials` `admin_sessions` | — | 3 | `/` `/[slug]` `/api/handoff` `/hello` `/api/admin/access` `/api/admin/logout` `/api/admin/profile` |
 | `adsbook-cli` | 5 | — | — | 1 | — |
 | `ai-content-instructions` | 2 | — | — | 1 | `/api/admin/content` |

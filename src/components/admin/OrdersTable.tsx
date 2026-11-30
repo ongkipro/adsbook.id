@@ -13,7 +13,7 @@ import {
   renderCrmMessage,
   type CrmOrderItem,
 } from "../../lib/crm-template";
-import { DIGITAL_LIST_STATUSES, initialOrderListFilters, orderListQuery } from "../../lib/admin-orders-initial";
+import { DIGITAL_LIST_STATUSES, LIST_PAYMENT_FILTERS, LIST_SOURCE_FILTERS, initialOrderListFilters, orderListQuery } from "../../lib/admin-orders-initial";
 import type { OrderListKind } from "../../lib/order-list-filter";
 import { digitalAccessStage } from "../../lib/digital-access";
 import { providerDispatchErrorText } from "../../lib/payment-dispatch-policy";
@@ -519,19 +519,22 @@ function OrderActionMenu({
   );
 }
 // The filter menus list the payment and source choices an operator filters by.
-const PAYMENT_FILTER_OPTIONS: FilterOption<string>[] = [
-  { value: "all", label: "Semua status" },
-  { value: "unpaid", label: "Belum dibayar (online)" },
-  { value: "paid", label: "Lunas" },
-  { value: "expired", label: "Kedaluwarsa" },
-  { value: "failed", label: "Gagal" },
-];
-const SOURCE_FILTER_OPTIONS: FilterOption<string>[] = [
-  { value: "all", label: "Semua traffic" },
-  { value: "meta", label: "Meta Ads" },
-  { value: "google", label: "Google Ads" },
-  { value: "organic", label: "Organic / Direct" },
-];
+// A deep link opens only these (`initialOrderListFilters`), so every choice needs a label.
+const paymentFilterLabels: Record<(typeof LIST_PAYMENT_FILTERS)[number], string> = {
+  all: "Semua status",
+  unpaid: "Belum dibayar (online)",
+  paid: "Lunas",
+  expired: "Kedaluwarsa",
+  failed: "Gagal",
+};
+const sourceFilterLabels: Record<(typeof LIST_SOURCE_FILTERS)[number], string> = {
+  all: "Semua traffic",
+  meta: "Meta Ads",
+  google: "Google Ads",
+  organic: "Organic / Direct",
+};
+const PAYMENT_FILTER_OPTIONS: FilterOption<string>[] = LIST_PAYMENT_FILTERS.map((value) => ({ value, label: paymentFilterLabels[value] }));
+const SOURCE_FILTER_OPTIONS: FilterOption<string>[] = LIST_SOURCE_FILTERS.map((value) => ({ value, label: sourceFilterLabels[value] }));
 
 const paymentMethodLabels: Record<string, string> = {
   cod: "COD",
