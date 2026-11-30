@@ -169,7 +169,11 @@ primitives own every control's height, radius and colour (never pass them per
 call), filter rows are `FilterBar`/`FilterField`, search is `SearchInput`, page
 width belongs to AdminShell alone. `admin-controls.test.ts` and
 `admin-page-width.test.ts` fail the suite when a screen drifts from it — fix
-the screen, not the test. `docs/design/DESIGN-SYSTEM.md` §0 is the whole UI contract in one
+the screen, not the test. A page's heading is `AdminPageHeader`: the
+page's one h1 (the top bar is a breadcrumb), at most one short line of
+description, and only actions on the page's own objects — at most one primary,
+never a shortcut to a sidebar menu; a list's status views are tabs inside its
+`DataTableShell`, not chips floating above it (`admin-page-header.test.ts`). `docs/design/DESIGN-SYSTEM.md` §0 is the whole UI contract in one
 page, including the public image rule that `storefront-images.test.ts` guards;
 read it before touching a component, and before taking the look to another project.
 

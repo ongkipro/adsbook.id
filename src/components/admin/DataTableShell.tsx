@@ -7,12 +7,15 @@ import { cn } from "@/lib/utils";
  * count/meta bar, desktop table or mobile card stack, and pagination footer.
  */
 export function DataTableShell({
+  tabs,
   toolbar,
   meta,
   footer,
   children,
   className,
 }: {
+  /** The list's views (status tabs): the card's first band, so nothing floats above it. */
+  tabs?: React.ReactNode;
   toolbar?: React.ReactNode;
   meta?: React.ReactNode;
   footer?: React.ReactNode;
@@ -24,6 +27,11 @@ export function DataTableShell({
       data-slot="data-table-shell"
       className={cn("overflow-hidden rounded-xl border border-slate-200 bg-white", className)}
     >
+      {tabs && (
+        <div className="overflow-x-auto border-b border-slate-200 px-2">
+          {tabs}
+        </div>
+      )}
       {toolbar && (
         <div className="border-b border-slate-100 p-4">
           {toolbar}

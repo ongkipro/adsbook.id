@@ -31,7 +31,7 @@ const icon = statusIconState(
   <div class="space-y-4 md:space-y-5">
     <AdminPageHeader
       title="Status operasional"
-      description="Apakah toko siap menerima pesanan, dan apakah pemeliharaan per jam, conversion, kurir, dan pembayaran berjalan."
+      description="Kesiapan toko dan pekerjaan per jam."
     />
     <OperationalStatus client:load snapshot={snapshot} icon={icon} setupSteps={setupSteps} now={now} />
   </div>

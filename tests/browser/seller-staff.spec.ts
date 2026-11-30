@@ -49,7 +49,7 @@ test("seller staff: added in the dashboard, signs in at /masuk by username into 
   const staffPage = await staffContext.newPage();
   await signInAtMasuk(staffPage, staff.username, staff.temporary);
   await staffPage.waitForURL(`${store}/admin/profile`, { timeout: 30_000 });
-  await expect(staffPage.getByRole("heading", { level: 2, name: "Amankan akun admin" })).toBeVisible();
+  await expect(staffPage.getByRole("heading", { level: 1, name: "Amankan akun admin" })).toBeVisible();
   await staffPage.goto(`${store}/admin/orders`);
   await expect(staffPage, "nothing else opens before the password is replaced").toHaveURL(`${store}/admin/profile`);
 

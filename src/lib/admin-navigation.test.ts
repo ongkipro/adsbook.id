@@ -233,3 +233,17 @@ test("every role's phone bottom bar names four items its menu actually has", () 
   assert.deepEqual([...mobilePrimaryNavIds("owner", "digital")], ["dashboard", "orders", "products", "payments"]);
   assert.deepEqual([...mobilePrimaryNavIds("advertiser")], ["dashboard", "products", "analytics", "ads"]);
 });
+
+test("the top bar names where a page sits instead of repeating its title", async () => {
+  const { adminBreadcrumb } = await import("../components/admin/admin-navigation.ts");
+  const groups = getVisibleNavGroups("owner", "hybrid");
+  assert.deepEqual(adminBreadcrumb(groups, "orders", "/admin/orders", "Pesanan produk fisik"), [{ label: "Pesanan", href: "/admin/orders" }, { label: "Produk fisik" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "orders", "/admin/orders/digital", "Pesanan produk digital"), [{ label: "Pesanan", href: "/admin/orders" }, { label: "Produk digital" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "orders", "/admin/orders/INV-10001", "Order INV-10001"), [{ label: "Pesanan", href: "/admin/orders" }, { label: "Order INV-10001" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "dashboard", "/admin/dashboard", "Dashboard"), [{ label: "Dashboard" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "products", "/admin/landing-pages", "Landing page"), [{ label: "Katalog", href: "/admin/products" }, { label: "Landing page" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "profile", "/admin/profile", "Profil"), [{ label: "Profil & integrasi" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "nowhere", "/admin/x", "Halaman X"), [{ label: "Halaman X" }]);
+  // A physical-only store: Pesanan has no Produk fisik child, its page is the item itself.
+  assert.deepEqual(adminBreadcrumb(getVisibleNavGroups("owner", "physical"), "orders", "/admin/orders", "Pesanan"), [{ label: "Pesanan" }]);
+});

@@ -80,12 +80,9 @@ if (database?.prepare) {
   <div class="space-y-5">
     <AdminPageHeader
       title="Produk & varian"
-      description="Kelola katalog, harga, stok, dan storefront form dari satu tempat."
+      description="Produk, varian, harga, dan form order."
     >
-      <div slot="actions" class="grid grid-cols-2 gap-2 sm:flex">
-        <a href="/admin/landing-pages" class="btn-secondary">Landing pages</a>
-        <a href="/admin/products/new" class="btn-primary">Tambah produk</a>
-      </div>
+      <a slot="actions" href="/admin/products/new" class="btn-primary">Tambah produk</a>
     </AdminPageHeader>
     <ProductCatalog initialProducts={initialProducts} client:load />
   </div>

@@ -10,12 +10,9 @@ export const prerender = false;
   <div class="space-y-5">
     <AdminPageHeader
       title="Buat landing page"
-      description="Rancang dan bangun halaman promosi Anda."
-    >
-      <div slot="actions">
-        <a href="/admin/landing-pages" class="btn-secondary">Kembali</a>
-      </div>
-    </AdminPageHeader>
+      backHref="/admin/landing-pages"
+      backLabel="Landing page"
+    />
     <LandingPageEditor client:only="react" />
   </div>
 </AdminLayout>

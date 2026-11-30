@@ -39,7 +39,7 @@ test("Tema: menu above Plugin, two cards, configure the homepage, all visible on
   // Atur beranda: one editor (no separate draft/publish banner), with its live preview.
   await compact.getByRole("link", { name: "Atur beranda" }).click();
   await page.waitForURL(/\/admin\/settings\/theme\/beranda$/);
-  await expect(page.getByRole("heading", { level: 2, name: "Atur beranda" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Atur beranda" })).toBeVisible();
   await expect(page.getByText("Banner di draft")).toHaveCount(0);
   const sections = page.locator("[data-home-section]");
   await expect(sections).toHaveCount(6);

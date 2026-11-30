@@ -68,7 +68,7 @@ test("platform console: every menu at 390 and 1366 px, team add, support refused
     await page.setViewportSize({ width, height: 900 });
     for (const menu of MENUS) {
       await page.goto(`${PLATFORM}${menu.path}`);
-      await expect(page.getByRole("heading", { level: 2, name: menu.heading, exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: menu.heading, exact: true })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `${menu.path} at ${width}px overflows`).toBeLessThanOrEqual(0);
       await page.screenshot({ path: `test-results/console-${width}-${menu.path.replace(/\//g, "_") || "root"}.png`, fullPage: true });
@@ -88,7 +88,7 @@ test("platform console: every menu at 390 and 1366 px, team add, support refused
     // A seeded store opens from the list.
     await page.goto(`${PLATFORM}/platform/tenants?q=toko-alfa`);
     await page.locator('a[href^="/platform/tenants/"]:visible', { hasText: "toko-alfa" }).first().click();
-    await expect(page.getByRole("heading", { level: 2, name: "toko-alfa", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "toko-alfa", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tagihan langganan" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Beri langganan" })).toBeVisible();
   }
