@@ -9,3 +9,10 @@
 -- From here on total_idr = amount_idr + vat_idr, and admin_fee_idr is what the
 -- gateway keeps out of it.
 ALTER TABLE subscription_invoices ADD COLUMN vat_idr INTEGER NOT NULL DEFAULT 0 CHECK (vat_idr >= 0);
+
+-- Paduka, 2026-11-30: PPN applies to every invoice from here on. A paid invoice
+-- stays as it was paid. An instruction still waiting for payment was priced
+-- without PPN, so it is withdrawn and the seller raises a new one. One paid
+-- late anyway is still found: Advice keeps asking about a withdrawn instruction
+-- for its late-payment window, and credits its days at the price it showed.
+UPDATE subscription_invoices SET status = 'cancelled' WHERE status = 'pending';

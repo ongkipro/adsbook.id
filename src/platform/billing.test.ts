@@ -216,6 +216,38 @@ test("ADR-043: a seller is billed price + PPN 11% on every channel, and the gate
   }
 });
 
+test("0013 on a live control plane: a paid invoice is untouched, an unpaid one is withdrawn and still credits a late payment", async () => {
+  const { ensureSchemaUpgraded } = await import("../lib/schema-version.ts");
+  const before = CHAIN.filter((file) => file.name < "0013");
+  const db = createSqliteD1();
+  await ensureSchemaUpgraded(db, { migrations: before, expected: before.length, cache: false });
+  db.sqlite.exec(`
+    INSERT INTO tenants (id, slug, owner_email, status, created_at) VALUES ('t-a', 'toko-a', 'a@example.test', 'active', '2026-11-16'), ('t-b', 'toko-b', 'b@example.test', 'active', '2026-11-16');
+    INSERT INTO subscription_invoices (id, invoice_number, tenant_id, cycle_code, days, amount_idr, admin_fee_idr, total_idr, channel_code, provider_trx_id, status, expires_at, paid_at, created_at) VALUES
+      ('inv_paid', 'ADB-PAID', 't-a', '1m', 30, 149000, 3000, 152000, 'VABNI', 'trx-paid', 'paid', '2026-11-18T03:00:00.000Z', '2026-11-17T04:00:00.000Z', '2026-11-17T03:00:00.000Z'),
+      ('inv_open', 'ADB-OPEN', 't-b', '1m', 30, 149000, 1043, 150043, 'QRIS', 'trx-open', 'pending', '2026-11-21T02:00:00.000Z', NULL, '2026-11-20T02:00:00.000Z'),
+      ('inv_old', 'ADB-OLD', 't-b', '1m', 30, 149000, 1043, 150043, 'QRIS', 'trx-old', 'expired', '2026-11-17T02:00:00.000Z', NULL, '2026-11-16T02:00:00.000Z');
+  `);
+  await ensureControlPlane(db, CHAIN);
+  const rows = db.sqlite.prepare("SELECT id, status, vat_idr, total_idr, paid_at FROM subscription_invoices ORDER BY id").all().map((row) => ({ ...(row as object) }));
+  assert.deepEqual(rows, [
+    { id: "inv_old", status: "expired", vat_idr: 0, total_idr: 150043, paid_at: null },
+    { id: "inv_open", status: "cancelled", vat_idr: 0, total_idr: 150043, paid_at: null },
+    { id: "inv_paid", status: "paid", vat_idr: 0, total_idr: 152000, paid_at: "2026-11-17T04:00:00.000Z" },
+  ]);
+  // The seller had already scanned the withdrawn QR: Advice still finds it, and the days are theirs.
+  // The expired one was never paid, and stays so.
+  const fetcher = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const asked = (JSON.parse(String(init?.body ?? "{}")) as { transaction_id?: string }).transaction_id;
+    return Response.json(asked === "trx-open" ? { rc: "00", ket: "PAID" } : { rc: "02", ket: "PENDING" });
+  }) as typeof fetch;
+  const polled = await withGlobalFetch(fetcher, () => pollOpenInvoices(db, ENV, NOW));
+  assert.deepEqual(polled, { checked: 2, credited: 1 });
+  const tenant = db.sqlite.prepare("SELECT subscription_ends_at FROM tenants WHERE id = 't-b'").get() as { subscription_ends_at: string };
+  assert.equal(tenant.subscription_ends_at, new Date(NOW.getTime() + 30 * DAY).toISOString());
+  assert.equal((db.sqlite.prepare("SELECT status FROM subscription_invoices WHERE id = 'inv_open'").get() as { status: string }).status, "paid");
+});
+
 test("the channel list's fee type is read loosely: a percentage stays a percentage whatever its casing", async () => {
   const { listBillingChannels } = await import("./billing.ts");
   const fetcher = (async () => Response.json({ rc: "00", data: [
