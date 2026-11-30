@@ -243,6 +243,8 @@ test("the top bar names where a page sits instead of repeating its title", async
   assert.deepEqual(adminBreadcrumb(groups, "dashboard", "/admin/dashboard", "Dashboard"), [{ label: "Dashboard" }]);
   assert.deepEqual(adminBreadcrumb(groups, "products", "/admin/landing-pages", "Landing page"), [{ label: "Katalog", href: "/admin/products" }, { label: "Landing page" }]);
   assert.deepEqual(adminBreadcrumb(groups, "profile", "/admin/profile", "Profil"), [{ label: "Profil & integrasi" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "theme", "/admin/settings/theme/beranda", "Atur beranda"), [{ label: "Tema", href: "/admin/settings/theme" }, { label: "Atur beranda" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "theme", "/admin/settings/theme", "Tema"), [{ label: "Tema" }]);
   assert.deepEqual(adminBreadcrumb(groups, "nowhere", "/admin/x", "Halaman X"), [{ label: "Halaman X" }]);
   // A physical-only store: Pesanan has no Produk fisik child, its page is the item itself.
   assert.deepEqual(adminBreadcrumb(getVisibleNavGroups("owner", "physical"), "orders", "/admin/orders", "Pesanan"), [{ label: "Pesanan" }]);

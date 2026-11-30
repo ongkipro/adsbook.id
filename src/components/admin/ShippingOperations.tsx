@@ -569,9 +569,9 @@ export function ShippingOperations({
           className="mx-auto size-8 text-rose-600"
           aria-hidden="true"
         />
-        <h2 className="mt-4 text-base font-semibold text-slate-950">
+        <h1 className="mt-4 text-base font-semibold text-slate-950">
           Data pengiriman gagal dimuat
-        </h2>
+        </h1>
         <p className="mt-2 text-sm text-slate-600">{loadError}</p>
         <Button onClick={() => void loadData(true)} className="mt-5">
           <RefreshCwIcon aria-hidden="true" /> Coba lagi
@@ -588,9 +588,9 @@ export function ShippingOperations({
         <header className="flex flex-col gap-3 border-b border-slate-200/80 pb-4 sm:flex-row sm:items-end sm:justify-between sm:pb-5">
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-semibold tracking-tight text-slate-950 md:text-2xl">
+              <h1 className="text-xl font-semibold tracking-tight text-slate-950 md:text-2xl">
                 Pengiriman & pickup
-              </h2>
+              </h1>
               {(data.autoSync?.webhookEnabled || data.autoSync?.hourlyEnabled) && (
                 data.autoSync.webhookEnabled && data.autoSync.webhookStaleWarning ? (
                   <a

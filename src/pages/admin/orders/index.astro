@@ -15,10 +15,10 @@ if (legacyStatus === 'abandoned') {
 // /admin/orders/digital; a single-mode store lists every order here.
 const mode = Astro.locals.tenant?.catalogMode ?? 'hybrid';
 const page = mode === 'hybrid'
-  ? { kind: 'physical', view: 'physical', title: 'Pesanan produk fisik', description: 'Konfirmasi order, lalu push ke Mengantar.' }
+  ? { kind: 'physical', view: 'physical', title: 'Pesanan produk fisik', description: 'Konfirmasi order sebelum dikirim.' }
   : mode === 'digital'
     ? { kind: 'all', view: 'digital', title: 'Pesanan', description: 'Akses terbuka otomatis saat pembayaran lunas.' }
-    : { kind: 'all', view: 'physical', title: 'Pesanan', description: 'Konfirmasi order, lalu push ke Mengantar.' };
+    : { kind: 'all', view: 'physical', title: 'Pesanan', description: 'Konfirmasi order sebelum dikirim.' };
 ---
 
 <OrdersPage {...(page as { kind: 'all' | 'physical'; view: 'physical' | 'digital'; title: string; description: string })} />

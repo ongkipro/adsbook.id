@@ -374,6 +374,8 @@ export function adminBreadcrumb(
   const child = item.children?.find((candidate) => isAdminNavHrefActive(currentPath, candidate.href));
   // A child may share the item's own href (Produk fisik is /admin/orders on a hybrid store).
   if (child) return [{ label: item.label, href: item.href }, { label: child.label }];
-  // On the item's own page, or a page below it the menu does not list (an order, a product).
-  return isAdminNavHrefActive(currentPath, item.href) ? [{ label: item.label }] : [{ label: item.label, href: item.href }, { label: title }];
+  // On the item's own page, or a page below it the menu does not list (an order,
+  // a product, Atur beranda under Tema: lit by NESTED_NAV_HREFS, not its own page).
+  const ownPage = new URL(currentPath, "https://admin.local").pathname === new URL(item.href, "https://admin.local").pathname;
+  return ownPage ? [{ label: item.label }] : [{ label: item.label, href: item.href }, { label: title }];
 }

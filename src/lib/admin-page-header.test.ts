@@ -1,7 +1,8 @@
 // The admin page heading contract (AdminPageHeader): the title said once (the top
 // bar is a breadcrumb), a one-line description, the page's own actions only.
 import assert from "node:assert/strict";
-import { globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { adminNavGroups } from "../components/admin/admin-navigation.ts";
 
@@ -17,6 +18,26 @@ test("the page heading is the shared AdminPageHeader, the page's only h1", () =>
   // No page hand-builds a title row next to the shared one.
   const handRolled = pages.filter((file) => file !== "src/components/admin/AdminPageHeader.astro" && /<h[12] class="text-xl font-semibold tracking-tight/.test(readFileSync(file, "utf8")));
   assert.deepEqual(handRolled, []);
+});
+
+test("every admin page has a title h1: the shared header, or its island's own", () => {
+  const untitled: string[] = [];
+  for (const file of globSync("src/pages/admin/**/*.astro")) {
+    const source = readFileSync(file, "utf8");
+    if (!source.includes("<AdminLayout")) continue;
+    if (/<(?:AdminPageHeader|SettingsLayout|SectionRailLayout)\b|<h1\b/.test(source)) continue;
+    // A page that is one island (Pengiriman, an order) titles itself inside it.
+    const islands = [...source.matchAll(/<([A-Z]\w+)[^>]*\bclient:/g)].map((match) => match[1]);
+    const titled = islands.some((name) => {
+      const from = source.match(new RegExp(`import\\s+(?:\\{[^}]*\\b${name}\\b[^}]*\\}|${name})\\s+from\\s+'([^']+)'`))?.[1];
+      if (!from) return false;
+      const base = path.resolve(path.dirname(file), from);
+      const target = [base, `${base}.tsx`, `${base}.ts`].find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+      return target ? /<h1\b/.test(readFileSync(target, "utf8")) : false;
+    });
+    if (!titled) untitled.push(file);
+  }
+  assert.deepEqual(untitled, []);
 });
 
 test("a page description is one short line, not a list of tasks", () => {

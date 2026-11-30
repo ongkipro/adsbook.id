@@ -67,7 +67,7 @@ test("owner: Plugin is its own workspace right before Pengaturan, lit on the lis
   await expect(plugin).toHaveAttribute("data-active", "");
   await expect(page.locator('[data-sidebar="content"] a[href="/admin/settings"]')).not.toHaveAttribute("data-active");
   await expect(page.locator('[data-sidebar="content"] a[href="/admin/settings/domains"]')).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 2, name: "Plugin" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Plugin" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/plugins-owner-list-1366.png` });
 
   // Kelola, a plugin's own page: activate it as the owner, open it, Plugin stays lit.
