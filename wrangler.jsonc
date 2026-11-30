@@ -3,11 +3,11 @@
   //
   // One Worker serves every tenant (ADR-039): a tenant is a row in PLATFORM_DB
   // and a TenantStore Durable Object, created at signup, never a deploy. The
-  // resources below are real (account ca58f2ac62b7c66e46e6ce654f585034,
-  // created 2026-11-16, APAC; docs/operations/PLATFORM-RUNBOOK.md §5). That
-  // account also holds the AdsBookCMS fleet: every name here is
-  // adsbook-platform*, and nothing names a fleet resource (ADR-038).
-  // Deploying is T-31, one approved `npm run deploy` (its preflight refuses a
+  // resources below are real (dedicated account 6a9f97b58d798f419b99fb5aab0f1d86,
+  // migrated 2026-11-30 from ca58f2ac62b7c66e46e6ce654f585034, APAC;
+  // docs/operations/PLATFORM-RUNBOOK.md). Every resource is isolated in its
+  // own adsbook account, separate from the legacy AdsBookCMS fleet (ADR-038).
+  // Deploying is one approved `npm run deploy` (its preflight refuses a
   // stale tree, an all-zero id, or a ledger this tree does not carry).
   //
   // Binding NAMES are fixed — PLATFORM_DB, TENANT_STORE, SESSION,
@@ -17,6 +17,7 @@
   // ARCH-2. Never an AdsBookCMS install's Worker name: a deploy under that
   // name would replace a live store of the old fleet (ADR-038).
   "name": "adsbook-platform",
+  "account_id": "6a9f97b58d798f419b99fb5aab0f1d86",
   "main": "./src/worker.ts",
 
 
@@ -51,9 +52,9 @@
   // host that is not a platform host or a tenant row.
   "workers_dev": true,
   // One Worker for every seller host on the SaaS zone adsbook.my.id (ADR-039,
-  // zone 2f704188a5333380dd6082f25d6bd74a; moved from adsbook.cc on
+  // zone 0ae55a699f5905bb5d44af6860f29f86; moved from adsbook.cc on
   // 2026-11-16, whose Cloudflare IPs were on Indonesia's Trust+ list), and the platform hosts on
-  // adsbook.id (zone 981e819270e74998956d0f45abbfaecf) as Workers Custom
+  // adsbook.id (zone 84b7a13e3375c020005509fe2c3d4128) as Workers Custom
   // Domains, which create their own DNS record and certificate on deploy.
   "routes": [
     { "pattern": "*/*", "zone_name": "adsbook.my.id" },
@@ -64,10 +65,10 @@
   "vars": {
     // The SaaS zone the custom-hostname API works on (T-25); its token is the
     // secret CF_SAAS_TOKEN, scoped to this zone only.
-    "CF_SAAS_ZONE_ID": "2f704188a5333380dd6082f25d6bd74a",
+    "CF_SAAS_ZONE_ID": "0ae55a699f5905bb5d44af6860f29f86",
     // Turnstile widget `adsbook-platform` (managed; adsbook.id, app.adsbook.id).
     // The site key is public; the secret is TURNSTILE_SECRET_KEY.
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGDGawKbjk1Gu9j5"
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGZb7FB1syYV0bKO"
   },
   // Hourly evaluation catches a stalled conversion outbox even when no operator
   // opens the dashboard. Alert transitions are deduplicated in the install's KV.
@@ -82,7 +83,7 @@
   "kv_namespaces": [
     {
       "binding": "SESSION",
-      "id": "dc1a4916bb3349a0b31980d9dc8f1bad"
+      "id": "4ac3173144de45fd9998503bbcbb7a13"
     }
   ],
   "d1_databases": [
@@ -90,7 +91,7 @@
       // The control plane (TD-2): tenants, hosts, plans, audit. Its own chain.
       "binding": "PLATFORM_DB",
       "database_name": "adsbook-platform",
-      "database_id": "c6b8fb14-7519-463c-a942-3c75ec1731ae",
+      "database_id": "3b057a38-1642-4132-835b-3f1ac9fe47b8",
       "migrations_dir": "src/platform/migrations"
     }
   ],
