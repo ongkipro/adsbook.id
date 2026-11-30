@@ -8,12 +8,13 @@
  * resumes; plan change, purge request and owner recovery are platform_owner
  * only (AUTHZ-3).
  */
-import { prepareHandoff } from "../handoff.ts";
+import { prepareHandoff, prepareInspectHandoff } from "../handoff.ts";
+import { INSPECT_SESSION_MS } from "../inspect.ts";
 import { grantSubscription } from "../billing.ts";
 import { REMOVAL_GRACE_MS } from "../purge.ts";
 import type { PlatformRole, PlatformUser } from "./session.ts";
 
-export type TenantAction = "suspend" | "resume" | "plan" | "purge-request" | "recover" | "grant-subscription";
+export type TenantAction = "suspend" | "resume" | "plan" | "purge-request" | "recover" | "grant-subscription" | "inspect";
 
 export const ACTION_ROLES: Record<TenantAction, readonly PlatformRole[]> = {
   suspend: ["platform_owner", "platform_support"],
@@ -23,7 +24,23 @@ export const ACTION_ROLES: Record<TenantAction, readonly PlatformRole[]> = {
   recover: ["platform_owner"],
   // BILL-7 (ADR-041): free subscription days are money; the owner role only.
   "grant-subscription": ["platform_owner"],
+  // Compliance & prohibited-goods review: strictly read-only, audited, platform_owner only.
+  inspect: ["platform_owner"],
 };
+
+const INSPECT_DESTINATIONS = new Set([
+  "/admin/dashboard",
+  "/admin/products",
+  "/admin/landing-pages",
+  "/admin/orders",
+  "/admin/profile",
+]);
+
+function normalizeInspectNext(value: unknown): string {
+  if (typeof value !== "string") return "/admin/dashboard";
+  const trimmed = value.trim();
+  return INSPECT_DESTINATIONS.has(trimmed) ? trimmed : "/admin/dashboard";
+}
 
 /** A heartbeat older than this is stale (OBS-3). */
 export const STALE_HEARTBEAT_MS = 2 * 60 * 60 * 1000;
@@ -35,6 +52,7 @@ export type TenantListRow = {
   owner_name: string | null;
   owner_email: string;
   owner_whatsapp: string | null;
+  owner_city: string | null;
   is_demo: number;
   subscription_ends_at: string | null;
   grace_ends_at: string | null;
@@ -62,7 +80,7 @@ export async function listTenants(
   return (
     await platformDb
       .prepare(
-        `SELECT t.id, t.slug, t.store_name, t.owner_name, t.owner_email, t.owner_whatsapp, t.is_demo, t.subscription_ends_at, t.grace_ends_at,
+        `SELECT t.id, t.slug, t.store_name, t.owner_name, t.owner_email, t.owner_whatsapp, t.owner_city, t.is_demo, t.subscription_ends_at, t.grace_ends_at,
            t.status, t.plan_id, t.created_at, t.purge_after,
            (SELECT host FROM tenant_hosts p WHERE p.tenant_id = t.id AND p.is_primary = 1) AS primary_host,
            (SELECT MAX(at) FROM tenant_events e WHERE e.tenant_id = t.id) AS last_activity,
@@ -74,6 +92,7 @@ export async function listTenants(
                 OR lower(COALESCE(t.owner_name, '')) LIKE '%' || ?2 || '%'
                 OR lower(t.owner_email) LIKE '%' || ?2 || '%'
                 OR COALESCE(t.owner_whatsapp, '') LIKE '%' || ?2 || '%'
+                OR lower(COALESCE(t.owner_city, '')) LIKE '%' || ?2 || '%'
                 OR EXISTS (SELECT 1 FROM tenant_hosts x WHERE x.tenant_id = t.id AND x.host LIKE '%' || ?2 || '%'))
            AND (?3 IS NULL
                 OR (?3 = 'preview' AND t.subscription_ends_at IS NULL)
@@ -89,7 +108,14 @@ export async function listTenants(
 
 export async function tenantDetail(platformDb: D1Database, tenantId: string) {
   const tenant = await platformDb
-    .prepare("SELECT id, slug, store_name, owner_name, owner_email, owner_whatsapp, status, plan_id, cache_version, schema_version, purge_after, subscription_ends_at, grace_ends_at, is_demo, created_at FROM tenants WHERE id = ?")
+    .prepare(
+      `SELECT id, slug, store_name, owner_name, owner_first_name, owner_last_name,
+              owner_gender, owner_birth_place, owner_birth_date, owner_city,
+              owner_email, owner_whatsapp, status, plan_id, cache_version,
+              schema_version, purge_after, subscription_ends_at, grace_ends_at,
+              is_demo, created_at
+         FROM tenants WHERE id = ?`,
+    )
     .bind(tenantId)
     .first<Record<string, unknown>>();
   if (!tenant) return null;
@@ -107,7 +133,14 @@ export async function tenantDetail(platformDb: D1Database, tenantId: string) {
   return { tenant, hosts: hosts.results, events: events.results, health };
 }
 
-export type ActionResult = { ok: true; message: string; recoveryToken?: string } | { ok: false; status: number; error: string };
+export type ActionResult =
+  | {
+      ok: true;
+      message: string;
+      recoveryToken?: string;
+      inspectHandoff?: { host: string; token: string; next: string; expiresAt: string };
+    }
+  | { ok: false; status: number; error: string };
 
 function audit(platformDb: D1Database, tenantId: string, kind: string, actor: PlatformUser, now: Date, detail: Record<string, unknown>) {
   return platformDb
@@ -121,7 +154,7 @@ export async function runTenantAction(
   actor: PlatformUser,
   tenantId: string,
   action: TenantAction,
-  input: { reason?: unknown; plan?: unknown; slug?: unknown; evidence?: unknown; days?: unknown },
+  input: { reason?: unknown; plan?: unknown; slug?: unknown; evidence?: unknown; days?: unknown; next?: unknown },
   now = new Date(),
 ): Promise<ActionResult> {
   if (!ACTION_ROLES[action]?.includes(actor.role)) return { ok: false, status: 403, error: "Peran Anda tidak boleh melakukan aksi ini." };
@@ -225,6 +258,44 @@ export async function runTenantAction(
       ]);
       const token = handoff.token;
       return { ok: true, message: `Token pemulihan untuk ${host.host} berlaku 24 jam.`, recoveryToken: token };
+    }
+    case "inspect": {
+      const reason = text(input.reason, 500);
+      if (reason.length < 5) return { ok: false, status: 400, error: "Alasan pemantauan wajib diisi (minimal 5 karakter)." };
+      if (tenant.status !== "active") return { ok: false, status: 409, error: "Pemantauan hanya tersedia untuk toko aktif." };
+      const host = await platformDb
+        .prepare("SELECT host FROM tenant_hosts WHERE tenant_id = ? AND kind = 'subdomain' AND status = 'active'")
+        .bind(tenantId)
+        .first<{ host: string }>();
+      if (!host) return { ok: false, status: 409, error: "Subdomain toko belum aktif." };
+      const next = normalizeInspectNext(input.next);
+      const handoff = await prepareInspectHandoff(
+        platformDb,
+        tenantId,
+        host.host,
+        { id: actor.id, email: actor.email },
+        now,
+      );
+      await platformDb.batch([
+        handoff.statement,
+        audit(platformDb, tenantId, "platform_inspect_started", actor, now, {
+          reason,
+          host: host.host,
+          next,
+          issuance: handoff.issuance,
+          ttl_minutes: Math.round(INSPECT_SESSION_MS / 60_000),
+        }),
+      ]);
+      return {
+        ok: true,
+        message: `Sesi pantau (read-only) untuk ${host.host} siap dibuka.`,
+        inspectHandoff: {
+          host: host.host,
+          token: handoff.token,
+          next,
+          expiresAt: handoff.expiresAt,
+        },
+      };
     }
     default:
       return { ok: false, status: 400, error: "Aksi tidak dikenal." };

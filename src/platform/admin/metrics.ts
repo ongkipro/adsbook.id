@@ -441,6 +441,7 @@ export const EVENT_LABELS: Record<string, string> = {
   platform_password_changed: "Password pengguna platform diganti",
   platform_password_reset: "Password pengguna platform direset",
   platform_reset_code_sent: "Kode reset password platform dikirim",
+  platform_inspect_started: "Mode pantau admin toko (read-only) dibuka",
 };
 
 /** One readable line from an event's detail; keys it does not know are left out (never a secret). */
@@ -467,6 +468,7 @@ export function describeEvent(detailJson: string | null): string {
   if (detail.email) parts.push(text(detail.email));
   if (detail.role) parts.push(word(detail.role));
   if (detail.host) parts.push(text(detail.host));
+  if (typeof detail.ttl_minutes === "number") parts.push(`${detail.ttl_minutes} mnt`);
   if (detail.step) parts.push(`langkah ${text(detail.step)}`);
   if (typeof detail.before === "string" && typeof detail.after === "string") parts.push(`${word(detail.before)} → ${word(detail.after)}`);
   if (detail.reason) parts.push(`alasan: ${text(detail.reason)}`);

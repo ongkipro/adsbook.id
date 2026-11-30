@@ -60,12 +60,12 @@ test("PlatformShell renders the menu, the account and the page for an owner, and
 });
 
 test("TenantActions offers only what the status and role allow", async () => {
-  const owner = await renderIsland("TenantActions.tsx", "TenantActions", { tenantId: "t1", slug: "toko-a", status: "active", allowed: ["grant-subscription", "suspend", "resume", "recover", "purge-request", "plan"], purgeScheduled: false });
-  for (const label of ["Beri langganan", "Tangguhkan", "Kode pemulihan owner", "Jadwalkan penghapusan"]) assert.match(owner, new RegExp(label));
+  const owner = await renderIsland("TenantActions.tsx", "TenantActions", { tenantId: "t1", slug: "toko-a", status: "active", allowed: ["inspect", "grant-subscription", "suspend", "resume", "recover", "purge-request", "plan"], purgeScheduled: false });
+  for (const label of ["Pantau admin toko \\(read-only\\)", "Beri langganan", "Tangguhkan", "Kode pemulihan owner", "Jadwalkan penghapusan"]) assert.match(owner, new RegExp(label));
   assert.doesNotMatch(owner, /Aktifkan kembali/, "resume only for a suspended store");
   const support = await renderIsland("TenantActions.tsx", "TenantActions", { tenantId: "t1", slug: "toko-a", status: "suspended", allowed: ["suspend", "resume"], purgeScheduled: false });
   assert.match(support, /Aktifkan kembali/);
-  assert.doesNotMatch(support, /Beri langganan|Jadwalkan penghapusan|Kode pemulihan/);
+  assert.doesNotMatch(support, /Pantau admin toko|Beri langganan|Jadwalkan penghapusan|Kode pemulihan/);
 });
 
 test("TeamManager lists members and links your own row to password change only", async () => {

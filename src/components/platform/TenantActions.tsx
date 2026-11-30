@@ -1,6 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { CalendarPlus, KeyRound, PauseCircle, PlayCircle, Trash2 } from "lucide-react";
+import { CalendarPlus, ExternalLink, Eye, KeyRound, PauseCircle, PlayCircle, Trash2 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
@@ -8,8 +8,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { useConfirm } from "../admin/useConfirm";
 
-type Action = "grant-subscription" | "suspend" | "resume" | "recover" | "purge-request";
+type Action = "inspect" | "grant-subscription" | "suspend" | "resume" | "recover" | "purge-request";
 type AnyAction = Action | "plan";
+type InspectFallback = { handoff_url: string; handoff_token: string; next: string };
+
+const INSPECT_DESTINATIONS = [
+  { value: "/admin/dashboard", label: "Dashboard toko (/admin/dashboard)" },
+  { value: "/admin/products", label: "Daftar produk (/admin/products)" },
+  { value: "/admin/landing-pages", label: "Landing page (/admin/landing-pages)" },
+  { value: "/admin/orders", label: "Pesanan (/admin/orders)" },
+  { value: "/admin/profile", label: "Profil pemilik (/admin/profile)" },
+] as const;
 
 /**
  * UX-4 tenant actions (T-52) in the seller admin's idiom: one card of buttons,
@@ -33,18 +42,40 @@ export function TenantActions({
   const [open, setOpen] = React.useState<Action | null>(null);
   const [pending, setPending] = React.useState(false);
   const [recoveryToken, setRecoveryToken] = React.useState<string | null>(null);
+  const [inspectFallback, setInspectFallback] = React.useState<InspectFallback | null>(null);
   const [typedSlug, setTypedSlug] = React.useState("");
   const { confirm, dialog } = useConfirm();
   const can = (action: Action) => (allowed as string[]).includes(action);
-  // A recovery code is shown once; closing its dialog reloads so the audit row appears in Riwayat.
+  // A recovery code or fallback inspect link was already audited; closing reloads so Riwayat shows it.
   const closeDialog = () => {
-    const issued = recoveryToken !== null;
+    const issued = recoveryToken !== null || inspectFallback !== null;
     setOpen(null);
     setRecoveryToken(null);
+    setInspectFallback(null);
     if (issued) window.location.reload();
   };
 
-  const run = async (action: Action, body: Record<string, unknown>) => {
+  const postInspectHandoff = (data: InspectFallback, targetName: string) => {
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = data.handoff_url;
+    form.target = targetName;
+    form.style.display = "none";
+    const addField = (name: string, value: string) => {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    };
+    addField("token", data.handoff_token);
+    addField("next", data.next);
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
+  };
+
+  const run = async (action: Action, body: Record<string, unknown>, inspectTab?: { tab: Window | null; name: string }) => {
     setPending(true);
     try {
       const response = await fetch(`/api/platform/tenants/${encodeURIComponent(tenantId)}/${action}`, {
@@ -52,9 +83,33 @@ export function TenantActions({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const payload = (await response.json().catch(() => ({}))) as { success?: boolean; message?: string; error?: string; data?: { recovery_token?: string } };
+      const payload = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+        error?: string;
+        data?: { recovery_token?: string; handoff_url?: string; handoff_token?: string; next?: string };
+      };
       if (!payload.success) {
+        inspectTab?.tab?.close();
         toast.error(payload.error ?? "Aksi gagal.");
+        return;
+      }
+      if (action === "inspect" && payload.data?.handoff_url && payload.data?.handoff_token) {
+        const handoff: InspectFallback = {
+          handoff_url: payload.data.handoff_url,
+          handoff_token: payload.data.handoff_token,
+          next: payload.data.next ?? "/admin/dashboard",
+        };
+        if (inspectTab?.tab && !inspectTab.tab.closed) {
+          postInspectHandoff(handoff, inspectTab.name);
+          toast.success("Tab mode pantau (read-only) dibuka.");
+          setOpen(null);
+          window.setTimeout(() => window.location.reload(), 700);
+          return;
+        }
+        // Popup blocker prevented synchronous tab open: let the operator click once to redeem the single-use POST handoff.
+        setInspectFallback(handoff);
+        toast.success(payload.message ?? "Sesi pantau siap dibuka.");
         return;
       }
       toast.success(payload.message ?? "Tersimpan.");
@@ -65,6 +120,7 @@ export function TenantActions({
       setOpen(null);
       window.setTimeout(() => window.location.reload(), 700);
     } catch {
+      inspectTab?.tab?.close();
       toast.error("Koneksi terputus. Coba lagi.");
     } finally {
       setPending(false);
@@ -78,10 +134,18 @@ export function TenantActions({
     const values = Object.fromEntries(new FormData(form));
     if (action === "suspend" && !(await confirm({ title: `Tangguhkan ${slug}?`, description: "Toko, login admin, dan checkout langsung menjawab 403 sampai diaktifkan kembali.", confirmLabel: "Tangguhkan" }))) return;
     if (action === "purge-request" && !(await confirm({ title: `Jadwalkan penghapusan ${slug}?`, description: "Semua data toko dihapus permanen 30 hari lagi. Selama 30 hari itu penghapusan masih bisa dibatalkan lewat tim teknis.", confirmLabel: "Jadwalkan penghapusan" }))) return;
+    if (action === "inspect") {
+      // Open a named blank tab synchronously during user gesture so browsers never block the post-fetch handoff form.
+      const name = `adsbook_inspect_${Date.now()}`;
+      const tab = window.open("about:blank", name);
+      await run(action, values, { tab, name });
+      return;
+    }
     await run(action, values);
   };
 
   const buttons: { action: Action; label: string; icon: typeof CalendarPlus; show: boolean; variant: "default" | "outline" | "destructive" }[] = [
+    { action: "inspect", label: "Pantau admin toko (read-only)", icon: Eye, show: can("inspect") && status === "active", variant: "outline" },
     { action: "grant-subscription", label: "Beri langganan", icon: CalendarPlus, show: can("grant-subscription") && status === "active", variant: "default" },
     { action: "suspend", label: "Tangguhkan", icon: PauseCircle, show: can("suspend") && status === "active", variant: "outline" },
     { action: "resume", label: "Aktifkan kembali", icon: PlayCircle, show: can("resume") && status === "suspended", variant: "default" },
@@ -100,7 +164,7 @@ export function TenantActions({
         {visible.length ? (
           <div className="flex flex-wrap gap-2">
             {visible.map((button) => (
-              <Button key={button.action} type="button" variant={button.variant} onClick={() => { setRecoveryToken(null); setTypedSlug(""); setOpen(button.action); }}>
+              <Button key={button.action} type="button" variant={button.variant} onClick={() => { setRecoveryToken(null); setInspectFallback(null); setTypedSlug(""); setOpen(button.action); }}>
                 <button.icon aria-hidden="true" />
                 {button.label}
               </Button>
@@ -113,6 +177,71 @@ export function TenantActions({
 
       <Dialog open={open !== null} onOpenChange={(next) => { if (!next && !pending) closeDialog(); }}>
         <DialogContent className="sm:max-w-md">
+          {open === "inspect" && (
+            inspectFallback ? (
+              <div className="grid gap-4">
+                <DialogHeader>
+                  <DialogTitle>Buka tab mode pantau (read-only)</DialogTitle>
+                  <DialogDescription>Browser memblokir popup otomatis. Klik tombol di bawah untuk langsung masuk ke admin {slug} dalam mode hanya-baca (30 menit).</DialogDescription>
+                </DialogHeader>
+                <form
+                  method="POST"
+                  action={inspectFallback.handoff_url}
+                  target="_blank"
+                  onSubmit={() => { window.setTimeout(() => closeDialog(), 400); }}
+                  className="grid gap-3"
+                >
+                  <input type="hidden" name="token" value={inspectFallback.handoff_token} />
+                  <input type="hidden" name="next" value={inspectFallback.next} />
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={closeDialog}>Tutup</Button>
+                    <Button type="submit">
+                      <ExternalLink aria-hidden="true" />
+                      Buka admin toko (read-only)
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </div>
+            ) : (
+              <form onSubmit={submit("inspect")} className="grid gap-4">
+                <DialogHeader>
+                  <DialogTitle>Pantau admin toko (read-only)</DialogTitle>
+                  <DialogDescription>
+                    Masuk langsung ke admin <strong className="font-mono text-slate-900">{slug}</strong> dalam mode hanya-baca selama 30 menit untuk memeriksa produk, landing page, atau kepatuhan. Semua perubahan dinonaktifkan dan tercatat di riwayat.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-1.5">
+                  <label htmlFor="inspectNext" className="text-xs font-medium text-slate-600">Halaman awal</label>
+                  <select
+                    id="inspectNext"
+                    name="next"
+                    defaultValue="/admin/products"
+                    className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                  >
+                    {INSPECT_DESTINATIONS.map((item) => (
+                      <option key={item.value} value={item.value}>{item.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-1.5">
+                  <label htmlFor="inspectReason" className="text-xs font-medium text-slate-600">Alasan pemantauan</label>
+                  <Textarea
+                    id="inspectReason"
+                    name="reason"
+                    required
+                    minLength={5}
+                    maxLength={500}
+                    rows={3}
+                    placeholder="Contoh: Cek kepatuhan produk & pastikan tidak menjual barang terlarang/berbahaya"
+                  />
+                </div>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setOpen(null)} disabled={pending}>Batal</Button>
+                  <Button type="submit" disabled={pending}>{pending ? "Membuka…" : "Buka mode pantau"}</Button>
+                </DialogFooter>
+              </form>
+            )
+          )}
           {open === "grant-subscription" && (
             <form onSubmit={submit("grant-subscription")} className="grid gap-4">
               <DialogHeader>

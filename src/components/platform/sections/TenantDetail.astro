@@ -14,6 +14,7 @@ import { formatIdr } from '../../../lib/format-idr';
 import { ACTION_ROLES, tenantDetail } from '../../../platform/admin/tenants';
 import { billingState, BILLING_CYCLES, listInvoices } from '../../../platform/billing';
 import { actorNames, BILLING_LABELS, describeEvent, EVENT_LABELS, formatWibDate, formatWibDateTime, ownerWhatsAppLink, tenantUsage30d } from '../../../platform/admin/metrics';
+import { formatOwnerBirthDate, ownerGenderLabel } from '../../../platform/owner-profile';
 
 // UX-4 (amended by T-52): one store's two status axes, contact, invoices,
 // usage, hosts, health, events, and the actions its role allows.
@@ -27,6 +28,14 @@ const tenantId = String(tenant.id);
 const slug = String(tenant.slug);
 const storeName = typeof tenant.store_name === 'string' && tenant.store_name.trim() ? tenant.store_name.trim() : null;
 const ownerName = typeof tenant.owner_name === 'string' && tenant.owner_name.trim() ? tenant.owner_name.trim() : null;
+const ownerCity = typeof tenant.owner_city === 'string' && tenant.owner_city.trim() ? tenant.owner_city.trim() : null;
+const isPlatformOwner = role === 'platform_owner';
+const ownerGender = isPlatformOwner ? ownerGenderLabel(tenant.owner_gender) : null;
+const ownerBirthPlace = isPlatformOwner && typeof tenant.owner_birth_place === 'string' && tenant.owner_birth_place.trim()
+  ? tenant.owner_birth_place.trim()
+  : null;
+const ownerBirthDate = isPlatformOwner ? formatOwnerBirthDate(tenant.owner_birth_date) : null;
+const ownerBirthSummary = [ownerBirthPlace, ownerBirthDate].filter(Boolean).join(', ') || null;
 const now = new Date();
 const [plans, invoices, usage, actors] = await Promise.all([
   platformDb.prepare('SELECT id, name FROM plans ORDER BY id').all<{ id: string; name: string }>().then((result) => result.results),
@@ -107,6 +116,22 @@ const cycleLabel = (code: string) => (BILLING_CYCLES as Record<string, { label: 
                   </dd>
                 )}
               </div>
+              <div>
+                <dt class="text-xs text-slate-500">Domisili</dt>
+                <dd class="font-medium text-slate-900">{ownerCity ?? 'Belum diisi'}</dd>
+              </div>
+              {isPlatformOwner && (
+                <>
+                  <div>
+                    <dt class="text-xs text-slate-500">Jenis kelamin</dt>
+                    <dd class="font-medium text-slate-900">{ownerGender ?? 'Belum diisi'}</dd>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <dt class="text-xs text-slate-500">Tempat, tanggal lahir</dt>
+                    <dd class="font-medium text-slate-900">{ownerBirthSummary ?? 'Belum diisi'}</dd>
+                  </div>
+                </>
+              )}
             </dl>
           </CardContent>
         </Card>

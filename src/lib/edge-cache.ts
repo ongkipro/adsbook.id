@@ -37,6 +37,7 @@
  * Prices are never read from here: checkout validates them again server-side.
  */
 import { tenantCacheKey, type TenantScope } from "../platform/keys.ts";
+import { INSPECT_COOKIE_NAME } from "../platform/inspect.ts";
 import { SESSION_COOKIE_NAME } from "./auth.ts";
 import { CLICK_ID_KEYS } from "./click-ids.ts";
 import { resolveProvinceCode } from "./geo.ts";
@@ -83,7 +84,8 @@ export function edgeCacheRequest(request: Request, url: URL, tenant: TenantScope
   if (!tenant) return null;
   if (request.method !== "GET") return null;
   if (request.headers.get("authorization")) return null;
-  if ((request.headers.get("cookie") ?? "").includes(`${SESSION_COOKIE_NAME}=`)) return null;
+  const cookieHeader = request.headers.get("cookie") ?? "";
+  if (cookieHeader.includes(`${SESSION_COOKIE_NAME}=`) || cookieHeader.includes(`${INSPECT_COOKIE_NAME}=`)) return null;
   if (url.searchParams.has("preview")) return null;
   // A product page that is a native landing page is rewritten to that page's
   // path, and the middleware runs again for the rewrite. That render is the

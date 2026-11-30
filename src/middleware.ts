@@ -25,6 +25,7 @@ import { gateRequest, type GateEnv } from './platform/gate';
 import { bumpTenantCacheVersion, type TenantContext } from './platform/control-plane';
 import { isStoreReady, readReadiness, servedBeforeReady } from './platform/readiness.ts';
 import { demoRefusal } from './platform/demo.ts';
+import { hasInspectCookie, inspectRefusal, resolveInspectSession } from './platform/inspect.ts';
 import { billingState, isLive, subscriptionRefusal } from './platform/billing.ts';
 import { notifyOperator, type Notice } from './platform/notify.ts';
 import { statePage } from './platform/state-pages';
@@ -440,6 +441,22 @@ export function createMiddleware(
     }), false);
   }
 
+  // Audited platform_owner read-only inspection (`__Host-adsbook_inspect`):
+  // resolved only when that cookie is present (zero overhead for normal traffic).
+  // Default-deny blocks every mutation and provider-spending read BEFORE any
+  // route handler runs.
+  const inspectSession = hasInspectCookie(context.request)
+    ? await resolveInspectSession(
+        (runtime ?? {}) as Record<string, unknown>,
+        context.request,
+        tenantContext,
+      )
+    : null;
+  if (inspectSession) {
+    const refusal = inspectRefusal(url.pathname, context.request.method);
+    if (refusal) return applySecurityHeaders(refusal, true);
+  }
+
   // PR-23 (T-38): until the store meets the ready predicate, buyers get the
   // neutral "toko belum siap" page and no checkout; the owner's admin, sign-in,
   // recovery and provider callbacks still answer. Computed from data on every
@@ -457,15 +474,17 @@ export function createMiddleware(
       return null;
     });
     if (ready !== true) {
-      // Owner preview: the signed-in seller sees the real storefront before it
-      // opens, buyers keep the neutral page. Pages only (GET/HEAD, never /api:
-      // checkout stays closed), and never cached — a request with the session
-      // cookie never has an edge-cache key, and the answer is marked no-store.
+      // Owner preview: the signed-in seller (or an inspecting platform owner)
+      // sees the real storefront before it opens, buyers keep the neutral page.
+      // Pages only (GET/HEAD, never /api: checkout stays closed), never cached.
       const ownerPreview =
         ready === false &&
         (context.request.method === 'GET' || context.request.method === 'HEAD') &&
         !(url.pathname === '/api' || url.pathname.startsWith('/api/')) &&
-        Boolean(await resolveAdminSession(identityDb, context.request, await resolveAuthSecret(identityDb, tenantContext.tenantId), logContext));
+        Boolean(
+          inspectSession ||
+          (await resolveAdminSession(identityDb, context.request, await resolveAuthSecret(identityDb, tenantContext.tenantId), logContext)),
+        );
       if (!ownerPreview) return statePage(ready === false ? 'not-ready' : 'unavailable', url.pathname);
       context.locals.ownerPreview = true;
     }
@@ -556,68 +575,93 @@ export function createMiddleware(
   }
 
   if (isPrivate) {
-    // One D1 round trip: the session row joined to its credential (ADR-021).
-    const session = await resolveAdminSession(
-      identityDb,
-      context.request,
-      await resolveAuthSecret(identityDb, tenantContext.tenantId),
-      logContext,
-    );
-    if (!session) {
-      if (isAdminApi) {
-        return applySecurityHeaders(new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), {
-          status: 401,
-          headers: JSON_HEADERS,
-        }), true);
-      }
-      return applySecurityHeaders(context.redirect('/hello'), true);
-    }
-    const { mustChangePassword } = session;
-    context.locals.admin = {
-      username: session.username,
-      role: session.role,
-      mustChangePassword,
-    };
-    if (!canAccessAdminRoute(session.role, url.pathname)) {
-      if (isAdminApi) {
+    if (inspectSession) {
+      context.locals.admin = {
+        username: inspectSession.operatorEmail,
+        role: 'owner',
+        mustChangePassword: false,
+        readOnly: true,
+        inspectorEmail: inspectSession.operatorEmail,
+      };
+      if (url.pathname === "/admin") {
         return applySecurityHeaders(
-          new Response(
-            JSON.stringify({
-              success: false,
-              error: "Permission denied.",
-              code: "PERMISSION_DENIED",
-            }),
-            { status: 403, headers: JSON_HEADERS },
-          ),
+          context.redirect(getDefaultAdminRoute('owner')),
           true,
         );
       }
-      return applySecurityHeaders(
-        context.redirect(getDefaultAdminRoute(session.role)),
-        true,
+    } else {
+      // One D1 round trip: the session row joined to its credential (ADR-021).
+      const session = await resolveAdminSession(
+        identityDb,
+        context.request,
+        await resolveAuthSecret(identityDb, tenantContext.tenantId),
+        logContext,
       );
-    }
-    if (url.pathname === "/admin") {
-      return applySecurityHeaders(
-        context.redirect(getDefaultAdminRoute(session.role)),
-        true,
-      );
-    }
-    if (mustChangePassword) {
-      const mayChangePassword = url.pathname === '/admin/profile'
-        || url.pathname === '/api/admin/profile'
-        || url.pathname === '/api/admin/logout';
-      if (!mayChangePassword) {
+      if (!session) {
         if (isAdminApi) {
-          return applySecurityHeaders(new Response(JSON.stringify({
-            success: false,
-            error: 'Ganti password default sebelum melanjutkan.',
-            code: 'PASSWORD_CHANGE_REQUIRED',
-          }), { status: 403, headers: JSON_HEADERS }), true);
+          return applySecurityHeaders(new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), {
+            status: 401,
+            headers: JSON_HEADERS,
+          }), true);
         }
-        return applySecurityHeaders(context.redirect('/admin/profile'), true);
+        return applySecurityHeaders(context.redirect('/hello'), true);
+      }
+      const { mustChangePassword } = session;
+      context.locals.admin = {
+        username: session.username,
+        role: session.role,
+        mustChangePassword,
+      };
+      if (!canAccessAdminRoute(session.role, url.pathname)) {
+        if (isAdminApi) {
+          return applySecurityHeaders(
+            new Response(
+              JSON.stringify({
+                success: false,
+                error: "Permission denied.",
+                code: "PERMISSION_DENIED",
+              }),
+              { status: 403, headers: JSON_HEADERS },
+            ),
+            true,
+          );
+        }
+        return applySecurityHeaders(
+          context.redirect(getDefaultAdminRoute(session.role)),
+          true,
+        );
+      }
+      if (url.pathname === "/admin") {
+        return applySecurityHeaders(
+          context.redirect(getDefaultAdminRoute(session.role)),
+          true,
+        );
+      }
+      if (mustChangePassword) {
+        const mayChangePassword = url.pathname === '/admin/profile'
+          || url.pathname === '/api/admin/profile'
+          || url.pathname === '/api/admin/logout';
+        if (!mayChangePassword) {
+          if (isAdminApi) {
+            return applySecurityHeaders(new Response(JSON.stringify({
+              success: false,
+              error: 'Ganti password default sebelum melanjutkan.',
+              code: 'PASSWORD_CHANGE_REQUIRED',
+            }), { status: 403, headers: JSON_HEADERS }), true);
+          }
+          return applySecurityHeaders(context.redirect('/admin/profile'), true);
+        }
       }
     }
+  } else if (inspectSession && url.searchParams.get('preview') === '1') {
+    // Allow inspecting draft CMS landing pages (`/<slug>?preview=1`) without a seller cookie.
+    context.locals.admin = {
+      username: inspectSession.operatorEmail,
+      role: 'owner',
+      mustChangePassword: false,
+      readOnly: true,
+      inspectorEmail: inspectSession.operatorEmail,
+    };
   }
 
   const rendered = await next();
@@ -643,11 +687,11 @@ export function createMiddleware(
 
   // A *.workers.dev address, or the platform subdomain once a custom primary
   // is active, must never compete with the store's domain in search.
-  if (url.hostname.endsWith('.workers.dev') || indexedElsewhere || context.locals.ownerPreview) {
+  if (url.hostname.endsWith('.workers.dev') || indexedElsewhere || context.locals.ownerPreview || inspectSession) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
-  // The owner's preview of an unready store is for them alone.
-  if (context.locals.ownerPreview) response.headers.set('Cache-Control', 'private, no-store');
+  // The owner's preview of an unready store — and any platform inspection — is never cached.
+  if (context.locals.ownerPreview || inspectSession) response.headers.set('Cache-Control', 'private, no-store');
 
   if (!isPrivate) persistClickIds(response);
 

@@ -31,7 +31,7 @@ const rows = tenants.map((tenant) => {
       client:load
       path="/platform/tenants"
       values={{ q, status, billing }}
-      search={{ name: 'q', label: 'Cari toko', placeholder: 'Nama toko, slug, nama/email/WA pemilik, atau domain' }}
+      search={{ name: 'q', label: 'Cari toko', placeholder: 'Nama toko, slug, nama/email/WA/kota pemilik, atau domain' }}
       selects={[
         { name: 'status', label: 'Status toko', options: [{ value: '', label: 'Semua status' }, ...Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))] },
         { name: 'billing', label: 'Langganan', options: [{ value: '', label: 'Semua langganan' }, ...BILLING_FILTERS.map((value) => ({ value, label: BILLING_LABELS[value] }))] },
@@ -57,7 +57,7 @@ const rows = tenants.map((tenant) => {
                 </div>
                 {tenant.store_name && <p class="mt-0.5 truncate font-mono text-xs text-slate-500">{tenant.slug}</p>}
                 <p class="mt-1 truncate text-xs text-slate-700">{tenant.owner_name ? `${tenant.owner_name} · ` : ''}{tenant.owner_email}</p>
-                <p class="mt-0.5 truncate text-xs text-slate-500">{tenant.owner_whatsapp ? `${tenant.owner_whatsapp} · ` : ''}{tenant.primary_host ?? '—'} · dibuat {formatWibDate(tenant.created_at)}</p>
+                <p class="mt-0.5 truncate text-xs text-slate-500">{tenant.owner_whatsapp ? `${tenant.owner_whatsapp} · ` : ''}{tenant.owner_city ? `${tenant.owner_city} · ` : ''}{tenant.primary_host ?? '—'} · dibuat {formatWibDate(tenant.created_at)}</p>
               </a>
             </li>
           ))}
@@ -92,7 +92,13 @@ const rows = tenants.map((tenant) => {
                   <TableCell className="px-4 py-3">
                     {tenant.owner_name && <p class="max-w-56 truncate text-sm font-medium text-slate-900">{tenant.owner_name}</p>}
                     <p class="max-w-56 truncate text-xs text-slate-700">{tenant.owner_email}</p>
-                    {tenant.owner_whatsapp && <p class="mt-0.5 font-mono text-xs text-slate-500">{tenant.owner_whatsapp}</p>}
+                    {(tenant.owner_whatsapp || tenant.owner_city) && (
+                      <p class="mt-0.5 max-w-56 truncate text-xs text-slate-500">
+                        {tenant.owner_whatsapp && <span class="font-mono">{tenant.owner_whatsapp}</span>}
+                        {tenant.owner_whatsapp && tenant.owner_city && ' · '}
+                        {tenant.owner_city && <span>{tenant.owner_city}</span>}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell className="px-4 py-3 font-mono text-xs text-slate-700">{tenant.primary_host ?? '—'}</TableCell>
                   <TableCell className="px-4 py-3"><StatusChip value={tenant.status} label={STATUS_LABELS[tenant.status]} /></TableCell>

@@ -19,6 +19,7 @@ import {
   signJwt,
   verifyPasswordHash,
 } from '../lib/auth';
+import { INSPECT_COOKIE_NAME, INSPECT_COOKIE_OPTIONS } from '../platform/inspect';
 import { storeAdminSession } from '../lib/admin-session';
 import { resolveAuthSecret } from '../lib/auth-secret';
 import {
@@ -78,6 +79,7 @@ if (Astro.request.method === 'POST' && crossSiteLogin) {
       storeAdminSession(database!, session, credential),
       clearAdminLoginFailures(database!, credential.username, clientIp),
     ]);
+    Astro.cookies.delete(INSPECT_COOKIE_NAME, INSPECT_COOKIE_OPTIONS);
     Astro.cookies.set(SESSION_COOKIE_NAME, token, { ...SESSION_COOKIE_OPTIONS, maxAge: 60 * 60 * 24 });
     return Astro.redirect(credential.mustChangePassword ? '/admin/profile' : '/admin/dashboard');
   };
