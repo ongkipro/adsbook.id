@@ -1,10 +1,12 @@
 ---
 import PlatformLayout from '../PlatformLayout.astro';
 import AdminPageHeader from '../../admin/AdminPageHeader.astro';
+import { AlertTestButton } from '../AlertTestButton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card';
 import { getRuntimeEnv } from '../../../lib/env';
 import { platformHealth } from '../../../platform/admin/health';
 import { formatWibDateTime } from '../../../platform/admin/metrics';
+import { isAlertWebhookConfigured } from '../../../platform/notify';
 
 // OBS-3/OBS-4: what the control plane knows, plus which platform settings are configured (never a value).
 const env = (getRuntimeEnv(Astro.locals) ?? {}) as Record<string, unknown>;
@@ -12,14 +14,19 @@ const platformDb = env.PLATFORM_DB as D1Database;
 const health = await platformHealth(platformDb);
 // Configured or not — never a value. Platform-host code only (the platform tag stays off seller hosts).
 const set = (name: string) => typeof env[name] === 'string' && String(env[name]).trim().length > 0;
+const alertConfigured = isAlertWebhookConfigured(env);
+const emailConfigured = typeof (env.EMAIL as { send?: unknown } | undefined)?.send === 'function';
+const isOwner = Astro.locals.platformUser?.role === 'platform_owner';
 const config = [
   { label: 'Pembayaran langganan (AutoLaris platform)', ok: set('PLATFORM_AUTOLARIS_API_KEY') },
   { label: 'Webhook AutoLaris platform', ok: set('PLATFORM_AUTOLARIS_WEBHOOK_TOKEN') },
-  { label: 'Notifikasi operator (alert webhook)', ok: set('PLATFORM_ALERT_WEBHOOK_URL') },
+  { label: 'Notifikasi operator (alert webhook)', ok: alertConfigured },
   { label: 'Turnstile pendaftaran', ok: set('TURNSTILE_SITE_KEY') && set('TURNSTILE_SECRET_KEY') },
   { label: 'Meta Pixel + CAPI platform', ok: set('PLATFORM_META_PIXEL_ID') && set('PLATFORM_META_CAPI_TOKEN') },
   { label: 'Cloudflare for SaaS (domain sendiri)', ok: set('CF_SAAS_TOKEN') },
   { label: 'Kunci enkripsi kredensial', ok: set('PLATFORM_CREDENTIAL_KEY') },
+  { label: 'Kontak publik (/kontak)', ok: set('PLATFORM_SUPPORT_EMAIL') || set('PLATFORM_SUPPORT_WHATSAPP') },
+  { label: 'Email akun seller (Cloudflare Email)', ok: emailConfigured },
 ];
 const time = (iso: string | null) => (iso ? formatWibDateTime(iso) : 'belum ada');
 const STATUS_LABELS: Record<string, string> = { active: 'Aktif', suspended: 'Ditangguhkan', provisioning: 'Dibuat', recovery: 'Pemulihan', purging: 'Dihapus', purged: 'Terhapus', pending: 'Menunggu DNS', revoked: 'Dicabut' };
@@ -62,9 +69,12 @@ const link = 'font-semibold text-blue-700 hover:underline';
         </CardContent>
       </Card>
       <Card id="platformConfig" className="border-slate-200 shadow-none md:col-span-2">
-        <CardHeader className="border-b border-slate-100 pb-3">
-          <CardTitle as="h2" className="text-sm font-semibold text-slate-950 md:text-base">Konfigurasi platform</CardTitle>
-          <CardDescription>Hanya terpasang atau belum — nilainya tidak pernah ditampilkan.</CardDescription>
+        <CardHeader className="flex flex-col gap-2 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle as="h2" className="text-sm font-semibold text-slate-950 md:text-base">Konfigurasi platform</CardTitle>
+            <CardDescription>Hanya terpasang atau belum — nilainya tidak pernah ditampilkan.</CardDescription>
+          </div>
+          {isOwner && <AlertTestButton client:visible configured={alertConfigured} />}
         </CardHeader>
         <CardContent>
           <ul class="grid grid-cols-1 gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">

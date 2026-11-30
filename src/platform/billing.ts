@@ -369,6 +369,15 @@ export async function createInvoice(
       )
       .bind(payment.transactionId, payment.qr ?? null, payment.virtualAccount ?? null, payment.url ?? null, Math.round(payment.admin), total, id)
       .run();
+    console.info("platform-billing-invoice-created", {
+      invoice: invoiceNumber,
+      channel,
+      billed,
+      requested,
+      admin: Math.round(payment.admin),
+      total,
+      shortfall: billed - total,
+    });
   } catch (error) {
     // lazy: an unknown outcome (timeout after the provider created it) leaves no
     // transaction id to ask Advice about; the instruction is cancelled locally and
@@ -486,6 +495,7 @@ export async function checkInvoice(platformDb: D1Database, env: BillingEnv, invo
   if (inquiry.settlement === "paid") {
     const settled = await settleInvoice(platformDb, invoice.id, "advice", now);
     if (settled === "credited") {
+      console.info("platform-billing-advice-paid", { invoice: invoice.invoice_number, code: inquiry.code, status: inquiry.status.slice(0, 60) });
       const tenant = await platformDb.prepare("SELECT slug FROM tenants WHERE id = ?").bind(invoice.tenant_id).first<{ slug: string }>();
       await notifyOperator(env, platformDb, { tenantId: invoice.tenant_id, slug: tenant?.slug ?? invoice.tenant_id, kind: "subscription_paid", onceKey: invoice.invoice_number });
     }
@@ -565,6 +575,8 @@ export async function handleBillingWebhook(
   }
   const fields = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   const nested = fields.data && typeof fields.data === "object" ? (fields.data as Record<string, unknown>) : {};
+  const keys = Object.keys(fields).slice(0, 16);
+  const dataKeys = Object.keys(nested).slice(0, 16);
   const pick = (...keys: string[]) => {
     for (const key of keys) {
       const value = fields[key] ?? nested[key];
@@ -582,9 +594,12 @@ export async function handleBillingWebhook(
     : null;
   if (target) {
     const outcome = await checkInvoice(platformDb, env, target, now);
-    return { status: 200, checked: 1, credited: outcome === "credited" ? 1 : 0 };
+    const credited = outcome === "credited" ? 1 : 0;
+    console.info("platform-billing-webhook", { matched: true, invoice: target.invoice_number, keys, data_keys: dataKeys, checked: 1, credited, outcome });
+    return { status: 200, checked: 1, credited };
   }
   const polled = await pollOpenInvoices(platformDb, env, now, { limit: 10 });
+  console.info("platform-billing-webhook", { matched: false, keys, data_keys: dataKeys, checked: polled.checked, credited: polled.credited });
   return { status: 200, ...polled };
 }
 

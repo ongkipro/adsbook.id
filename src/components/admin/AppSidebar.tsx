@@ -163,12 +163,12 @@ export function AppSidebar({
             <SidebarMenuItem>
               <SidebarMenuButton
                 isActive={docsActive}
-                tooltip="Docs · API & CLI"
+                tooltip="Panduan · Operasional, API & CLI"
                 className="h-9 hover:bg-white"
                 render={<a href={docsHref} aria-current={docsActive ? "page" : undefined} />}
               >
                 <BookOpen aria-hidden="true" />
-                <span>Docs</span>
+                <span>Panduan</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}
@@ -177,7 +177,7 @@ export function AppSidebar({
               <SidebarMenuButton
                 type="button"
                 onClick={onOpenChangelog}
-                tooltip={`What's new · adsbook.id v${CMS_VERSION.version}`}
+                tooltip={`New Update · adsbook.id v${CMS_VERSION.version}`}
                 className="h-9 hover:bg-white"
               >
                 <History aria-hidden="true" />
@@ -214,20 +214,20 @@ export function AppSidebar({
                   <a
                     href={docsHref}
                     aria-current={docsActive ? "page" : undefined}
-                    className={`flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 ${docsActive ? "bg-slate-900 text-white" : "bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-950"}`}
+                    className={`flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 ${docsActive ? "bg-slate-900 text-white" : "bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-950"}`}
                   >
-                    <BookOpen className="size-3.5" aria-hidden="true" />
-                    Docs
+                    <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                    Panduan
                   </a>
                 )}
                 {onOpenChangelog && (
                   <button
                     type="button"
                     onClick={onOpenChangelog}
-                    className="flex h-7 items-center justify-center gap-1.5 rounded-md bg-slate-50 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+                    className="flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-slate-50 px-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
                   >
-                    <History className="size-3.5" aria-hidden="true" />
-                    What's new
+                    <History className="size-3.5 shrink-0" aria-hidden="true" />
+                    New Update
                   </button>
                 )}
               </div>

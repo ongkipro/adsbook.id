@@ -445,7 +445,7 @@ export function AdminShell({
               {docsHref && (
                 <a href={docsHref} className="mb-2 flex min-h-13 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600"><BookOpen className="size-4" aria-hidden="true" /></span>
-                  <span className="min-w-0 flex-1"><span className="block text-sm font-normal text-slate-900">Docs</span><span className="block truncate text-xs text-slate-500">API key, Headless API, Operations API, CLI</span></span>
+                  <span className="min-w-0 flex-1"><span className="block text-sm font-normal text-slate-900">Panduan</span><span className="block truncate text-xs text-slate-500">Panduan admin, API key, Headless API, CLI</span></span>
                   <ChevronRight className="size-4 text-slate-300" aria-hidden="true" />
                 </a>
               )}
@@ -461,7 +461,7 @@ export function AdminShell({
                   <History className="size-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-normal text-slate-900">What's new</span>
+                  <span className="block text-sm font-normal text-slate-900">New Update</span>
                   <span className="block truncate text-xs text-slate-500">adsbook.id v{CMS_VERSION.version}</span>
                 </span>
                 <ChevronRight className="size-4 text-slate-300" aria-hidden="true" />

@@ -455,3 +455,43 @@ test("the subscription calendar names stores ending within three days and stores
   assert.deepEqual(calendar.ending.map((row) => row.slug), ["toko-a"]);
   assert.deepEqual(calendar.grace.map((row) => row.slug), ["toko-b"]);
 });
+
+test("billing observability: createInvoice, webhook and Advice settlement emit structured logs without secrets or PII", async () => {
+  const { db } = await platform();
+  const token = "secret_webhook_token_12345678901234567890";
+  const env = { ...ENV, PLATFORM_AUTOLARIS_WEBHOOK_TOKEN: token };
+  const logs: Array<{ tag: string; payload: Record<string, unknown> }> = [];
+  const originalInfo = console.info;
+  console.info = (tag?: unknown, payload?: unknown) => {
+    if (typeof tag === "string" && payload && typeof payload === "object") {
+      logs.push({ tag, payload: payload as Record<string, unknown> });
+    }
+  };
+  try {
+    const created = await createInvoice(db, env, { tenantId: "t-a", cycle: "1m", channel: "QRIS", customer }, NOW, fakeAutoLaris().fetcher);
+    assert.ok(created.ok);
+    const { handleBillingWebhook } = await import("./billing.ts");
+    const paid = fakeAutoLaris({ advice: { rc: "00", ket: "PAID" } });
+    await withGlobalFetch(paid.fetcher, () =>
+      handleBillingWebhook(db, env, token, { event: "payment", data: { reff_id: created.value.invoice_number, payer_phone: "6281111111111" } }, NOW),
+    );
+  } finally {
+    console.info = originalInfo;
+  }
+  const createdLog = logs.find((entry) => entry.tag === "platform-billing-invoice-created");
+  const adviceLog = logs.find((entry) => entry.tag === "platform-billing-advice-paid");
+  const webhookLog = logs.find((entry) => entry.tag === "platform-billing-webhook");
+  assert.ok(createdLog, "createInvoice emits invoice math log");
+  assert.equal(createdLog.payload.channel, "QRIS");
+  assert.equal(createdLog.payload.billed, 165_390);
+  assert.equal(typeof createdLog.payload.shortfall, "number");
+  assert.ok(adviceLog, "Advice paid emits exact provider code and status");
+  assert.equal(adviceLog.payload.code, "00");
+  assert.equal(adviceLog.payload.status, "PAID");
+  assert.ok(webhookLog, "webhook emits matched status and payload key names");
+  assert.equal(webhookLog.payload.matched, true);
+  assert.deepEqual(webhookLog.payload.keys, ["event", "data"]);
+  assert.deepEqual(webhookLog.payload.data_keys, ["reff_id", "payer_phone"]);
+  const serialized = JSON.stringify(logs);
+  assert.doesNotMatch(serialized, new RegExp(`${token}|6281111111111|owner@`), "no webhook token or PII in logs");
+});

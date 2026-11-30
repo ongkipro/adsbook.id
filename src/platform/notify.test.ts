@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { ensureControlPlane } from "./control-plane.ts";
-import { noticeStuckDomains, noticeText, notifyOperator } from "./notify.ts";
+import { isAlertWebhookConfigured, noticeStuckDomains, noticeText, notifyOperator, sendTestAlert } from "./notify.ts";
 import { createSqliteD1 } from "./testing/sqlite-d1.ts";
 
 const dir = new URL("./migrations/", import.meta.url);
@@ -79,4 +79,54 @@ test("a custom domain still pending after 24 hours is announced once", async () 
 test("the notice text never carries more than its fields", () => {
   const text = noticeText(ENV, { tenantId: "t-a", slug: "toko-a", kind: "first_order", storeName: "Toko A" });
   assert.equal(text, "[adsbook.id] Pesanan pertama toko: Toko A (toko-a) — https://app.adsbook.id/platform/tenants/t-a");
+});
+
+test("sendTestAlert validates https config, audits sends without claiming operator_notices, handles failures safely, and rate-limits", async () => {
+  const { db, posts, fetcher } = await setup();
+  assert.equal(isAlertWebhookConfigured({}), false);
+  assert.equal(isAlertWebhookConfigured({ PLATFORM_ALERT_WEBHOOK_URL: "http://insecure.example" }), false);
+  assert.equal(isAlertWebhookConfigured(ENV), true);
+
+  const unset = await sendTestAlert({}, db, "owner@ops.test", fetcher);
+  assert.equal(unset.ok, false);
+  assert.equal(unset.status, 422);
+
+  const ok = await sendTestAlert(ENV, db, "owner@ops.test", fetcher, new Date("2026-12-01T02:00:00Z"));
+  assert.equal(ok.ok, true);
+  assert.equal(ok.status, 200);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].body.text, posts[0].body.content);
+  assert.match(posts[0].body.text, /Uji notifikasi operator oleh owner@ops\.test/);
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM operator_notices").get()!.n, 0, "test alert never claims operator_notices");
+  const auditRow = db.sqlite.prepare("SELECT tenant_id, kind, actor, detail_json FROM tenant_events WHERE kind = 'alert_webhook_tested'").get() as {
+    tenant_id: string;
+    kind: string;
+    actor: string;
+    detail_json: string;
+  };
+  assert.equal(auditRow.tenant_id, "_platform");
+  assert.equal(auditRow.actor, "owner@ops.test");
+  assert.equal(JSON.parse(auditRow.detail_json).status, 200);
+
+  const originalError = console.error;
+  console.error = () => undefined;
+  try {
+    const httpErr = await sendTestAlert(ENV, db, "owner@ops.test", (async () => new Response("bad", { status: 500 })) as unknown as typeof fetch);
+    assert.equal(httpErr.ok, false);
+    assert.equal(httpErr.status, 502);
+
+    const netErr = await sendTestAlert(ENV, db, "owner@ops.test", (async () => { throw new Error("https://hooks.example/secret-token"); }) as unknown as typeof fetch);
+    assert.equal(netErr.ok, false);
+    assert.equal(netErr.status, 502);
+    assert.doesNotMatch(netErr.error, /secret-token|hooks\.example/);
+  } finally {
+    console.error = originalError;
+  }
+
+  // Calls 4 and 5 succeed; call 6 is rate-limited (5 per 15 minutes).
+  assert.equal((await sendTestAlert(ENV, db, "owner@ops.test", fetcher)).status, 200);
+  assert.equal((await sendTestAlert(ENV, db, "owner@ops.test", fetcher)).status, 200);
+  const limited = await sendTestAlert(ENV, db, "owner@ops.test", fetcher);
+  assert.equal(limited.ok, false);
+  assert.equal(limited.status, 429);
 });

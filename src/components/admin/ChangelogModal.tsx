@@ -34,10 +34,42 @@ interface ChangelogRelease {
 // changelog.test.ts fails when version.ts moves without a matching entry here.
 const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: "1.1.0",
+    date: "1 Desember 2026",
+    releaseTag: "2026.12-seller-admin",
+    isLatest: true,
+    highlight: "Penyempurnaan besar Seller Admin: tampilan lebih rapi dengan opsi Layar lebar, alur produk fisik & digital yang terpisah jelas, sinkronisasi status Mengantar real-time, CRM pesanan tertinggal 30 hari, serta profil pemilik dan rincian tagihan yang lebih transparan.",
+    changes: [
+      {
+        title: "Tampilan Seller Admin lebih rapi dan opsi Layar lebar",
+        description: "Navigasi atas dilengkapi breadcrumb otomatis, satu judul per halaman, tabel seragam dengan tab status langsung di dalam daftar, serta sakelar Layar lebar di bagian bawah sidebar untuk monitor besar.",
+      },
+      {
+        title: "Pengiriman Mengantar real-time dan pilihan ekspedisi luar",
+        description: "Status paket tersinkron otomatis lewat webhook per toko dan pengecekan berkala dengan label jelas (Dalam pengiriman, Terkirim, Retur (RTS)). Setiap pesanan kini juga dapat dikirim lewat ekspedisi luar selain Mengantar.",
+      },
+      {
+        title: "Alur Produk Digital dan Mode Hybrid yang terpisah rapi",
+        description: "Pada toko Hybrid, menu Pesanan memisahkan Produk fisik dan Produk digital. Pesanan tertinggal produk digital langsung dikonversi tanpa alamat kurir, lengkap dengan follow-up WhatsApp khusus dan tombol Refund & tutup akses.",
+      },
+      {
+        title: "CRM Pesanan Tertinggal (Leads) aktif 30 hari",
+        description: "Masa simpan pesanan tertinggal diperpanjang menjadi 30 hari dengan hitung mundur retensi, label status follow-up berwarna yang bisa diubah langsung dari baris tabel, dan penandaan otomatis saat membuka WhatsApp pembeli.",
+      },
+      {
+        title: "Halaman Detail Pesanan, Tema Beranda, dan Feed Katalog terpadu",
+        description: "Detail pesanan menampilkan ringkasan status per tahap dan alur pemenuhan dalam satu layar bersih. Pengaturan beranda dipusatkan di menu Tema, dan katalog iklan tersedia lewat satu alamat /feed/catalog.xml.",
+      },
+      {
+        title: "Profil Pemilik, keamanan 2FA, dan tagihan langganan transparan",
+        description: "Owner kini memiliki kartu Profil pemilik di menu Profil serta opsi verifikasi 2 langkah untuk keamanan akun. Tagihan langganan (mulai Rp149.000/bulan, belum termasuk PPN 11%) kini menanggung biaya payment gateway sehingga total bayar sama di QRIS maupun Virtual Account.",
+      },
+    ],
+  },
+  {
     version: "1.0.0",
     date: "17 November 2026",
     releaseTag: "2026.11-launch",
-    isLatest: true,
     highlight: "Rilis pertama adsbook.id: jual produk fisik dan digital, kelola pesanan dari satu dashboard, dan kirim data konversi ke Meta, Google, dan TikTok.",
     changes: [
       {
@@ -118,7 +150,7 @@ export function ChangelogModal({ open, onOpenChange }: ChangelogModalProps) {
         <DialogHeader className="border-b border-slate-200 px-6 py-4 text-left">
           <div className="flex items-center justify-between pr-8">
             <DialogTitle className="text-base font-semibold text-slate-950">
-              What's new
+              New Update
             </DialogTitle>
             <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs font-medium text-slate-600">
               v{CMS_VERSION.version}

@@ -25,13 +25,14 @@ for (const width of [1366, 390]) {
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => { if (message.type() === "error" && /Base UI error/.test(message.text())) errors.push(message.text()); });
 
-    // Account menu: who is signed in, links, What's new, Keluar.
+    // Account menu: who is signed in, links, New Update, Keluar.
     await page.getByRole("button", { name: /^Menu akun/ }).click();
     const account = page.getByRole("menu");
     await expect(account.getByRole("menuitem", { name: /Profil & keamanan/ })).toBeVisible();
     await expect(account.getByRole("menuitem", { name: "Keluar" })).toBeVisible();
-    await account.getByRole("menuitem", { name: /What's new/ }).click();
+    await account.getByRole("menuitem", { name: /New Update/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "New Update" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 

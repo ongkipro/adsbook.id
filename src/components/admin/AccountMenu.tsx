@@ -84,12 +84,12 @@ export function AccountMenu({
           {docsHref && (
             <DropdownMenuItem render={<a href={docsHref} />}>
                 <BookOpen aria-hidden="true" />
-                Docs API & CLI
+                Panduan & API
               </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={onOpenChangelog}>
             <History aria-hidden="true" />
-            What's new
+            New Update
             <span className="ml-auto font-mono text-xs text-slate-500">v{version}</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
