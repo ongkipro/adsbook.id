@@ -7,7 +7,7 @@ import type { PlatformRole } from "../../platform/admin/session";
  * shaped like the seller admin's `admin-navigation.ts` so the two shells read
  * the same. Grouped by the operator's job; Tim is platform_owner only.
  */
-export type PlatformMenu = "overview" | "tenants" | "domains" | "billing" | "health" | "activity" | "team";
+export type PlatformMenu = "overview" | "tenants" | "domains" | "billing" | "health" | "activity" | "team" | "account";
 
 export type PlatformNavItem = {
   id: PlatformMenu;

@@ -413,6 +413,9 @@ export const EVENT_LABELS: Record<string, string> = {
   platform_user_enabled: "Pengguna platform diaktifkan",
   platform_user_role_changed: "Peran pengguna platform diubah",
   platform_user_reset: "Akses pengguna platform direset",
+  platform_password_changed: "Password pengguna platform diganti",
+  platform_password_reset: "Password pengguna platform direset",
+  platform_reset_code_sent: "Kode reset password platform dikirim",
 };
 
 /** One readable line from an event's detail; keys it does not know are left out (never a secret). */

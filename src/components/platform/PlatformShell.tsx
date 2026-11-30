@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronDown, ChevronRight, LogOut, Menu, Search, Store, UserRound } from "lucide-react";
+import { ChevronDown, ChevronRight, KeyRound, LogOut, Menu, Search, Store, UserRound } from "lucide-react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -221,6 +221,10 @@ export function PlatformShell({
                     </span>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem render={<a href="/platform/account" />}>
+                    <KeyRound aria-hidden="true" />
+                    Ganti password
+                  </DropdownMenuItem>
                   <DropdownMenuItem variant="destructive" disabled={signingOut} closeOnClick={false} onClick={() => void signOut()}>
                     <LogOut aria-hidden="true" />
                     {signingOut ? "Keluar…" : "Keluar"}
@@ -292,6 +296,11 @@ export function PlatformShell({
                   </div>
                 </section>
               ))}
+              <a href="/platform/account" aria-current={active === "account" ? "page" : undefined} className="mb-2 flex min-h-13 w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-slate-900 active:bg-slate-50">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600"><KeyRound className="size-4" aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1 text-sm">Ganti password</span>
+                <ChevronRight className="size-4 shrink-0 text-slate-300" aria-hidden="true" />
+              </a>
               <button type="button" disabled={signingOut} onClick={() => void signOut()} className="mb-2 flex min-h-13 w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-rose-700 active:bg-slate-50">
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-rose-50"><LogOut className="size-4" aria-hidden="true" /></span>
                 <span className="text-sm">{signingOut ? "Keluar…" : "Keluar"}</span>

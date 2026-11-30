@@ -31,6 +31,8 @@ export const STALE_HEARTBEAT_MS = 2 * 60 * 60 * 1000;
 export type TenantListRow = {
   id: string;
   slug: string;
+  store_name: string | null;
+  owner_name: string | null;
   owner_email: string;
   owner_whatsapp: string | null;
   is_demo: number;
@@ -60,14 +62,18 @@ export async function listTenants(
   return (
     await platformDb
       .prepare(
-        `SELECT t.id, t.slug, t.owner_email, t.owner_whatsapp, t.is_demo, t.subscription_ends_at, t.grace_ends_at,
+        `SELECT t.id, t.slug, t.store_name, t.owner_name, t.owner_email, t.owner_whatsapp, t.is_demo, t.subscription_ends_at, t.grace_ends_at,
            t.status, t.plan_id, t.created_at, t.purge_after,
            (SELECT host FROM tenant_hosts p WHERE p.tenant_id = t.id AND p.is_primary = 1) AS primary_host,
            (SELECT MAX(at) FROM tenant_events e WHERE e.tenant_id = t.id) AS last_activity,
            h.heartbeat_at, h.outbox_backlog
          FROM tenants t LEFT JOIN tenant_health h ON h.tenant_id = t.id
          WHERE (?1 IS NULL OR t.status = ?1)
-           AND (?2 IS NULL OR t.slug LIKE '%' || ?2 || '%' OR t.owner_email LIKE '%' || ?2 || '%'
+           AND (?2 IS NULL OR t.slug LIKE '%' || ?2 || '%'
+                OR lower(COALESCE(t.store_name, '')) LIKE '%' || ?2 || '%'
+                OR lower(COALESCE(t.owner_name, '')) LIKE '%' || ?2 || '%'
+                OR lower(t.owner_email) LIKE '%' || ?2 || '%'
+                OR COALESCE(t.owner_whatsapp, '') LIKE '%' || ?2 || '%'
                 OR EXISTS (SELECT 1 FROM tenant_hosts x WHERE x.tenant_id = t.id AND x.host LIKE '%' || ?2 || '%'))
            AND (?3 IS NULL
                 OR (?3 = 'preview' AND t.subscription_ends_at IS NULL)
@@ -83,7 +89,7 @@ export async function listTenants(
 
 export async function tenantDetail(platformDb: D1Database, tenantId: string) {
   const tenant = await platformDb
-    .prepare("SELECT id, slug, owner_email, owner_whatsapp, status, plan_id, cache_version, schema_version, purge_after, subscription_ends_at, grace_ends_at, is_demo, created_at FROM tenants WHERE id = ?")
+    .prepare("SELECT id, slug, store_name, owner_name, owner_email, owner_whatsapp, status, plan_id, cache_version, schema_version, purge_after, subscription_ends_at, grace_ends_at, is_demo, created_at FROM tenants WHERE id = ?")
     .bind(tenantId)
     .first<Record<string, unknown>>();
   if (!tenant) return null;

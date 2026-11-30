@@ -1,0 +1,16 @@
+---
+import PlatformLayout from '../PlatformLayout.astro';
+import AdminPageHeader from '../../admin/AdminPageHeader.astro';
+import { AccountPassword } from '../AccountPassword';
+
+const user = Astro.locals.platformUser!;
+---
+<PlatformLayout title="Keamanan akun" description="Ganti password akun console Anda" active="account">
+  <div class="space-y-4 md:space-y-5">
+    <AdminPageHeader
+      title="Keamanan akun"
+      description={`Masuk sebagai ${user.email}. Ganti password console Anda dengan verifikasi kode autentikator 6 digit.`}
+    />
+    <AccountPassword client:load email={user.email} />
+  </div>
+</PlatformLayout>

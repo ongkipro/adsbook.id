@@ -64,6 +64,7 @@ export const SIGNUP_LIMIT_PER_HOUR = 5;
 
 export type SignupInput = {
   storeName?: unknown;
+  ownerName?: unknown;
   slug?: unknown;
   email?: unknown;
   whatsapp?: unknown;
@@ -77,10 +78,11 @@ export type SignupInput = {
   emailCode?: unknown;
 };
 
-export type SignupFieldErrors = Partial<Record<"storeName" | "slug" | "email" | "whatsapp" | "password" | "terms" | "turnstile" | "emailCode", string>>;
+export type SignupFieldErrors = Partial<Record<"storeName" | "ownerName" | "slug" | "email" | "whatsapp" | "password" | "terms" | "turnstile" | "emailCode", string>>;
 
 export type SignupPlan = {
   storeName: string;
+  ownerName: string | null;
   slug: string;
   email: string;
   whatsapp: string | null;
@@ -93,6 +95,12 @@ export function planSignup(input: SignupInput): { ok: true; plan: SignupPlan } |
   const errors: SignupFieldErrors = {};
   const storeName = typeof input.storeName === "string" ? input.storeName.trim().replace(/\s+/g, " ") : "";
   if (storeName.length < 2 || storeName.length > 80) errors.storeName = "Nama toko 2–80 karakter.";
+  const rawOwnerName = typeof input.ownerName === "string" ? input.ownerName.trim().replace(/\s+/g, " ") : "";
+  let ownerName: string | null = null;
+  if (rawOwnerName) {
+    if (rawOwnerName.length < 2 || rawOwnerName.length > 80) errors.ownerName = "Nama pemilik 2–80 karakter.";
+    else ownerName = rawOwnerName;
+  }
   const slug = checkSlug(input.slug);
   if (!slug.ok) errors.slug = slug.error;
   const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
@@ -116,7 +124,7 @@ export function planSignup(input: SignupInput): { ok: true; plan: SignupPlan } |
   }
   // Anything unknown is the physical default: the choice is reversible in settings.
   const catalogMode = input.catalogMode === "digital" || input.catalogMode === "hybrid" ? input.catalogMode : "physical";
-  return { ok: true, plan: { storeName, slug: slug.slug, email, whatsapp, password, catalogMode } };
+  return { ok: true, plan: { storeName, ownerName, slug: slug.slug, email, whatsapp, password, catalogMode } };
 }
 
 /** Cloudflare Turnstile siteverify. No secret configured: signup is closed (fail closed). */
@@ -303,8 +311,8 @@ export async function signup(
     const [, reserved] = await platformDb.batch([
       claim.consume,
       platformDb
-        .prepare(`INSERT INTO tenants (id, slug, owner_email, owner_whatsapp, status, plan_id, created_at) SELECT ?, ?, ?, ?, 'provisioning', 'pilot', ? WHERE ${claim.guard}`)
-        .bind(tenantId, plan.slug, plan.email, plan.whatsapp, at, ...claim.guardBinds),
+        .prepare(`INSERT INTO tenants (id, slug, store_name, owner_name, owner_email, owner_whatsapp, status, plan_id, created_at) SELECT ?, ?, ?, ?, ?, ?, 'provisioning', 'pilot', ? WHERE ${claim.guard}`)
+        .bind(tenantId, plan.slug, plan.storeName, plan.ownerName, plan.email, plan.whatsapp, at, ...claim.guardBinds),
       platformDb
         .prepare(`INSERT INTO tenant_hosts (host, tenant_id, kind, status, is_primary, created_at) SELECT ?, ?, 'subdomain', 'pending', 0, ? WHERE ${claim.guard}`)
         .bind(host, tenantId, at, ...claim.guardBinds),
@@ -352,6 +360,9 @@ export async function signup(
     });
     if (!installed.ok) throw new Error(`install: ${installed.error}`);
     await database.prepare("UPDATE stores SET catalog_mode = ?").bind(plan.catalogMode).run();
+    if (plan.ownerName) {
+      await database.prepare("UPDATE admin_credentials SET display_name = ? WHERE role = 'owner'").bind(plan.ownerName).run();
+    }
     await deps.checkpoint?.("install", tenantId);
 
     step = "secrets";

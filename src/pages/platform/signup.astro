@@ -100,6 +100,14 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
           <p id="storeNameError" class="field-error" hidden></p>
         </div>
         <div class="field">
+          <div class="label-row">
+            <label for="ownerName">Nama pemilik</label>
+            <span class="optional-tag">Opsional</span>
+          </div>
+          <input id="ownerName" name="owner_name" type="text" maxlength="80" autocomplete="name" placeholder="Contoh: Budi Santoso" aria-describedby="ownerNameError" />
+          <p id="ownerNameError" class="field-error" hidden></p>
+        </div>
+        <div class="field">
           <label for="email">Email</label>
           <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="anda@email.com" aria-describedby="emailHint emailError" />
           <p id="emailHint" class="field-hint">1 email = 1 toko mandiri, dipakai masuk di adsbook.id/masuk.</p>
@@ -461,6 +469,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
   };
   const fields: Record<string, { input: HTMLElement; error: HTMLElement; step: number }> = {
     storeName: { input: nameInput, error: document.getElementById('storeNameError') as HTMLElement, step: 2 },
+    ownerName: { input: document.getElementById('ownerName') as HTMLElement, error: document.getElementById('ownerNameError') as HTMLElement, step: 2 },
     slug: { input: slugInput, error: document.getElementById('slugError') as HTMLElement, step: 1 },
     email: { input: emailInput, error: document.getElementById('emailError') as HTMLElement, step: 2 },
     whatsapp: { input: whatsappInput, error: document.getElementById('whatsappError') as HTMLElement, step: 2 },
@@ -933,6 +942,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           store_name: values.get('store_name'),
+          owner_name: values.get('owner_name'),
           slug: values.get('slug'),
           email: values.get('email'),
           whatsapp: values.get('whatsapp'),

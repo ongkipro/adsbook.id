@@ -33,7 +33,11 @@ const HOUR_MS = 60 * 60 * 1000;
  * code digests never equal a signup's, so a code of one purpose can never be
  * claimed by the other, and each purpose counts its own per-address cap.
  */
-const KEY_INFO = { signup: "adsbook.id/signup-email-verification/v1", reset: "adsbook.id/owner-password-reset/v1" } as const;
+const KEY_INFO = {
+  signup: "adsbook.id/signup-email-verification/v1",
+  reset: "adsbook.id/owner-password-reset/v1",
+  platform_reset: "adsbook.id/platform-user-password-reset/v1",
+} as const;
 export type VerificationPurpose = keyof typeof KEY_INFO;
 const CHALLENGE_ID = /^[A-Za-z0-9_-]{43}$/;
 const EMAIL_CODE = /^[0-9]{8}$/;
@@ -206,6 +210,20 @@ const RESET_SECURITY = "Jangan berikan kode ini kepada siapa pun, termasuk yang 
 /** The owner password reset code mail: the same shape as the signup mail, its own subject and words. */
 export function resetCodeMessage(to: string, code: string): SellerEmailMessage {
   return codeMessage(to, code, { subject: RESET_SUBJECT, heading: "Kode reset password", lead: RESET_LEAD, security: RESET_SECURITY });
+}
+
+const PLATFORM_RESET_SUBJECT = "Kode reset password console platform adsbook.id";
+const PLATFORM_RESET_LEAD = "Masukkan kode ini bersama kode autentikator 6 digit di halaman reset password console platform adsbook.id:";
+const PLATFORM_RESET_SECURITY = "Jangan berikan kode ini kepada siapa pun. Reset password console platform tetap memerlukan kode autentikator 6 digit Anda. Jika Anda tidak meminta reset ini, abaikan email ini.";
+
+/** The platform operator password reset code mail (IAM-3 + email proof). */
+export function platformResetCodeMessage(to: string, code: string): SellerEmailMessage {
+  return codeMessage(to, code, {
+    subject: PLATFORM_RESET_SUBJECT,
+    heading: "Kode reset password console",
+    lead: PLATFORM_RESET_LEAD,
+    security: PLATFORM_RESET_SECURITY,
+  });
 }
 
 function codeMessage(to: string, code: string, copy: { subject: string; heading: string; lead: string; security: string }): SellerEmailMessage {

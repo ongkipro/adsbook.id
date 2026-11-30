@@ -5,7 +5,7 @@
 import { ensureSchemaUpgraded, type MigrationSource } from "../lib/schema-version.ts";
 
 /** Files in `src/platform/migrations/`. Bump with every new control-plane file. */
-export const PLATFORM_SCHEMA_VERSION = 12;
+export const PLATFORM_SCHEMA_VERSION = 13;
 
 async function bundledPlatformMigrations(): Promise<readonly MigrationSource[]> {
   const { PLATFORM_MIGRATIONS } = await import("./bundled-migrations.ts");
@@ -194,6 +194,41 @@ export async function bumpTenantCacheVersion(env: unknown, tenantId: string | un
     return Number(result.meta?.changes ?? 0) > 0;
   } catch (error) {
     console.error("tenant-cache-bump-failed", { tenantId, error: error instanceof Error ? error.message : String(error) });
+    return false;
+  }
+}
+
+/**
+ * Best-effort sync of a tenant's display metadata (`store_name`, `owner_name`)
+ * back to `PLATFORM_DB.tenants` so `/platform/tenants` stays current when the
+ * seller updates their store name. Never fails the store save that caused it.
+ */
+export async function syncTenantProfile(
+  env: unknown,
+  tenantId: string | undefined,
+  fields: { storeName?: string | null; ownerName?: string | null },
+): Promise<boolean> {
+  const db = (env as { PLATFORM_DB?: D1Database } | null | undefined)?.PLATFORM_DB;
+  if (!tenantId || !db?.prepare) return false;
+  const sets: string[] = [];
+  const binds: unknown[] = [];
+  if (fields.storeName !== undefined) {
+    sets.push("store_name = ?");
+    binds.push(fields.storeName ? fields.storeName.trim().slice(0, 120) : null);
+  }
+  if (fields.ownerName !== undefined) {
+    sets.push("owner_name = ?");
+    binds.push(fields.ownerName ? fields.ownerName.trim().slice(0, 80) : null);
+  }
+  if (!sets.length) return false;
+  try {
+    const result = await db
+      .prepare(`UPDATE tenants SET ${sets.join(", ")} WHERE id = ? AND status = 'active'`)
+      .bind(...binds, tenantId)
+      .run();
+    return Number(result.meta?.changes ?? 0) > 0;
+  } catch (error) {
+    console.error("tenant-profile-sync-failed", { tenantId, error: error instanceof Error ? error.message : String(error) });
     return false;
   }
 }

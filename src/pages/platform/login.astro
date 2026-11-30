@@ -42,7 +42,10 @@ if (Astro.locals.platformUser) return Astro.redirect('/platform');
               <p id="email-error" class="admin-field-error" hidden></p>
             </div>
             <div class="space-y-2">
-              <label for="password" class="text-sm font-semibold text-slate-900">Password</label>
+              <div class="flex items-center justify-between gap-2">
+                <label for="password" class="text-sm font-semibold text-slate-900">Password</label>
+                <a href="/platform/reset-password" class="text-xs font-medium text-blue-700 hover:underline">Lupa password?</a>
+              </div>
               <div class="relative flex items-center">
                 <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="Masukkan password" class="admin-input-flat pr-20" aria-describedby="password-error" data-msg-missing="Masukkan password Anda." />
                 <button id="togglePassword" type="button" class="absolute right-1 flex items-center justify-center rounded px-3 text-sm font-normal text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1" aria-controls="password" aria-label="Tampilkan password" aria-pressed="false">Lihat</button>

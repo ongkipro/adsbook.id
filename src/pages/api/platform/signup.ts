@@ -39,6 +39,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     env,
     {
       storeName: body.store_name,
+      ownerName: body.owner_name,
       slug: body.slug,
       email: body.email,
       whatsapp: body.whatsapp,

@@ -25,6 +25,8 @@ const may = (action: keyof typeof ACTION_ROLES) => ACTION_ROLES[action].includes
 const tenant = detail.tenant as Record<string, string | number | null>;
 const tenantId = String(tenant.id);
 const slug = String(tenant.slug);
+const storeName = typeof tenant.store_name === 'string' && tenant.store_name.trim() ? tenant.store_name.trim() : null;
+const ownerName = typeof tenant.owner_name === 'string' && tenant.owner_name.trim() ? tenant.owner_name.trim() : null;
 const now = new Date();
 const [plans, invoices, usage, actors] = await Promise.all([
   platformDb.prepare('SELECT id, name FROM plans ORDER BY id').all<{ id: string; name: string }>().then((result) => result.results),
@@ -55,7 +57,12 @@ const cycleLabel = (code: string) => (BILLING_CYCLES as Record<string, { label: 
 ---
 <PlatformLayout title={slug} description="Detail toko" active="tenants">
   <div class="space-y-4 md:space-y-5">
-    <AdminPageHeader title={slug} description={primary?.host ?? 'Belum ada host aktif'} backHref="/platform/tenants" backLabel="Semua toko">
+    <AdminPageHeader
+      title={slug}
+      description={storeName ? `${storeName} · ${primary?.host ?? 'Belum ada host aktif'}` : (primary?.host ?? 'Belum ada host aktif')}
+      backHref="/platform/tenants"
+      backLabel="Semua toko"
+    >
       <Fragment slot="actions">
         {storeUrl && <a href={storeUrl} target="_blank" rel="noopener" class={outline}>Buka toko ↗</a>}
         {helloUrl && <a href={helloUrl} target="_blank" rel="noopener" class={outline}>Login admin toko ↗</a>}
@@ -68,28 +75,58 @@ const cycleLabel = (code: string) => (BILLING_CYCLES as Record<string, { label: 
     </div>
 
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-      <Card className="border-slate-200 shadow-none">
-        <CardHeader className="border-b border-slate-100 pb-3">
-          <CardTitle as="h2" className="text-sm font-semibold text-slate-950 md:text-base">Ringkasan</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-            <div>
-              <dt class="text-xs text-slate-500">Owner</dt>
-              <dd class="break-all font-medium text-slate-900">{tenant.owner_email}</dd>
-              <dd class="mt-1 flex flex-wrap gap-3 text-xs">
-                <a href={`mailto:${tenant.owner_email}`} class="font-semibold text-blue-700 hover:underline">Email</a>
-                {wa && <a href={wa} target="_blank" rel="noopener" class="font-semibold text-blue-700 hover:underline">WhatsApp {tenant.owner_whatsapp}</a>}
-              </dd>
-            </div>
-            <div><dt class="text-xs text-slate-500">Paket</dt><dd class="font-medium text-slate-900">{plans.find((plan) => plan.id === tenant.plan_id)?.name ?? tenant.plan_id}</dd></div>
-            <div><dt class="text-xs text-slate-500">Dibuat</dt><dd class="font-medium text-slate-900">{formatWibDateTime(tenant.created_at)}</dd></div>
-            <div><dt class="text-xs text-slate-500">Langganan aktif sampai</dt><dd class="font-medium text-slate-900">{formatWibDateTime(tenant.subscription_ends_at)}</dd></div>
-            <div><dt class="text-xs text-slate-500">Masa tenggang sampai</dt><dd class="font-medium text-slate-900">{formatWibDateTime(tenant.grace_ends_at)}</dd></div>
-            <div><dt class="text-xs text-slate-500">Dihapus setelah</dt><dd class="font-medium text-slate-900">{formatWibDate(tenant.purge_after)}</dd></div>
-          </dl>
-        </CardContent>
-      </Card>
+      <div class="space-y-4">
+        <Card className="border-slate-200 shadow-none">
+          <CardHeader className="border-b border-slate-100 pb-3">
+            <CardTitle as="h2" className="text-sm font-semibold text-slate-950 md:text-base">Profil pendaftar &amp; pemilik toko</CardTitle>
+            <CardDescription>Identitas pemilik dan kontak resmi yang terdaftar untuk toko ini.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt class="text-xs text-slate-500">Nama toko</dt>
+                <dd class="font-medium text-slate-900">{storeName ?? '—'}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500">Nama pendaftar / pemilik</dt>
+                <dd class="font-medium text-slate-900">{ownerName ?? 'Belum diisi'}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500">Email pendaftar</dt>
+                <dd class="break-all font-medium text-slate-900">{tenant.owner_email}</dd>
+                <dd class="mt-1 text-xs">
+                  <a href={`mailto:${tenant.owner_email}`} class="font-semibold text-blue-700 hover:underline">Kirim email</a>
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs text-slate-500">WhatsApp</dt>
+                <dd class="font-mono text-sm font-medium text-slate-900">{tenant.owner_whatsapp ?? 'Belum diisi'}</dd>
+                {wa && (
+                  <dd class="mt-1 text-xs">
+                    <a href={wa} target="_blank" rel="noopener" class="font-semibold text-blue-700 hover:underline">Chat WhatsApp ↗</a>
+                  </dd>
+                )}
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+
+        <Card className="border-slate-200 shadow-none">
+          <CardHeader className="border-b border-slate-100 pb-3">
+            <CardTitle as="h2" className="text-sm font-semibold text-slate-950 md:text-base">Ringkasan</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div><dt class="text-xs text-slate-500">Paket</dt><dd class="font-medium text-slate-900">{plans.find((plan) => plan.id === tenant.plan_id)?.name ?? tenant.plan_id}</dd></div>
+              <div><dt class="text-xs text-slate-500">Terdaftar sejak</dt><dd class="font-medium text-slate-900">{formatWibDateTime(tenant.created_at)}</dd></div>
+              <div><dt class="text-xs text-slate-500">Langganan aktif sampai</dt><dd class="font-medium text-slate-900">{formatWibDateTime(tenant.subscription_ends_at)}</dd></div>
+              <div><dt class="text-xs text-slate-500">Masa tenggang sampai</dt><dd class="font-medium text-slate-900">{formatWibDateTime(tenant.grace_ends_at)}</dd></div>
+              <div><dt class="text-xs text-slate-500">Dihapus setelah</dt><dd class="font-medium text-slate-900">{formatWibDate(tenant.purge_after)}</dd></div>
+              <div><dt class="text-xs text-slate-500">ID toko</dt><dd class="font-mono text-xs text-slate-700">{tenantId}</dd></div>
+            </dl>
+          </CardContent>
+        </Card>
+      </div>
       <TenantActions client:load tenantId={tenantId} slug={slug} status={String(tenant.status)} allowed={allowed} purgeScheduled={Boolean(tenant.purge_after)} />
     </div>
 
