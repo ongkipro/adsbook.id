@@ -442,6 +442,7 @@ export const EVENT_LABELS: Record<string, string> = {
   platform_password_reset: "Password pengguna platform direset",
   platform_reset_code_sent: "Kode reset password platform dikirim",
   platform_inspect_started: "Mode pantau admin toko (read-only) dibuka",
+  alert_webhook_tested: "Uji notifikasi operator dikirim",
 };
 
 /** One readable line from an event's detail; keys it does not know are left out (never a secret). */

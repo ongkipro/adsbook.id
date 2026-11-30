@@ -103,5 +103,7 @@ test("ConsoleFilters, InvoiceCheckButton and DailyChart render", async () => {
   assert.match(filters, /value="toko"/);
   assert.match(filters, /Reset/, "an active filter offers Reset");
   assert.match(await renderIsland("InvoiceCheckButton.tsx", "InvoiceCheckButton", { invoiceId: "inv_x" }), /Cek status/);
+  assert.match(await renderIsland("AlertTestButton.tsx", "AlertTestButton", { configured: true }), /Kirim uji notifikasi/);
+  assert.match(await renderIsland("AlertTestButton.tsx", "AlertTestButton", { configured: false }), /disabled=""/);
   await renderIsland("DailyChart.tsx", "default", { points: [{ day: "2026-11-16", signups: 2, paid: 1 }] });
 });

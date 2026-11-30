@@ -39,6 +39,8 @@ type Billing = {
   channelError?: string | null;
   /** PR-26: the display-only demo store never subscribes. */
   demo?: boolean;
+  /** PR #128: platform_owner read-only inspection skips live provider calls and billing mutations. */
+  readOnly?: boolean;
 };
 
 const idr = (value: number) => `Rp${new Intl.NumberFormat("id-ID").format(value)}`;
@@ -132,7 +134,12 @@ export function BillingManager() {
   const load = useCallback(async () => {
     try {
       const payload = await call("/api/admin/billing");
-      setBilling(payload.data);
+      const next = payload.data as Billing;
+      setBilling(next);
+      const list = next.channels ?? [];
+      if (list.length > 0) {
+        setChannel((current) => (list.some((entry) => entry.code === current) ? current : list[0].code));
+      }
       setLoadError("");
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Gagal memuat langganan.");
@@ -266,7 +273,7 @@ export function BillingManager() {
               <p className="text-slate-600" aria-live="polite">
                 Bayar sebelum <span className="font-medium text-slate-950">{when(open.expiresAt)}</span> · sisa waktu <span className="font-mono font-medium text-slate-950">{countdown}</span>
               </p>
-              <Button type="button" onClick={() => void check(open)} disabled={busy !== null}>
+              <Button type="button" onClick={() => void check(open)} disabled={busy !== null || Boolean(billing.readOnly)}>
                 {busy === "check" ? "Mengecek…" : "Cek Status Pembayaran"}
               </Button>
               <p className="text-xs text-slate-500">Pembayaran juga dicek otomatis. Langganan aktif begitu pembayaran terkonfirmasi.</p>
@@ -305,7 +312,9 @@ export function BillingManager() {
 
         <fieldset className="mt-5">
           <legend className="text-sm font-semibold text-slate-950">Metode pembayaran</legend>
-          {!billing.configured ? (
+          {billing.readOnly ? (
+            <p className="mt-2 text-sm text-slate-600">Mode pantau (read-only): metode pembayaran langsung dan pembuatan tagihan dinonaktifkan.</p>
+          ) : !billing.configured ? (
             <p className="mt-2 text-sm text-slate-600">Pembayaran langganan belum tersedia. Hubungi admin adsbook.id untuk aktivasi.</p>
           ) : billing.channelError ? (
             <p role="alert" className="mt-2 text-sm text-rose-800">{billing.channelError}</p>

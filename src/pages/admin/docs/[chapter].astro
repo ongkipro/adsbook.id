@@ -17,7 +17,7 @@ const numbered = DOCS_CHAPTERS.map((item, position) => ({ ...item, number: posit
 const parts = DOCS_PARTS.map((name, part) => ({ name, items: numbered.filter((item) => item.part === part) }));
 ---
 
-<AdminLayout title={`${chapter.title} · Docs`} activeMenu="docs">
+<AdminLayout title={`${chapter.title} · Panduan`} activeMenu="docs">
   <div class="grid grid-cols-1 gap-6 xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-10">
     <!-- Table of contents: a sticky column on wide screens, a fold on narrow ones. -->
     <aside class="xl:sticky xl:top-0 xl:self-start xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto">
@@ -46,7 +46,7 @@ const parts = DOCS_PARTS.map((name, part) => ({ name, items: numbered.filter((it
       </details>
       <nav aria-label="Daftar isi" class="hidden xl:block">
         <p class="flex items-center gap-2 px-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          <BookOpen className="size-3.5" aria-hidden="true" /> adsbook.id Docs
+          <BookOpen className="size-3.5" aria-hidden="true" /> Panduan adsbook.id
         </p>
         {parts.map((group) => (
           <div class="mt-4">

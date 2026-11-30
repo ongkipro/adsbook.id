@@ -86,6 +86,11 @@ test("platform console: every menu at 390 and 1366 px, team add, support refused
     // The current page is marked in the navigation (sidebar on desktop, bottom bar on a phone).
     await page.goto(`${PLATFORM}/platform/billing`);
     await expect(page.locator('a[aria-current="page"]:visible').first()).toContainText("Tagihan");
+    // Health page exposes launch-readiness items and owner-only alert webhook test button.
+    await page.goto(`${PLATFORM}/platform/health`);
+    await expect(page.locator("#platformConfig")).toContainText("Kontak publik (/kontak)");
+    await expect(page.locator("#platformConfig")).toContainText("Email akun seller");
+    await expect(page.getByRole("button", { name: "Kirim uji notifikasi" })).toBeVisible();
     // A seeded store opens from the list and shows registrant profile card.
     await page.goto(`${PLATFORM}/platform/tenants?q=toko-alfa`);
     await page.locator('a[href^="/platform/tenants/"]:visible', { hasText: "toko-alfa" }).first().click();
@@ -150,6 +155,7 @@ test("platform console: every menu at 390 and 1366 px, team add, support refused
   expect(response?.status()).toBe(403);
   await expect(supportPage.getByRole("alert").filter({ hasText: "hanya untuk owner platform" })).toBeVisible();
   expect((await supportPage.request.get(`${PLATFORM}/api/platform/team`)).status()).toBe(403);
+  expect((await supportPage.request.post(`${PLATFORM}/api/platform/health/test-alert`, { headers: { origin: PLATFORM } })).status()).toBe(403);
 
   // Support can open /platform/account and submit the hydrated password change form.
   await supportPage.goto(`${PLATFORM}/platform/account`);
@@ -178,5 +184,11 @@ test("platform console: every menu at 390 and 1366 px, team add, support refused
     expect(overflow, `/platform/reset-password at ${width}px overflows`).toBeLessThanOrEqual(0);
   }
   expect(anonErrors, "reset-password console errors").toEqual([]);
+  // Privacy policy v0.2 is live by default while v0.1 stays served verbatim via ?v=0.1.
+  await anonPage.goto(`${PLATFORM}/privasi`);
+  await expect(anonPage.locator("article.legal")).toContainText("AutoLaris (tagihan langganan adsbook.id)");
+  await expect(anonPage.locator("article.legal")).toContainText("TikTok");
+  await anonPage.goto(`${PLATFORM}/privasi?v=0.1`);
+  await expect(anonPage.locator("article.legal")).toContainText("DRAFT v0.1");
   await anonContext.close();
 });

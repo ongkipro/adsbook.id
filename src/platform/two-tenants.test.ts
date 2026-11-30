@@ -2675,11 +2675,21 @@ test("T-39/PR-24: signup without the terms is refused; an accepted signup stores
   assert.equal(created.status, 201);
   const event = platformDb.sqlite.prepare("SELECT detail_json FROM tenant_events WHERE kind = 'signup' AND tenant_id = ?").get((created as { tenantId: string }).tenantId) as { detail_json: string };
   // Seller terms v0.4 (2026-11-30, ADR-043): prices exclude PPN and the platform bears the
-  // subscription payment fee. v0.3 (ADR-041: paid subscription with Preview Mode, seller zone
-  // adsbook.my.id), v0.2 and v0.1 stay served for those who accepted them.
-  assert.deepEqual(JSON.parse(event.detail_json), { terms_version: "0.4", privacy_version: "0.1" });
+  // subscription payment fee. Platform privacy v0.2 (2026-12-01) names AutoLaris subscription
+  // billing, TikTok, owner personal profile and audited read-only inspection; v0.1 stays served.
+  assert.deepEqual(JSON.parse(event.detail_json), { terms_version: "0.4", privacy_version: "0.2" });
   assert.equal(TERMS_VERSION, "0.4");
-  assert.ok(legalText("seller-terms", "0.4") && legalText("seller-terms", "0.3") && legalText("seller-terms", "0.2") && legalText("seller-terms", "0.1") && legalText("platform-privacy", "0.1"), "every accepted version is served");
+  assert.ok(
+    legalText("seller-terms", "0.4") &&
+      legalText("seller-terms", "0.3") &&
+      legalText("seller-terms", "0.2") &&
+      legalText("seller-terms", "0.1") &&
+      legalText("platform-privacy", "0.2") &&
+      legalText("platform-privacy", "0.1"),
+    "every accepted version is served",
+  );
+  assert.match(legalText("platform-privacy", "0.2")!.text, /AutoLaris \(tagihan langganan adsbook\.id\)[\s\S]*TikTok[\s\S]*pantau read-only/);
+  assert.doesNotMatch(legalText("platform-privacy", "0.1")!.text, /tagihan langganan/, "v0.1 stays byte-for-byte immutable");
   assert.match(legalText("seller-terms", "0.4")!.text, /belum termasuk Pajak Pertambahan Nilai[\s\S]*Biaya layanan pembayaran langganan Kami\s+tanggung/);
   assert.doesNotMatch(legalText("seller-terms", "0.3")!.text, /PPN/, "v0.3 is what its sellers accepted: no PPN clause");
   assert.match(legalText("seller-terms", "0.2")!.text, /\{slug\}\.adsbook\.cc/);

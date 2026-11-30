@@ -11,6 +11,8 @@
  * (tenant, notice) before the post; a failed post is logged, not retried.
  */
 
+import { checkRateLimit } from "../lib/rate-limit.ts";
+
 /** T-44: after a domain refresh — a custom domain now active is announced once. */
 export function noticeDomainIfActive(
   env: Record<string, unknown> | null | undefined,
@@ -80,6 +82,63 @@ function webhookUrl(env: Record<string, unknown> | null | undefined): string | n
     return value && new URL(value).protocol === "https:" ? value : null;
   } catch {
     return null;
+  }
+}
+
+export function isAlertWebhookConfigured(env: Record<string, unknown> | null | undefined): boolean {
+  return webhookUrl(env) !== null;
+}
+
+export type TestAlertResult =
+  | { ok: true; status: 200; message: string }
+  | { ok: false; status: 422 | 429 | 502; error: string };
+
+/**
+ * Sends one audited operator test notice to `PLATFORM_ALERT_WEBHOOK_URL`
+ * without claiming an `operator_notices` slot, so a platform_owner can verify
+ * webhook delivery directly from `/platform/health` (STATUS row 5).
+ */
+export async function sendTestAlert(
+  env: Record<string, unknown> | null | undefined,
+  platformDb: D1Database,
+  actor: string,
+  fetcher: typeof fetch = fetch,
+  now = new Date(),
+): Promise<TestAlertResult> {
+  const url = webhookUrl(env);
+  if (!url) {
+    return { ok: false, status: 422, error: "Webhook notifikasi operator (PLATFORM_ALERT_WEBHOOK_URL) belum terpasang dengan URL https." };
+  }
+  const limit = await checkRateLimit(platformDb, `platform-alert-test:${actor.toLowerCase()}`, 5, 15 * 60_000);
+  if (!limit.allowed) {
+    return { ok: false, status: 429, error: "Terlalu banyak uji notifikasi. Coba lagi dalam beberapa menit." };
+  }
+  const wib = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(now);
+  const body = `[adsbook.id] Uji notifikasi operator oleh ${actor} (${wib} WIB).`;
+  const audit = (detail: Record<string, unknown>) =>
+    platformDb
+      .prepare("INSERT INTO tenant_events (tenant_id, kind, actor, at, detail_json) VALUES ('_platform', 'alert_webhook_tested', ?, ?, ?)")
+      .bind(actor, now.toISOString(), JSON.stringify(detail))
+      .run();
+  try {
+    const response = await fetcher(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: body, content: body }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (response.ok) {
+      await audit({ status: response.status });
+      return { ok: true, status: 200, message: "Uji notifikasi terkirim ke webhook operator." };
+    }
+    console.error("operator-notice-test-failed", { status: response.status });
+    await audit({ status: response.status, reason: "http_error" });
+    return { ok: false, status: 502, error: `Webhook notifikasi menolak permintaan (HTTP ${response.status}).` };
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "unknown";
+    console.error("operator-notice-test-failed", { error: name });
+    await audit({ reason: name });
+    return { ok: false, status: 502, error: "Webhook notifikasi tidak merespons. Periksa URL dan konektivitas tujuan." };
   }
 }
 

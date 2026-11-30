@@ -74,7 +74,7 @@ export const GET: APIRoute = async ({ locals }) => {
   const ctx = await billingContext(locals);
   if (!ctx) return jsonError("Langganan belum tersedia.", 503);
   if (locals.tenantContext?.isDemo) return jsonOk({ data: { ...(await billingSummary(ctx.platformDb, ctx.env, ctx.tenantId)), demo: true, configured: false, channels: [], channelError: null } });
-  if (locals.admin?.readOnly) return jsonOk({ data: { ...(await billingSummary(ctx.platformDb, ctx.env, ctx.tenantId)), channels: [], channelError: null } });
+  if (locals.admin?.readOnly) return jsonOk({ data: { ...(await billingSummary(ctx.platformDb, ctx.env, ctx.tenantId)), readOnly: true, channels: [], channelError: null } });
   let channels: { code: string; name: string; fee: number; feeType: string }[] = [];
   let channelError: string | null = null;
   if (billingConfigured(ctx.env)) {
