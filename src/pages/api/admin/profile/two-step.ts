@@ -29,6 +29,9 @@ async function self(locals: App.Locals) {
 }
 
 export const GET: APIRoute = async ({ locals }) => {
+  if (locals.admin?.readOnly) {
+    return jsonOk({ data: { enabled: false, available: false, recovery_codes_left: 0, read_only: true } });
+  }
   const me = await self(locals);
   if (!me) return jsonError("Akun tidak ditemukan.", 404);
   const enabled = await twoStepEnabled(me.database, me.credential.id);

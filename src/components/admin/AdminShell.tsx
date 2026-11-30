@@ -58,6 +58,8 @@ interface AdminShellProps {
   adminRole: AdminRole;
   /** Shown in the account menu's header; the session's own username. */
   adminUsername?: string;
+  /** Audited platform_owner read-only inspection session. */
+  readOnlyInspect?: boolean;
   mustChangePassword?: boolean;
   sidebarDefaultOpen?: boolean;
   wideLayoutDefault?: boolean;
@@ -76,6 +78,7 @@ export function AdminShell({
   siteUrl,
   adminRole,
   adminUsername = "",
+  readOnlyInspect = false,
   mustChangePassword = false,
   sidebarDefaultOpen = true,
   wideLayoutDefault = false,
@@ -83,7 +86,9 @@ export function AdminShell({
 }: AdminShellProps) {
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
-  const roleLabel = adminRole === "owner" ? "Owner" : adminRole === "admin" ? "Admin" : adminRole === "customer_service" ? "CS" : "Advertiser";
+  const roleLabel = readOnlyInspect
+    ? "Mode Pantau"
+    : adminRole === "owner" ? "Owner" : adminRole === "admin" ? "Admin" : adminRole === "customer_service" ? "CS" : "Advertiser";
   const [menuOpen, setMenuOpen] = React.useState(false);
   // Open the phone menu on the page the operator is on: its row in view, not
   // the top of a long list. The list mounts before the sheet is laid out, so
@@ -276,6 +281,7 @@ export function AdminShell({
                       showSettings={!mustChangePassword && allItems.some((item) => item.id === "settings")}
                       showStorefront={!mustChangePassword}
                       docsHref={docsHref}
+                      logoutLabel={readOnlyInspect ? "Keluar mode pantau" : "Keluar"}
                       version={CMS_VERSION.version}
                       onOpenChangelog={() => setChangelogOpen(true)}
                     />

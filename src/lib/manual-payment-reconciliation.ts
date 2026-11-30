@@ -338,7 +338,7 @@ function escapeLike(value: string) {
 
 export async function listManualAutoLarisPayments(
   database: D1Database,
-  admin: { username: string; role: AdminRole } | undefined,
+  admin: { username: string; role: AdminRole; readOnly?: boolean } | undefined,
   input: {
     page: number;
     pageSize: number;
@@ -346,7 +346,21 @@ export async function listManualAutoLarisPayments(
     status: "pending" | "paid";
   },
 ) {
-  const actor = await resolveActor(database, admin);
+  let storeId: number;
+  if (admin?.readOnly && admin.role === "owner") {
+    const store = await database
+      .prepare("SELECT id FROM stores ORDER BY id LIMIT 1")
+      .first<{ id: number }>();
+    if (!store) {
+      throw new ManualPaymentReconciliationError(
+        "DATABASE_ERROR",
+        "Data toko belum tersedia.",
+      );
+    }
+    storeId = store.id;
+  } else {
+    storeId = (await resolveActor(database, admin)).store_id;
+  }
   const search = escapeLike(input.search);
   const offset = (input.page - 1) * input.pageSize;
   const filter = `
@@ -363,7 +377,7 @@ export async function listManualAutoLarisPayments(
         OR pt.provider_transaction_id LIKE '%' || ? || '%' ESCAPE '\\'
         OR pt.reference_id LIKE '%' || ? || '%' ESCAPE '\\')`;
   const args = [
-    actor.store_id,
+    storeId,
     input.status,
     input.status,
     search,
@@ -439,7 +453,7 @@ export async function listManualAutoLarisPayments(
         WHERE o.store_id = ? AND pt.provider = 'autolaris'
           AND o.payment_method IN ${ONLINE_METHODS_SQL}`,
       )
-      .bind(new Date().toISOString(), actor.store_id)
+      .bind(new Date().toISOString(), storeId)
       .first<{
         pending_count: number | null;
         pending_total: number | null;

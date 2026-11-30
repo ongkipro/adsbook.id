@@ -197,6 +197,7 @@ test("owner personal profile + superadmin read-only store inspection end to end"
   await expect(inspectPage.locator("#inspectNotice")).toBeVisible();
   await expect(inspectPage.locator("#inspectNotice")).toContainText("Mode pantau platform (read-only)");
   await expect(inspectPage.locator("#inspectNotice")).toContainText(ownerEmail);
+  await expect(inspectPage.getByRole("button", { name: "Menu akun (Mode Pantau)" })).toBeVisible();
 
   for (const width of [1366, 390]) {
     await inspectPage.setViewportSize({ width, height: 900 });
@@ -205,8 +206,28 @@ test("owner personal profile + superadmin read-only store inspection end to end"
     await inspectPage.screenshot({ path: `test-results/inspect-seller-products-${width}.png`, fullPage: true });
   }
 
-  // Visit /admin/profile inside read-only inspect mode: owner profile visible & disabled, no errors.
+  // Visit /admin/orders, /admin/payments (reconciliation read), and /admin/profile: all load with 0 console errors.
   await inspectPage.setViewportSize({ width: 1366, height: 900 });
+  await inspectPage.goto(`${store}/admin/orders`);
+  await expect(inspectPage.locator("#inspectNotice")).toBeVisible();
+  await inspectPage.goto(`${store}/admin/payments`);
+  await expect(inspectPage.locator("#inspectNotice")).toBeVisible();
+  const paymentsReadStatus = await inspectPage.evaluate(async () => {
+    const [reconcile, billing, domainsList, twoStep] = await Promise.all([
+      fetch("/api/admin/payment-reconciliation?status=pending", { headers: { Accept: "application/json" } }),
+      fetch("/api/admin/billing", { headers: { Accept: "application/json" } }),
+      fetch("/api/admin/domains", { headers: { Accept: "application/json" } }),
+      fetch("/api/admin/profile/two-step", { headers: { Accept: "application/json" } }),
+    ]);
+    return {
+      reconcile: reconcile.status,
+      billing: billing.status,
+      domainsList: domainsList.status,
+      twoStep: twoStep.status,
+    };
+  });
+  expect(paymentsReadStatus).toEqual({ reconcile: 200, billing: 200, domainsList: 200, twoStep: 200 });
+
   await inspectPage.goto(`${store}/admin/profile`);
   await expect(inspectPage.locator("#inspectNotice")).toBeVisible();
   await expect(inspectPage.locator("#ownerFirstName")).toHaveValue("Ongki");
@@ -215,7 +236,7 @@ test("owner personal profile + superadmin read-only store inspection end to end"
   await inspectPage.screenshot({ path: "test-results/inspect-seller-profile-1366.png", fullPage: true });
   expect(inspectErrors, "inspected seller admin console errors").toEqual([]);
 
-  // Server refuses every write and provider-spending read in read-only inspect mode!
+  // Server refuses every write, provider-spending GET, domain refresh GET, and bulk PII CSV export in read-only inspect mode!
   const refusals = await inspectPage.evaluate(async () => {
     const call = async (url: string, init?: RequestInit) => {
       const res = await fetch(url, init);
@@ -234,11 +255,15 @@ test("owner personal profile + superadmin read-only store inspection end to end"
         body: JSON.stringify({ name: "Ilegal" }),
       }),
       getLocations: await call("/api/locations?q=surabaya"),
+      getDomainRefresh: await call("/api/admin/domains/toko.example.com"),
+      getOrdersExport: await call("/api/admin/orders/export?kind=orders"),
     };
   });
   expect(refusals.putOwner).toEqual({ status: 403, code: "READ_ONLY_INSPECT" });
   expect(refusals.postProduct).toEqual({ status: 403, code: "READ_ONLY_INSPECT" });
   expect(refusals.getLocations).toEqual({ status: 403, code: "READ_ONLY_INSPECT" });
+  expect(refusals.getDomainRefresh).toEqual({ status: 403, code: "READ_ONLY_INSPECT" });
+  expect(refusals.getOrdersExport).toEqual({ status: 403, code: "READ_ONLY_INSPECT" });
 
   // Exit read-only inspect mode cleanly via the banner button.
   await inspectPage.locator("#inspectNotice").getByRole("button", { name: "Keluar mode pantau" }).click();

@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { canAccessAdminRoute } from "../lib/auth.ts";
 import { edgeCacheRequest } from "../lib/edge-cache.ts";
+import { scheduleReceiverPerformanceRefresh } from "../lib/rts-scoring.ts";
 import { ensureControlPlane } from "./control-plane.ts";
 import { listTenants, runTenantAction, tenantDetail } from "./admin/tenants.ts";
 import type { PlatformUser } from "./admin/session.ts";
@@ -310,12 +311,13 @@ test("inspect cookie verification enforces binding, TTL, live platform_owner rev
   platformDb.sqlite.prepare("UPDATE platform_users SET role = 'platform_owner', disabled_at = ? WHERE id = 'pu_owner'").run(NOW.toISOString());
   assert.equal(await resolveInspectSession(env, reqWithCookie(), tenant, NOW), null, "disabled user immediately revoked");
 
-  // Default-deny refusal covers all writes and provider-spending GETs.
+  // Default-deny refusal covers all non-safe verbs, side-effecting GETs, provider reads, and bulk CSV PII exports.
   for (const [method, path] of [
     ["POST", "/api/admin/products"],
     ["PUT", "/api/admin/owner-profile"],
     ["PATCH", "/api/admin/orders/1"],
     ["DELETE", "/api/admin/products/1"],
+    ["MKCOL", "/api/admin/products"],
     ["POST", "/api/submit-order"],
     ["POST", "/api/v1/checkout"],
     ["GET", "/api/locations"],
@@ -323,6 +325,8 @@ test("inspect cookie verification enforces binding, TTL, live platform_owner rev
     ["GET", "/api/payment-methods"],
     ["GET", "/api/admin/check/resi"],
     ["GET", "/api/admin/ongkir"],
+    ["GET", "/api/admin/orders/export"],
+    ["GET", "/api/admin/domains/toko.example.com"],
   ]) {
     const refused = inspectRefusal(path, method);
     assert.ok(refused, `expected refusal for ${method} ${path}`);
@@ -331,17 +335,34 @@ test("inspect cookie verification enforces binding, TTL, live platform_owner rev
     assert.equal(json.code, "READ_ONLY_INSPECT");
   }
 
-  // Allowed read paths + logout + handoff pass cleanly.
+  // Allowed read paths (including root /api/admin/domains list and pure-local /api/admin/payment-methods) + logout + handoff pass cleanly.
   for (const [method, path] of [
     ["GET", "/admin/dashboard"],
     ["GET", "/admin/products"],
     ["GET", "/admin/profile"],
     ["GET", "/api/admin/products"],
     ["GET", "/api/admin/owner-profile"],
+    ["GET", "/api/admin/domains"],
+    ["GET", "/api/admin/payment-methods"],
+    ["GET", "/api/admin/billing"],
     ["GET", "/"],
+    ["HEAD", "/admin/products"],
     ["POST", "/api/admin/logout"],
     ["POST", "/api/handoff"],
   ]) {
     assert.equal(inspectRefusal(path, method), null, `expected allowed for ${method} ${path}`);
   }
+
+  // Background Mengantar RTS refresh is skipped completely during read-only inspection.
+  let touched = false;
+  const fakeDb = {
+    prepare() {
+      touched = true;
+      throw new Error("must not query DB during read-only inspection");
+    },
+  } as unknown as D1Database;
+  scheduleReceiverPerformanceRefresh(fakeDb, "INV-1", "6281234567890", {
+    admin: { username: "owner@adsbook.id", role: "owner", mustChangePassword: false, readOnly: true },
+  } as App.Locals);
+  assert.equal(touched, false, "read-only inspect never schedules Mengantar RTS backfill");
 });
