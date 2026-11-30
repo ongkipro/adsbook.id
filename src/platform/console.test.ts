@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { verifyPasswordHash } from "../lib/auth.ts";
-import { ensureControlPlane } from "./control-plane.ts";
+import { ensureControlPlane, syncTenantProfile } from "./control-plane.ts";
 import { createSqliteD1 } from "./testing/sqlite-d1.ts";
 import {
   actionItems,
@@ -22,7 +22,7 @@ import {
   wibMonthStart,
 } from "./admin/metrics.ts";
 import { addTeamMember, listTeam, resetTeamMemberAccess, setTeamMemberDisabled, setTeamMemberRole } from "./admin/team.ts";
-import { listTenants } from "./admin/tenants.ts";
+import { listTenants, tenantDetail } from "./admin/tenants.ts";
 import type { PlatformUser } from "./admin/session.ts";
 import { verifyTotp, totpCode } from "./admin/totp.ts";
 
@@ -137,10 +137,10 @@ test("UX-8 calendar windows and the invoice list search", async () => {
   assert.equal((await listPlatformInvoices(db, { status: "bogus" })).length, 2, "an unknown status filter is ignored, not injected");
 });
 
-test("UX-4 list: billing axis filter and owner-email search", async () => {
+test("UX-4 list & detail: registrant profile (store_name, owner_name, owner_email, owner_whatsapp) returned and searchable", async () => {
   const { db, tenant } = await controlPlane();
-  tenant("pv", { owner_email: "budi@toko.test" });
-  tenant("sub", { subscription_ends_at: iso(5 * DAY), grace_ends_at: iso(7 * DAY) });
+  tenant("pv", { store_name: "Herbal Nusantara", owner_name: "Budi Santoso", owner_email: "budi@toko.test", owner_whatsapp: "628123456789" });
+  tenant("sub", { store_name: "PT Emer", owner_name: "Roni", owner_email: "roni@emer.test", subscription_ends_at: iso(5 * DAY), grace_ends_at: iso(7 * DAY) });
   tenant("gr", { subscription_ends_at: iso(-DAY), grace_ends_at: iso(DAY) });
   tenant("ex", { subscription_ends_at: iso(-9 * DAY), grace_ends_at: iso(-7 * DAY) });
   const slugs = async (filter: Parameters<typeof listTenants>[1]) => (await listTenants(db, filter, NOW)).map((row) => row.slug).sort();
@@ -149,7 +149,20 @@ test("UX-4 list: billing axis filter and owner-email search", async () => {
   assert.deepEqual(await slugs({ billing: "grace" }), ["gr"]);
   assert.deepEqual(await slugs({ billing: "expired" }), ["ex"]);
   assert.deepEqual(await slugs({ search: "budi@" }), ["pv"]);
+  assert.deepEqual(await slugs({ search: "Herbal" }), ["pv"]);
+  assert.deepEqual(await slugs({ search: "Santoso" }), ["pv"]);
+  assert.deepEqual(await slugs({ search: "628123456" }), ["pv"]);
   assert.equal((await slugs({ billing: "nope" })).length, 4);
+
+  const detail = await tenantDetail(db, "sub");
+  assert.equal(detail?.tenant.store_name, "PT Emer");
+  assert.equal(detail?.tenant.owner_name, "Roni");
+  assert.equal(detail?.tenant.owner_email, "roni@emer.test");
+
+  await syncTenantProfile({ PLATFORM_DB: db }, "sub", { storeName: "PT Emer Jaya", ownerName: "Roni Pratama" });
+  const updated = await tenantDetail(db, "sub");
+  assert.equal(updated?.tenant.store_name, "PT Emer Jaya");
+  assert.equal(updated?.tenant.owner_name, "Roni Pratama");
 });
 
 test("UX-9 domains and activity: stuck hosts, filters, cursor, readable detail", async () => {

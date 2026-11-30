@@ -68,7 +68,7 @@ test("TenantActions offers only what the status and role allow", async () => {
   assert.doesNotMatch(support, /Beri langganan|Jadwalkan penghapusan|Kode pemulihan/);
 });
 
-test("TeamManager lists members and offers no action on your own account", async () => {
+test("TeamManager lists members and links your own row to password change only", async () => {
   const html = await renderIsland("TeamManager.tsx", "TeamManager", {
     selfId: "pu_me",
     members: [
@@ -78,9 +78,18 @@ test("TeamManager lists members and offers no action on your own account", async
   });
   assert.match(html, /me@ops\.test/);
   assert.match(html, /\(Anda\)/);
-  assert.match(html, /Diatur owner lain/, "your own row has no actions");
+  assert.match(html, /href="\/platform\/account"/);
+  assert.match(html, /Ganti password/);
   assert.equal((html.match(/aria-label="Aksi untuk /g) ?? []).length, 1, "one row menu, for the other member only");
   assert.match(html, /aria-label="Aksi untuk cs@ops\.test"/);
+});
+
+test("AccountPassword renders the self-service password form", async () => {
+  const html = await renderIsland("AccountPassword.tsx", "AccountPassword", { email: "owner@ops.test" });
+  assert.match(html, /action="\/api\/platform\/account\/password"/);
+  assert.match(html, /Password sekarang/);
+  assert.match(html, /Kode autentikator/);
+  assert.match(html, /Ganti password/);
 });
 
 test("ConsoleFilters, InvoiceCheckButton and DailyChart render", async () => {

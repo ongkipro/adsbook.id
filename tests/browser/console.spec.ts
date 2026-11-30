@@ -52,6 +52,7 @@ const MENUS = [
   { name: "Kesehatan", path: "/platform/health", heading: "Kesehatan platform" },
   { name: "Aktivitas", path: "/platform/activity", heading: "Aktivitas" },
   { name: "Tim", path: "/platform/team", heading: "Tim platform" },
+  { name: "Keamanan akun", path: "/platform/account", heading: "Keamanan akun" },
 ];
 
 test("platform console: every menu at 390 and 1366 px, team add, support refused", async ({ browser }) => {
@@ -85,17 +86,22 @@ test("platform console: every menu at 390 and 1366 px, team add, support refused
     // The current page is marked in the navigation (sidebar on desktop, bottom bar on a phone).
     await page.goto(`${PLATFORM}/platform/billing`);
     await expect(page.locator('a[aria-current="page"]:visible').first()).toContainText("Tagihan");
-    // A seeded store opens from the list.
+    // A seeded store opens from the list and shows registrant profile card.
     await page.goto(`${PLATFORM}/platform/tenants?q=toko-alfa`);
     await page.locator('a[href^="/platform/tenants/"]:visible', { hasText: "toko-alfa" }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: "toko-alfa", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Profil pendaftar & pemilik toko" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tagihan langganan" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Beri langganan" })).toBeVisible();
   }
   expect(errors, "console errors").toEqual([]);
 
-  // Add a support member, sign in as them, and see the team screen refused.
+  // Account dropdown menu opens and navigates to /platform/account.
   await page.setViewportSize({ width: 1366, height: 900 });
+  await page.getByRole("button", { name: /Menu akun/ }).click();
+  await page.getByRole("menuitem", { name: "Ganti password" }).click();
+  await page.waitForURL(`${PLATFORM}/platform/account`);
+  await expect(page.getByRole("heading", { level: 1, name: "Keamanan akun", exact: true })).toBeVisible();
   // ⌘K jumps to a menu.
   await page.keyboard.press("Control+k");
   await page.getByRole("dialog").getByPlaceholder(/Ketik menu/).fill("aktivitas");
@@ -144,5 +150,33 @@ test("platform console: every menu at 390 and 1366 px, team add, support refused
   expect(response?.status()).toBe(403);
   await expect(supportPage.getByRole("alert").filter({ hasText: "hanya untuk owner platform" })).toBeVisible();
   expect((await supportPage.request.get(`${PLATFORM}/api/platform/team`)).status()).toBe(403);
+
+  // Support can open /platform/account and submit the hydrated password change form.
+  await supportPage.goto(`${PLATFORM}/platform/account`);
+  await expect(supportPage.getByRole("heading", { level: 1, name: "Keamanan akun", exact: true })).toBeVisible();
+  await supportPage.getByLabel("Password sekarang").fill("wrong-current-password");
+  await supportPage.getByLabel(/Password baru/).fill("brand-new-support-pass-1");
+  await supportPage.getByLabel("Ulangi password baru").fill("brand-new-support-pass-1");
+  await supportPage.getByLabel(/Kode autentikator/).fill("000000");
+  await supportPage.getByRole("button", { name: "Ganti password" }).click();
+  await expect(supportPage.getByRole("alert").filter({ hasText: /salah/i })).toBeVisible();
   await supportContext.close();
+
+  // Public forgotten-password door reachable from /platform/login at 1366 & 390 px with zero overflow.
+  const anonContext = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const anonPage = await anonContext.newPage();
+  const anonErrors: string[] = [];
+  anonPage.on("console", (message) => message.type() === "error" && anonErrors.push(message.text()));
+  anonPage.on("pageerror", (error) => anonErrors.push(error.message));
+  await anonPage.goto(`${PLATFORM}/platform/login`);
+  await anonPage.getByRole("link", { name: "Lupa password?" }).click();
+  await anonPage.waitForURL(`${PLATFORM}/platform/reset-password`);
+  await expect(anonPage.getByLabel("Email akun platform")).toBeVisible();
+  for (const width of [1366, 390]) {
+    await anonPage.setViewportSize({ width, height: 900 });
+    const overflow = await anonPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `/platform/reset-password at ${width}px overflows`).toBeLessThanOrEqual(0);
+  }
+  expect(anonErrors, "reset-password console errors").toEqual([]);
+  await anonContext.close();
 });

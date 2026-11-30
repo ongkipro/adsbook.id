@@ -13,6 +13,7 @@ import { parseHeadlessAllowedOrigins } from "../../../lib/headless-api.ts";
 import { LOCALE_PATTERN, SUPPORT_EMAIL_PATTERN, THEME_COLOR_PATTERN } from "../../../lib/tenant.ts";
 import { isAllowedLogoUrl } from "../../../lib/store-logo.ts";
 import { getRuntimeEnv, maskSecretValue } from "../../../lib/env.ts";
+import { syncTenantProfile } from "../../../platform/control-plane.ts";
 import { issueWebhookToken, WEBHOOK_PROVIDERS, webhookTokenIssuedAt, webhookUrl, type WebhookProvider } from "../../../platform/webhook-secrets.ts";
 import { readMengantarWebhookHealth, readMengantarWebhookSecret } from "../../../lib/mengantar-webhook.ts";
 import {
@@ -917,6 +918,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
           current.store_id,
         )
         .run();
+      await syncTenantProfile(getRuntimeEnv(locals), locals.tenantContext?.tenantId, { storeName });
       return jsonOk({
         message: "Profil store dan identitas storefront berhasil disimpan.",
       });

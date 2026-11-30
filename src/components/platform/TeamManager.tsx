@@ -155,7 +155,10 @@ export function TeamManager({ members, selfId }: { members: TeamMember[]; selfId
                   <TableCell className="px-4 text-slate-600">{when(member.last_sign_in)}</TableCell>
                   <TableCell className="px-4 text-right">
                     {self ? (
-                      <span className="text-xs text-slate-400">Diatur owner lain</span>
+                      <a href="/platform/account" className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:underline">
+                        <KeyRound className="size-3.5" aria-hidden="true" />
+                        Ganti password
+                      </a>
                     ) : (
                       <DropdownMenu>
                         <DropdownMenuTrigger render={<Button type="button" variant="outline" size="icon" aria-label={`Aksi untuk ${member.email}`} />}>
