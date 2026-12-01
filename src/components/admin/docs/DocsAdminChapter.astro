@@ -1,10 +1,13 @@
 ---
-// The operator chapters of the Docs book ("Panduan admin"). Labels are the
+// The operator chapters of the Panduan book ("Panduan admin"). Labels are the
 // admin's own words, quoted as the code writes them; when a screen's label
-// changes, change it here too. Text only (see chapters.ts).
+// changes, change it here too. Real screenshots live in public/images/guide/*.webp.
+import DocsDiagram from './DocsDiagram.astro';
+import DocsFigure from './DocsFigure.astro';
 import type { DocsChapterSlug } from './chapters';
 import { ADMIN_DATE_FILTER_OPTIONS } from '../../../lib/admin-date-filter';
 import { LEAD_RETENTION_DAYS } from '../../../lib/lead-follow-up';
+import { CNAME_TARGET } from '../../../platform/hostnames';
 
 interface Props {
   slug: DocsChapterSlug;
@@ -33,6 +36,14 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
     </div>
     <p>Panduan ini hanya terlihat oleh owner dan admin.</p>
 
+    <h3>Navigasi cepat Seller Admin</h3>
+    <ul>
+      <li><strong>Status paket di header</strong>: owner dan admin melihat tombol <code>Preview</code>, <code>PRO</code>, <code>PRO · Tenggang</code>, atau <code>Berakhir</code> di kanan atas. Klik untuk langsung membuka <a href="/admin/billing">Langganan</a>.</li>
+      <li><strong>Pencarian cepat (<code>⌘K</code> / <code>Ctrl+K</code>)</strong>: kotak cari di header atas membawa Anda langsung ke menu, pesanan, atau produk tanpa perlu menyusuri sidebar.</li>
+      <li><strong>Layar lebar</strong>: buka menu akun di pojok kanan atas untuk mengaktifkan atau menonaktifkan tampilan lebar penuh saat bekerja di monitor besar.</li>
+      <li><strong>Panduan &amp; New Update</strong>: berada di kaki sidebar kiri bersama nomor versi aktif untuk membuka buku ini dan melihat ringkasan pembaruan terbaru.</li>
+    </ul>
+
     <h3>Dashboard</h3>
     <ul>
       <li>Enam angka utama: Revenue (nilai pesanan aktif; tooltip memisahkan <em>Pembayaran online lunas</em> dan <em>COD terkirim</em> di luar ongkir &amp; biaya COD), Orders, AOV, Lead conversion (lead tertinggal disimpan {LEAD_RETENTION_DAYS} hari), Online payment rate (tanpa COD), dan RTS rate (retur ÷ terkirim dan retur).</li>
@@ -40,6 +51,11 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
       <li>Panel <strong>Action needed</strong> memperbarui diri tiap menit dan hanya menampilkan pekerjaan yang ada: Menunggu konfirmasi, Siap push ke Mengantar, Push Mengantar bermasalah, Menunggu pembayaran online, Lead belum dihubungi, Perlu dibuatkan resi, Perlu jadwal pickup, Perlu drop-off. Lencana merah "&gt;24j" berarti sudah menunggu lebih dari sehari. Angkanya selalu sama dengan daftar yang dibukanya.</li>
       <li>Owner dan admin melihat kartu "Siapkan toko untuk jualan" selama masih ada langkah wajib yang belum selesai; "Lihat semua langkah" membuka <a href="/admin/setup">Siapkan toko</a>. Setelah toko siap, kartu menjadi satu baris "Toko siap jualan", dan hilang setelah langkah opsional juga selesai.</li>
     </ul>
+    <DocsFigure
+      src="/images/guide/dashboard.webp"
+      alt="Tampilan Dashboard Seller Admin adsbook.id dengan kartu KPI, panel Action needed, tombol status paket PRO di header, dan navigasi Panduan serta New Update di kaki sidebar"
+      caption="Dashboard Seller Admin: enam metrik utama, panel Action needed di sisi kanan, pencarian cepat ⌘K dan tombol paket (Preview/PRO) di header atas, serta Panduan dan New Update di bawah sidebar."
+    />
 
     <h3>Kapan pembeli bisa memesan</h3>
     <p>Dua syarat harus terpenuhi bersamaan: toko <strong>siap</strong>, yaitu semua langkah wajib di <a href="/admin/setup">Siapkan toko</a> selesai, dan <strong>langganan aktif atau masih dalam masa tenggang 48 jam</strong> (bab <a href="/admin/docs/pengaturan">Pengaturan</a>, bagian Langganan). Sebelum toko siap, pembeli melihat halaman "Toko belum siap". Status tiap langkah dihitung dari data toko, bukan dari klik. Langkah wajib tergantung mode katalog di Pengaturan › Toko &amp; CS:</p>
@@ -59,10 +75,14 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
     </ul>
 
     <h3>Perjalanan satu pesanan</h3>
+    <DocsDiagram
+      kind="order-flow"
+      caption="Alur pesanan produk fisik (rilis manual oleh operator ke kurir) dibanding produk digital (akses terbuka otomatis di halaman terima kasih begitu pembayaran lunas)."
+    />
     <ol>
       <li>Pembeli mengisi form checkout. Pesanan masuk sebagai <strong>Menunggu konfirmasi</strong>. Checkout tidak pernah mengirim ke kurir.</li>
-      <li>Untuk QRIS, VA, atau transfer manual, pesanan menunggu lunas. COD bisa langsung diproses.</li>
-      <li>Operator memeriksa pesanan (alamat, kurir, riwayat RTS pembeli), lalu <strong>Push ke Mengantar</strong> dengan pilihan drop-off atau pickup.</li>
+      <li>Untuk QRIS, VA, atau transfer manual, pesanan menunggu lunas. COD bisa langsung diproses; khusus <strong>produk digital</strong>, begitu lunas link akses langsung terbuka untuk pembeli tanpa perlu kurir.</li>
+      <li>Untuk produk fisik, operator memeriksa pesanan (alamat, kurir, riwayat RTS pembeli), lalu <strong>Push ke Mengantar</strong> (drop-off atau pickup) atau memilih <strong>Kirim di luar Mengantar</strong>.</li>
       <li>Mengantar menerbitkan resi. Status bergerak: Diproses Mengantar → Dalam pengiriman → Terkirim, atau Retur (RTS) bila paket kembali. Di menu Pengiriman, tiap paket juga menampilkan status Mengantar apa adanya (mis. Menunggu pickup, Sudah dipickup, Gagal kirim) beserta update terakhir dari kurir.</li>
     </ol>
     <p>Tiga aturan yang selalu berlaku: lunas hanya membuat pesanan boleh dikirim, tidak mengirimnya; stok tidak pernah menahan penjualan; dan satu pesanan hanya bisa dirilis sekali.</p>
@@ -90,7 +110,12 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
     <p>Status pembayaran: Belum dibayar, Menunggu pembayaran, Lunas, Kedaluwarsa, Gagal, dan Dikembalikan. Metode: COD, Transfer bank manual, Virtual Account, atau QRIS.</p>
 
     <h3>Mencari dan menyaring</h3>
-    <p>Chip cepat (Semua, Menunggu, Diproses, Dalam pengiriman, Terkirim, Retur (RTS), Batal) dan filter: "Cari order" (invoice, nama, WA, atau resi), Periode order, Status pengiriman, Status pembayaran, Sumber lead (Meta Ads, Google Ads, Organic / Direct), dan Halaman sumber. "Export CSV" mengunduh hasil filter yang sedang tampil (satu baris per produk, maksimal 10.000 baris; nominal hanya di baris pertama tiap pesanan).</p>
+    <p>Tab status di atas tabel (Semua, Menunggu, Diproses, Dalam pengiriman, Terkirim, Retur (RTS), Batal) dan filter: "Cari order" (invoice, nama, WA, atau resi), Periode order, Status pembayaran, Sumber lead (Meta Ads, Google Ads, Organic / Direct), dan Halaman sumber. "Export CSV" mengunduh hasil filter yang sedang tampil (satu baris per produk, maksimal 10.000 baris; nominal hanya di baris pertama tiap pesanan).</p>
+    <DocsFigure
+      src="/images/guide/orders.webp"
+      alt="Daftar Pesanan di Seller Admin adsbook.id dengan tab status, filter pencarian, sumber lead, dan tombol Export CSV"
+      caption="Daftar Pesanan: tab status cepat di atas tabel, filter periode dan sumber lead, serta tombol Export CSV sesuai hasil saringan."
+    />
 
     <h3>Merilis pesanan ke kurir</h3>
     <ol>
@@ -119,8 +144,21 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
       <li>Pesanan yang sudah lunas atau sudah di Mengantar tidak bisa dihapus; batalkan atau refund. Hapus bersifat permanen.</li>
     </ul>
 
+    <h3>Produk digital &amp; toko Hybrid</h3>
+    <ul>
+      <li>Pada toko mode <strong>Hybrid</strong>, menu <strong>Pesanan</strong> memisahkan <strong>Produk fisik</strong> (<code>/admin/orders</code>) dan <strong>Produk digital</strong> (<code>/admin/orders/digital</code>). Kartu <strong>Action needed</strong> di Dashboard juga menghitung masing-masing jenis agar angkanya selalu cocok dengan daftar yang dibuka.</li>
+      <li>Halaman detail pesanan produk digital bersih dari kolom kurir, ongkir, maupun tombol push Mengantar. Setelah pembayaran berstatus <strong>Lunas</strong> (otomatis via AutoLaris atau tombol "Transfer Diterima"), link akses produk langsung aktif di halaman terima kasih pembeli.</li>
+      <li>Untuk menutup pesanan digital, pakai <strong>"Batalkan pesanan"</strong> saat belum lunas, atau <strong>"Refund &amp; tutup akses"</strong> bila sudah lunas — selain menandai pembayaran dikembalikan, akses link pembeli juga langsung dicabut.</li>
+      <li>Tombol WhatsApp pada pesanan digital otomatis menawarkan satu pesan kontekstual: link pembayaran sebelum lunas, lalu berubah menjadi pesan link akses setelah lunas.</li>
+    </ul>
+
     <h3>Pesanan tertinggal</h3>
-    <p>Checkout yang ditinggalkan pembeli. Setiap lead punya satu label status berwarna: Belum dihubungi (kuning), Sudah dihubungi (biru), Berminat (hijau), Tidak berminat (abu-abu). Klik label untuk mengganti status; chip di atas daftar memfilter per status dan menampilkan jumlah semua lead. "WhatsApp" membuka chat dan, untuk lead yang belum dihubungi, langsung menandainya Sudah dihubungi: status ini mencatat chat dibuka, bukan bukti pesan terkirim. Lead dihapus otomatis {LEAD_RETENTION_DAYS} hari setelah masuk; dua hari terakhir ditandai "dihapus N hari lagi", lalu "dihapus hari ini". "Jadikan order" membuat pesanan COD yang menunggu, tetap tunduk pada larangan COD per provinsi, dan tetap harus di-push.</p>
+    <p>Checkout yang ditinggalkan pembeli. Setiap lead punya satu label status berwarna: Belum dihubungi (kuning), Sudah dihubungi (biru), Berminat (hijau), Tidak berminat (abu-abu). Klik label untuk mengganti status; tab di atas daftar memfilter per status dan menampilkan jumlah semua lead. Pada toko Hybrid, daftar lead juga bisa disaring antara produk fisik dan produk digital. "WhatsApp" membuka chat dan, untuk lead yang belum dihubungi, langsung menandainya Sudah dihubungi: status ini mencatat chat dibuka, bukan bukti pesan terkirim. Lead dihapus otomatis {LEAD_RETENTION_DAYS} hari setelah masuk; dua hari terakhir ditandai "dihapus N hari lagi", lalu "dihapus hari ini". "Jadikan order" memerlukan langganan aktif: lead fisik menjadi pesanan COD yang menunggu (tetap tunduk pada larangan COD per provinsi dan tetap harus di-push), sedangkan lead produk digital langsung menjadi pesanan prepaid digital tanpa alamat maupun kurir.</p>
+    <DocsFigure
+      src="/images/guide/leads.webp"
+      alt="Halaman Pesanan tertinggal di Seller Admin adsbook.id dengan tab status follow-up, filter halaman sumber, dan retensi 30 hari"
+      caption="Pesanan tertinggal (lead): tab status follow-up berwarna dengan jumlah per kategori, filter halaman sumber, dan masa simpan otomatis 30 hari."
+    />
   </>
 )}
 
@@ -145,6 +183,20 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
       <li>"Jadwalkan pickup" memilih gudang pickup dan catatan kurir (khusus jalur Mengantar). Pickup hanya untuk paket yang sudah punya resi, pukul 09.00–18.00 WIB, minimal 90 menit dari sekarang.</li>
       <li>Resi jalur Mengantar selalu datang dari Mengantar dan tidak bisa diketik manual. Untuk order yang dikirim lewat agregator lain atau langsung ke kurir, pilih <strong>Kirim di luar Mengantar</strong> di detail pesanan lalu isi kurir dan nomor resi manual.</li>
     </ul>
+    <DocsFigure
+      src="/images/guide/shipping.webp"
+      alt="Halaman Pengiriman dan pickup di Seller Admin adsbook.id dengan kartu antrean pengiriman, tombol Sinkronkan status, dan tabel resi kurir"
+      caption="Pengiriman & pickup: lima kartu antrean kirim, status sinkron otomatis per jam, tombol Sinkronkan status, Jadwalkan pickup, dan tampilan status Mengantar per resi."
+    />
+
+    <h3>Memasang Webhook Mengantar (update real-time)</h3>
+    <ol>
+      <li>Buka <a href="/admin/profile#integrasi-mengantar">Profil &amp; Integrasi</a> (owner atau admin), lalu gulir ke kartu <strong>Webhook Mengantar</strong>.</li>
+      <li>Klik <strong>"Buat URL webhook baru"</strong> lalu klik <strong>"Salin URL"</strong>. URL unik ini hanya tampil sekali saat dibuat.</li>
+      <li>Buka dashboard Mengantar → <strong>Settings → Account → Integrasi Public API</strong>, tempel URL webhook tersebut, lalu simpan.</li>
+      <li>Salin <strong>Webhook Secret</strong> dari Mengantar, tempel di kolom <strong>"Webhook Secret Mengantar"</strong> di adsbook.id, lalu simpan.</li>
+    </ol>
+    <div class="note"><strong>Catatan API key Mengantar:</strong> bila Anda membuat ulang API key di Mengantar, Webhook Secret juga ikut berubah (URL tetap sama). Tempel ulang Secret baru di Profil &amp; Integrasi agar update real-time tetap terverifikasi. Tanpa webhook, sinkronisasi otomatis per jam tetap berjalan.</div>
 
     <h3>Ekspedisi</h3>
     <ul>
@@ -172,8 +224,17 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
       <li>"Meta Test Event Code" (format <code>TEST</code> diikuti angka) dan "Kirim test event" dipakai untuk menguji di Events Manager.</li>
       <li>Kartu Meta berstatus "Aktif" bila Pixel ID dan token sama-sama terisi.</li>
     </ul>
+    <DocsFigure
+      src="/images/guide/ads.webp"
+      alt="Halaman Iklan dan tracking Meta Pixel serta CAPI di Seller Admin adsbook.id dengan navigasi channel Meta, Google, TikTok, dan Link UTM"
+      caption="Iklan & tracking: navigasi channel di kiri (Meta Pixel & CAPI, Google Ads, TikTok Ads, dan Link UTM) lengkap dengan status deduplikasi event_id dan tombol Kirim test event."
+    />
 
     <h3>Kapan Purchase dikirim</h3>
+    <DocsDiagram
+      kind="tracking-flow"
+      caption="Sinyal konversi dikirim paralel lewat browser (Pixel/gtag) dan server (CAPI/Events API) memakai event_id nomor pesanan yang sama agar Meta, Google, dan TikTok menduplikasi 1:1 tanpa hitung ganda."
+    />
     <div class="table-wrap">
       <table>
         <thead><tr><th class={th}>Pembayaran</th><th class={th}>Purchase dikirim saat</th></tr></thead>
@@ -251,11 +312,32 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
     <h3>Plugin</h3>
     <p>Fitur opsional seperti Kelola CRM. Owner memasang dengan "Pasang &amp; aktifkan"; menonaktifkan tidak menghapus data, "Hapus data" yang menghapusnya. Kelola butuh URL dan secret webhook; "Kirim order lama" mengirim pesanan yang lewat jendela 24 jam.</p>
 
+    <h3>Domain sendiri</h3>
+    <p>Setiap toko otomatis aktif di subdomain <code>*.adsbook.my.id</code>. Begitu langganan aktif, owner atau admin dapat menghubungkan satu domain sendiri per toko (misalnya <code>tokoanda.com</code>) di <a href="/admin/settings/domains">Pengaturan › Domain</a>:</p>
+    <ul>
+      <li>Tambahkan record <code>CNAME</code> (atau <code>ALIAS</code>/<code>ANAME</code>) untuk domain utama (<code>@</code>) ke <code>{CNAME_TARGET}</code>, dan <code>CNAME www</code> ke alamat yang sama, lalu klik <strong>"Cek lagi"</strong> hingga SSL aktif.</li>
+      <li>Jika registrar lokal tidak mendukung CNAME di domain utama, pindahkan nameserver ke DNS Cloudflare gratis (set SSL/TLS ke <strong>Full</strong> atau <strong>Full (strict)</strong>) atau pilih opsi <strong>"Hanya www"</strong>. Record <code>MX</code> tidak perlu diubah agar email domain tetap berjalan.</li>
+      <li>Untuk mengganti domain yang sudah terpasang, pakai tombol ganti domain di halaman yang sama.</li>
+    </ul>
+
+    <h3>Kebijakan privasi toko</h3>
+    <p>Storefront toko Anda otomatis menyediakan halaman kebijakan privasi yang menyesuaikan identitas toko, alamat usaha, serta integrasi pembayaran dan iklan yang aktif. Tambahan ketentuan khusus milik toko dapat ditulis di <a href="/admin/settings/privacy">Pengaturan › Kebijakan privasi</a>.</p>
+
     <h3>Profil &amp; keamanan</h3>
     <p>Ganti username atau password (minimal 10 karakter, tidak sama dengan username) serta aktifkan verifikasi 2 langkah (2FA) opsional. Menyimpan perubahan username atau password mengakhiri semua sesi login; masuk lagi dengan data baru. Sesi login berlaku 24 jam. Khusus owner, tersedia kartu <strong>Profil pemilik</strong> untuk melengkapi nama pemilik, WhatsApp, kota, jenis kelamin, dan tempat/tanggal lahir tanpa mengeluarkan sesi login yang aktif.</p>
+    <DocsFigure
+      src="/images/guide/profile.webp"
+      alt="Halaman Profil di Seller Admin adsbook.id dengan menu navigasi kiri Akun, Integrasi, dan Langganan serta kartu Profil pemilik"
+      caption="Halaman Profil: satu tempat untuk Profil pemilik (owner), keamanan akun & 2FA, kredensial integrasi Mengantar & AutoLaris, serta ringkasan status Langganan toko."
+    />
 
     <h3>Langganan</h3>
-    <p><a href="/admin/billing">Pengaturan › Langganan</a> bisa dibuka owner dan admin di status apa pun, termasuk Mode Preview dan Berakhir. Pilih paket, lalu bayar lewat QRIS atau Virtual Account; harga paket belum termasuk PPN 11% dan biaya payment gateway ditanggung adsbook.id sehingga total bayar sama di semua metode. Hari langganan bertambah setelah pembayaran terkonfirmasi ("Cek Status Pembayaran"). Tagihan ini memakai jalur pembayaran adsbook.id, bukan AutoLaris toko Anda.</p>
+    <p>Halaman <a href="/admin/billing">Pengaturan › Langganan</a> selalu terbuka bagi owner dan admin di status apa pun, termasuk Mode Preview dan Berakhir. Anda bisa membukanya lewat tombol status paket (<code>Preview</code> / <code>PRO</code>) di header atas, kartu <strong>Langganan toko</strong> di <a href="/admin/profile#langganan-toko">Profil</a>, menu akun kanan atas, atau langsung di Pengaturan. Pilih paket, lalu bayar lewat QRIS atau Virtual Account; harga paket belum termasuk PPN 11% dan biaya payment gateway ditanggung adsbook.id sehingga total bayar sama di semua metode. Hari langganan bertambah setelah pembayaran terkonfirmasi ("Cek Status Pembayaran"). Tagihan ini memakai jalur pembayaran adsbook.id, bukan AutoLaris toko Anda.</p>
+    <DocsFigure
+      src="/images/guide/billing.webp"
+      alt="Halaman Pengaturan Langganan di Seller Admin adsbook.id yang menampilkan status paket aktif, pilihan paket 30 hari sampai 360 hari, dan metode bayar QRIS atau Virtual Account"
+      caption="Pengaturan › Langganan: status masa aktif toko, pilihan durasi paket dengan harga sebelum PPN 11% (biaya payment gateway ditanggung adsbook.id), serta daftar metode QRIS dan Virtual Account."
+    />
     <div class="table-wrap">
       <table>
         <thead><tr><th class={th}>Status</th><th class={th}>Artinya</th></tr></thead>
@@ -286,6 +368,12 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
       <li><strong>AutoLaris (QRIS dan Virtual Account)</strong>: sakelar baru bisa dinyalakan setelah API key AutoLaris disimpan di <a href="/admin/profile">Profil &amp; Integrasi</a>. Kartu "Channel AutoLaris" menampilkan status tiap channel; channel yang "Tidak aktif di provider" dikunci dari sisi AutoLaris.</li>
       <li><strong>Transfer manual</strong>: tombol "Kelola rekening" membuka daftar rekening. Rekening yang aktif langsung muncul di checkout sesuai urutannya. Nama pemilik harus sama dengan nama di rekening bank.</li>
     </ul>
+    <DocsFigure
+      src="/images/guide/payments.webp"
+      alt="Halaman Metode pembayaran di Seller Admin adsbook.id dengan sakelar COD, Transfer Bank Manual, AutoLaris Payment Gateway, serta menu Channel AutoLaris dan Rekonsiliasi"
+      caption="Menu Pembayaran: sakelar COD, rekening transfer manual, integrasi AutoLaris QRIS/VA milik toko, kebijakan penanggung biaya transaksi, dan menu Rekonsiliasi."
+    />
+    <div class="note"><strong>Pembayaran pembeli vs langganan adsbook.id:</strong> menu ini hanya mengatur pembayaran dari <em>pembeli ke toko Anda</em> (memakai rekening dan API key AutoLaris milik toko). Pembayaran <em>langganan adsbook.id</em> memakai jalur resmi adsbook.id sendiri di menu <a href="/admin/billing">Langganan</a>.</div>
 
     <h3>Biaya admin: ditanggung pembeli atau toko</h3>
     <p>Di kartu "Kebijakan biaya transaksi" ada dua pilihan, untuk <em>Pembayaran online</em> (QRIS/VA) dan untuk <em>COD</em>. Perubahan baru berlaku setelah menekan "Simpan kebijakan". Toko baru memakai <strong>Pembeli</strong> untuk keduanya.</p>
@@ -333,6 +421,18 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
       <li>Produk baru langsung aktif. Status diubah dari daftar produk: "Jadikan draft" atau "Aktifkan produk". Produk hanya bisa aktif bila punya nama, slug, foto, dan minimal satu varian yang valid.</li>
       <li>Produk yang sudah punya pesanan sebaiknya dijadikan draft, bukan dihapus.</li>
     </ul>
+    <DocsFigure
+      src="/images/guide/catalog.webp"
+      alt="Halaman Produk dan varian di Seller Admin adsbook.id dengan ringkasan total produk, filter status, Content ID, dan sakelar aktif/draft"
+      caption="Katalog › Produk & varian: ringkasan katalog, pencarian cepat, Content ID untuk feed Meta & Google, sakelar status aktif/draft, serta tombol Tambah produk."
+    />
+
+    <h3>Produk digital</h3>
+    <ul>
+      <li>Pada toko mode <strong>Produk Digital</strong> atau <strong>Hybrid</strong>, pilih jenis produk <strong>Digital</strong> saat menambah produk.</li>
+      <li>Isi <strong>Link akses</strong> berawalan <code>https://</code> (misalnya tautan e-book, kelas, grup privat, atau halaman unduhan). Produk digital tidak memerlukan berat kirim, tidak menghitung ongkir, dan hanya menerima pembayaran di muka (QRIS, VA, atau transfer bank manual — tanpa COD).</li>
+      <li>Tautan akses otomatis terbuka di halaman terima kasih pembeli begitu pesanan berstatus <strong>Lunas</strong>, dan langsung tertutup kembali jika operator memilih <strong>"Refund &amp; tutup akses"</strong> pada detail pesanan.</li>
+    </ul>
 
     <h3>Varian dan harga</h3>
     <ul>
@@ -355,7 +455,10 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
       <li>"Jadikan Landing Page Produk Utama" membuat landing page tampil di <code>/produk/&lt;slug-produk&gt;</code>, dan alamat aslinya dialihkan ke sana. Satu produk hanya bisa punya satu landing page utama.</li>
     </ul>
 
-    <h3>Konten toko</h3>
-    <p>Teks dan media halaman depan serta tiap produk dikelola di "Konten &amp; media", dibuka dari Pengaturan › Toko lewat "Buka pengaturan konten". Draft bisa dibuat dengan AI, tetapi baru tayang setelah "Publish Draft". AI hanya mengubah teks dan referensi media; harga, SKU, dan varian tetap dari database.</p>
+    <h3>Tema, Atur beranda &amp; konten toko</h3>
+    <ul>
+      <li>Tampilan beranda storefront (banner hero, urutan bagian, warna tema, dan gaya etalase) dikelola owner dan admin di <a href="/admin/settings/theme">Tema</a> › <strong>Atur beranda</strong> (<code>/admin/settings/theme/beranda</code>).</li>
+      <li>Teks dan media tiap produk dikelola di "Konten &amp; media", dibuka dari Pengaturan › Toko lewat "Buka pengaturan konten". Draft bisa dibuat dengan AI, tetapi baru tayang setelah "Publish Draft". AI hanya mengubah teks dan referensi media; harga, SKU, dan varian tetap dari database.</li>
+    </ul>
   </>
 )}

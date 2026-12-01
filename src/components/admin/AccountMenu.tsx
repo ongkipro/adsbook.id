@@ -7,8 +7,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ArrowUpRight, BookOpen, History, LogOut, Settings, Store, UserRound } from "lucide-react";
+import { ArrowUpRight, BookOpen, Crown, History, LogOut, Settings, Store, UserRound } from "lucide-react";
+import type { BillingPlanTone } from "@/lib/billing-badge";
 import { AccountFace } from "./AccountButton";
+
+const MENU_PLAN_TONE: Record<BillingPlanTone, string> = {
+  pro: "text-blue-600",
+  preview: "text-slate-500",
+  grace: "text-amber-700",
+  expired: "text-rose-600",
+};
 
 /**
  * The admin account menu: who is signed in, their profile, the store's
@@ -26,6 +34,9 @@ export function AccountMenu({
   profileHref,
   profileLabel,
   showSettings,
+  billingHref,
+  billingLabel,
+  billingTone,
   showStorefront,
   docsHref,
   logoutLabel = "Keluar",
@@ -41,6 +52,9 @@ export function AccountMenu({
   profileHref: string;
   profileLabel: string;
   showSettings: boolean;
+  billingHref?: string;
+  billingLabel?: string;
+  billingTone?: BillingPlanTone;
   showStorefront: boolean;
   docsHref?: string;
   logoutLabel?: string;
@@ -74,6 +88,17 @@ export function AccountMenu({
                 Pengaturan toko
               </DropdownMenuItem>
           )}
+          {billingHref && (
+            <DropdownMenuItem render={<a href={billingHref} />}>
+                <Crown aria-hidden="true" />
+                Langganan
+                {billingLabel && (
+                  <span className={`ml-auto text-xs font-semibold ${billingTone ? MENU_PLAN_TONE[billingTone] : "text-slate-500"}`}>
+                    {billingLabel}
+                  </span>
+                )}
+              </DropdownMenuItem>
+          )}
           {showStorefront && (
             <DropdownMenuItem render={<a href="/" target="_blank" rel="noopener noreferrer" />}>
                 <Store aria-hidden="true" />
@@ -90,7 +115,7 @@ export function AccountMenu({
           <DropdownMenuItem onClick={onOpenChangelog}>
             <History aria-hidden="true" />
             New Update
-            <span className="ml-auto font-mono text-xs text-slate-500">v{version}</span>
+            <span className="ml-auto font-mono text-xs font-semibold text-blue-600">v{version}</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

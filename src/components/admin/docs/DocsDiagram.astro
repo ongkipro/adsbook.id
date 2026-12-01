@@ -1,0 +1,178 @@
+---
+interface Props {
+  kind: 'order-flow' | 'tracking-flow' | 'integration-doors';
+  caption: string;
+}
+const { kind, caption } = Astro.props;
+---
+
+<figure class="my-5 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+  {kind === 'order-flow' && (
+    <svg viewBox="0 0 760 248" role="img" aria-label="Diagram alur pesanan produk fisik dan produk digital di adsbook.id" class="block h-auto w-full">
+      <defs>
+        <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 1 L 9 5 L 1 9 z" fill="#94a3b8" />
+        </marker>
+        <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 1 L 9 5 L 1 9 z" fill="#2563eb" />
+        </marker>
+      </defs>
+      <!-- Lane 1: Produk Fisik -->
+      <rect x="8" y="8" width="744" height="106" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+      <text x="24" y="30" font-size="11" font-weight="600" fill="#2563eb" letter-spacing="0.05em">JALUR PRODUK FISIK (COD / QRIS / VA / TRANSFER)</text>
+      <g font-size="11.5" font-weight="600" fill="#0f172a" text-anchor="middle">
+        <rect x="24" y="44" width="122" height="54" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="85" y="67">1. Checkout</text>
+        <text x="85" y="83" font-size="10" font-weight="400" fill="#64748b">Masuk Pending</text>
+
+        <line x1="146" y1="71" x2="168" y2="71" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+        <rect x="172" y="44" width="130" height="54" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="237" y="67">2. Siap Rilis</text>
+        <text x="237" y="83" font-size="10" font-weight="400" fill="#64748b">COD / Sudah Lunas</text>
+
+        <line x1="302" y1="71" x2="324" y2="71" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-blue)" />
+
+        <rect x="328" y="44" width="134" height="54" rx="8" fill="#eff6ff" stroke="#93c5fd" />
+        <text x="395" y="67" fill="#1d4ed8">3. Rilis Operator</text>
+        <text x="395" y="83" font-size="10" font-weight="400" fill="#1e40af">Mengantar / Eksternal</text>
+
+        <line x1="462" y1="71" x2="484" y2="71" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+        <rect x="488" y="44" width="120" height="54" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="548" y="67">4. Pengiriman</text>
+        <text x="548" y="83" font-size="10" font-weight="400" fill="#64748b">Resi &amp; Webhook</text>
+
+        <line x1="608" y1="71" x2="626" y2="71" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+        <rect x="630" y="44" width="106" height="54" rx="8" fill="#ecfdf5" stroke="#a7f3d0" />
+        <text x="683" y="67" fill="#047857">5. Selesai</text>
+        <text x="683" y="83" font-size="10" font-weight="400" fill="#065f46">Terkirim / RTS</text>
+      </g>
+
+      <!-- Lane 2: Produk Digital -->
+      <rect x="8" y="128" width="744" height="106" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+      <text x="24" y="150" font-size="11" font-weight="600" fill="#047857" letter-spacing="0.05em">JALUR PRODUK DIGITAL (PREPAID — TANPA KURIR &amp; ONGKIR)</text>
+      <g font-size="11.5" font-weight="600" fill="#0f172a" text-anchor="middle">
+        <rect x="24" y="164" width="150" height="54" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="99" y="187">1. Checkout Digital</text>
+        <text x="99" y="203" font-size="10" font-weight="400" fill="#64748b">Nama, WA, &amp; Email</text>
+
+        <line x1="174" y1="191" x2="200" y2="191" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+        <rect x="204" y="164" width="166" height="54" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="287" y="187">2. Bayar QRIS/VA/Bank</text>
+        <text x="287" y="203" font-size="10" font-weight="400" fill="#64748b">AutoLaris / Konfirmasi CS</text>
+
+        <line x1="370" y1="191" x2="396" y2="191" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-blue)" />
+
+        <rect x="400" y="164" width="152" height="54" rx="8" fill="#eff6ff" stroke="#93c5fd" />
+        <text x="476" y="187" fill="#1d4ed8">3. Status Lunas</text>
+        <text x="476" y="203" font-size="10" font-weight="400" fill="#1e40af">Konversi Iklan Terkirim</text>
+
+        <line x1="552" y1="191" x2="578" y2="191" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+        <rect x="582" y="164" width="154" height="54" rx="8" fill="#ecfdf5" stroke="#a7f3d0" />
+        <text x="659" y="187" fill="#047857">4. Akses Terbuka</text>
+        <text x="659" y="203" font-size="10" font-weight="400" fill="#065f46">Link di Terima Kasih</text>
+      </g>
+    </svg>
+  )}
+
+  {kind === 'tracking-flow' && (
+    <svg viewBox="0 0 760 184" role="img" aria-label="Diagram pengiriman sinyal konversi 1 banding 1 dari browser dan server" class="block h-auto w-full">
+      <defs>
+        <marker id="arrow-track" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 1 L 9 5 L 1 9 z" fill="#2563eb" />
+        </marker>
+      </defs>
+      <rect x="8" y="8" width="744" height="168" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+      <g font-size="11.5" font-weight="600" fill="#0f172a" text-anchor="middle">
+        <!-- Trigger -->
+        <rect x="24" y="54" width="164" height="76" rx="10" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="106" y="80">Pesanan / Lunas</text>
+        <text x="106" y="98" font-size="10" font-weight="400" fill="#64748b">COD: saat checkout</text>
+        <text x="106" y="113" font-size="10" font-weight="400" fill="#64748b">QRIS/VA/Bank: saat lunas</text>
+
+        <!-- Split paths -->
+        <path d="M 188 82 C 218 82, 220 54, 250 54" fill="none" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-track)" />
+        <path d="M 188 102 C 218 102, 220 130, 250 130" fill="none" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-track)" />
+
+        <!-- Browser -->
+        <rect x="256" y="24" width="218" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="365" y="48">Jalur Browser (Pixel / gtag)</text>
+        <text x="365" y="65" font-size="10" font-weight="400" fill="#2563eb" font-family="ui-monospace, monospace">event_id = INV-…</text>
+
+        <!-- Server -->
+        <rect x="256" y="100" width="218" height="60" rx="8" fill="#eff6ff" stroke="#93c5fd" />
+        <text x="365" y="124" fill="#1d4ed8">Jalur Server (CAPI / Events API)</text>
+        <text x="365" y="141" font-size="10" font-weight="400" fill="#1e40af" font-family="ui-monospace, monospace">event_id = INV-… · retry 5×</text>
+
+        <!-- Merge -->
+        <path d="M 474 54 C 504 54, 506 82, 536 82" fill="none" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-track)" />
+        <path d="M 474 130 C 504 130, 506 102, 536 102" fill="none" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-track)" />
+
+        <!-- Result -->
+        <rect x="542" y="46" width="194" height="92" rx="10" fill="#ecfdf5" stroke="#a7f3d0" />
+        <text x="639" y="75" fill="#047857">Meta · Google · TikTok</text>
+        <text x="639" y="94" font-size="10.5" font-weight="600" fill="#065f46">Deduplikasi 1 : 1</text>
+        <text x="639" y="111" font-size="10" font-weight="400" fill="#065f46">Satu pesanan tercatat</text>
+        <text x="639" y="125" font-size="10" font-weight="400" fill="#065f46">sebagai satu konversi</text>
+      </g>
+    </svg>
+  )}
+
+  {kind === 'integration-doors' && (
+    <svg viewBox="0 0 760 206" role="img" aria-label="Diagram tiga pintu integrasi API dan CLI di adsbook.id" class="block h-auto w-full">
+      <defs>
+        <marker id="arrow-api" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 1 L 9 5 L 1 9 z" fill="#2563eb" />
+        </marker>
+      </defs>
+      <rect x="8" y="8" width="744" height="190" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+      <g font-size="11.5" font-weight="600" fill="#0f172a" text-anchor="middle">
+        <!-- Door 1 -->
+        <rect x="24" y="24" width="206" height="46" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="127" y="44">Storefront / Form Eksternal</text>
+        <text x="127" y="59" font-size="10" font-weight="400" fill="#64748b">Browser (Allowlist) atau Server</text>
+        <line x1="230" y1="47" x2="262" y2="47" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-api)" />
+        <rect x="268" y="24" width="180" height="46" rx="8" fill="#eff6ff" stroke="#93c5fd" />
+        <text x="358" y="44" fill="#1d4ed8">Headless API</text>
+        <text x="358" y="59" font-size="10" font-weight="400" fill="#1e40af" font-family="ui-monospace, monospace">/api/v1/*</text>
+
+        <!-- Door 2 -->
+        <rect x="24" y="80" width="206" height="46" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="127" y="100">Server / Sheet / Agen AI</text>
+        <text x="127" y="115" font-size="10" font-weight="400" fill="#64748b">Server-to-server · Tanpa CORS</text>
+        <line x1="230" y1="103" x2="262" y2="103" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-api)" />
+        <rect x="268" y="80" width="180" height="46" rx="8" fill="#eff6ff" stroke="#93c5fd" />
+        <text x="358" y="100" fill="#1d4ed8">Operations API</text>
+        <text x="358" y="115" font-size="10" font-weight="400" fill="#1e40af" font-family="ui-monospace, monospace">/api/ops/v1/* (read-only)</text>
+
+        <!-- Door 3 -->
+        <rect x="24" y="136" width="206" height="46" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="127" y="156">Terminal Operator</text>
+        <text x="127" y="171" font-size="10" font-weight="400" fill="#64748b">Node.js 22+ · JSON / Tabel WIB</text>
+        <line x1="230" y1="159" x2="262" y2="159" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-api)" />
+        <rect x="268" y="136" width="180" height="46" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+        <text x="358" y="156">CLI adsbook</text>
+        <text x="358" y="171" font-size="10" font-weight="400" fill="#64748b">Memakai Operations API</text>
+
+        <!-- Merge into Store Core -->
+        <line x1="448" y1="47" x2="516" y2="90" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-api)" />
+        <line x1="448" y1="103" x2="516" y2="103" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-api)" />
+        <line x1="448" y1="159" x2="516" y2="116" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-api)" />
+
+        <rect x="522" y="48" width="214" height="110" rx="10" fill="#0f172a" />
+        <text x="629" y="80" fill="#ffffff">Toko adsbook.id</text>
+        <text x="629" y="100" font-size="10" font-weight="400" fill="#cbd5e1">Database terisolasi per toko</text>
+        <text x="629" y="116" font-size="10" font-weight="400" fill="#cbd5e1">API Key · Scope · Rate Limit</text>
+        <text x="629" y="132" font-size="10" font-weight="400" fill="#93c5fd">Harga &amp; audit tetap di server</text>
+      </g>
+    </svg>
+  )}
+
+  <figcaption class="mt-2.5 border-t border-slate-100 pt-2 text-xs leading-5 text-slate-500">
+    {caption}
+  </figcaption>
+</figure>
