@@ -14,8 +14,9 @@ function createDatabase(options: {
   channel?: string;
   paymentMethod?: string;
   perOrderCount?: number;
+  adviceOrderCount?: number;
 }) {
-  const reached = { orchestration: 0 };
+  const reached = { orchestration: 0, adviceQuery: 0 };
   const database = {
     prepare(sql: string) {
       let values: unknown[] = [];
@@ -26,9 +27,10 @@ function createDatabase(options: {
         },
         async first() {
           if (sql.includes("SELECT count FROM rate_limits")) {
-            return String(values[0]).startsWith("public-payment-retry-order:")
-              ? { count: options.perOrderCount ?? 0 }
-              : null;
+            const key = String(values[0]);
+            if (key.startsWith("public-payment-retry-order:")) return { count: options.perOrderCount ?? 0 };
+            if (key.startsWith("public-payment-advice:")) return { count: options.adviceOrderCount ?? 0 };
+            return null;
           }
           if (sql.includes("INSERT INTO rate_limits")) return { count: 1 };
           if (sql.includes("SELECT id FROM orders")) return { id: 41 };
@@ -65,6 +67,11 @@ function createDatabase(options: {
               expires_at: new Date(Date.now() + 3_600_000).toISOString(), failed_reason: null,
             };
           }
+          if (sql.includes("autolaris_api_key")) {
+            reached.adviceQuery += 1;
+            return null;
+          }
+          if (sql.includes("FROM stores")) return null;
           throw new Error(`unexpected first(): ${sql}`);
         },
         async run() {
@@ -124,4 +131,37 @@ test("a wrong token is a 404 and a per-order retry ceiling is a 429, both before
   const response = await call(capped.database, { order_pk: "41", status_token: "tok-41", retry_payment: true });
   assert.equal(response.status, 429);
   assert.equal(capped.reached.orchestration, 0);
+});
+
+test("check_payment throttles per-order cleanly with 200 and skips non-AutoLaris/closed orders", async () => {
+  // Wrong token is still 404 before any Advice check.
+  const wrong = createDatabase({ transactionStatus: "pending" });
+  assert.equal((await call(wrong.database, { order_pk: "41", status_token: "nope", check_payment: true })).status, 404);
+  assert.equal(wrong.reached.adviceQuery, 0);
+
+  // Unthrottled live AutoLaris pending order reaches Advice.
+  const live = createDatabase({ transactionStatus: "pending", adviceOrderCount: 0 });
+  assert.equal((await call(live.database, { order_pk: "41", status_token: "tok-41", check_payment: true })).status, 200);
+  assert.equal(live.reached.adviceQuery, 1);
+
+  // Per-order cooldown returns 200 with advice_outcome='throttled' without touching provider.
+  const throttled = createDatabase({ transactionStatus: "pending", adviceOrderCount: 1 });
+  const throttledRes = await call(throttled.database, { order_pk: "41", status_token: "tok-41", check_payment: true });
+  assert.equal(throttledRes.status, 200);
+  const throttledBody = (await throttledRes.json()) as { advice_outcome: string | null };
+  assert.equal(throttledBody.advice_outcome, "throttled");
+  assert.equal(throttled.reached.adviceQuery, 0);
+
+  // Manual transfer, cancelled, refunded, or paid orders skip Advice entirely.
+  for (const blocked of [
+    { transactionStatus: "pending", paymentMethod: "manual_transfer", channel: "BCA" },
+    { transactionStatus: "pending", shippingStatus: "cancelled" },
+    { transactionStatus: "pending", paymentStatus: "paid" },
+    { transactionStatus: "failed" },
+  ]) {
+    const { database, reached } = createDatabase(blocked);
+    const res = await call(database, { order_pk: "41", status_token: "tok-41", check_payment: true });
+    assert.equal(res.status, 200, JSON.stringify(blocked));
+    assert.equal(reached.adviceQuery, 0, JSON.stringify(blocked));
+  }
 });

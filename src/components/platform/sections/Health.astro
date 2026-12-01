@@ -19,7 +19,7 @@ const emailConfigured = typeof (env.EMAIL as { send?: unknown } | undefined)?.se
 const isOwner = Astro.locals.platformUser?.role === 'platform_owner';
 const config = [
   { label: 'Pembayaran langganan (AutoLaris platform)', ok: set('PLATFORM_AUTOLARIS_API_KEY') },
-  { label: 'Webhook AutoLaris platform', ok: set('PLATFORM_AUTOLARIS_WEBHOOK_TOKEN') },
+  { label: 'Callback AutoLaris platform (opsional)', ok: set('PLATFORM_AUTOLARIS_WEBHOOK_TOKEN') },
   { label: 'Notifikasi operator (alert webhook)', ok: alertConfigured },
   { label: 'Turnstile pendaftaran', ok: set('TURNSTILE_SITE_KEY') && set('TURNSTILE_SECRET_KEY') },
   { label: 'Meta Pixel + CAPI platform', ok: set('PLATFORM_META_PIXEL_ID') && set('PLATFORM_META_CAPI_TOKEN') },

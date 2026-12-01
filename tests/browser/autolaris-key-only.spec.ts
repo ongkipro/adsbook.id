@@ -24,8 +24,12 @@ test("an API key alone opens QRIS/VA; the Lanjutan fields stay closed and empty"
   await expect(page.locator("#autolarisKey")).toBeVisible();
   await expect(page.locator("#autolarisAdvanced")).not.toHaveAttribute("open", "");
   await expect(page.locator("#autolarisOrigin")).toBeHidden();
+  await expect(page.locator("#issueWebhook")).toBeHidden();
+  await page.locator("#integrasi-autolaris").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/profile-autolaris-1366.png" });
   await page.locator("#autolarisAdvanced summary").click();
   await expect(page.locator("#autolarisOrigin")).toHaveValue("", { timeout: 10_000 });
+  await expect(page.locator("#issueWebhook")).toBeVisible();
 
   const methods = await (await page.request.get(`${STORE}/api/payment-methods`)).json();
   const qris = (methods.data as Array<{ code: string; is_active: boolean }>).find((row) => row.code === "QRIS");
@@ -59,6 +63,46 @@ test("an API key alone opens QRIS/VA; the Lanjutan fields stay closed and empty"
   expect(submit.origin).toBe(3517100);
   expect(submit.destination).toBe(3518010);
   expect(String(submit.cod_value)).toBe("0");
+
+  // Buyer pays QRIS WITHOUT any webhook: clicking "Cek status pembayaran" on
+  // /payment checks AutoLaris Advice on demand and redirects straight to /thanks.
+  const orderPk = String(order.order.id);
+  const statusToken = String(order.order.status_token);
+  const buyerPage = await page.context().newPage();
+  await buyerPage.goto(`${STORE}/payment#o=${encodeURIComponent(orderPk)}&t=${encodeURIComponent(statusToken)}`);
+  await expect(buyerPage.locator("#check-status-btn")).toBeVisible({ timeout: 10_000 });
+  // Before paying: clicking Check shows clear feedback, then rapid click hits 5s cooldown cleanly.
+  await buyerPage.locator("#check-status-btn").click();
+  await expect(buyerPage.locator("#check-status-feedback")).toContainText("Pembayaran belum masuk");
+  await buyerPage.locator("#check-status-btn").click();
+  await expect(buyerPage.locator("#check-status-feedback")).toContainText("Baru saja dicek");
+  await buyerPage.screenshot({ path: "test-results/buyer-payment-qris-advice.png" });
+  await buyerPage.close();
+
+  // Place a fresh QRIS order, settle at AutoLaris stand-in with ZERO webhook,
+  // and verify one click on "Cek status pembayaran" settles via Advice and opens /thanks.
+  const secondPlaced = await page.request.post(`${STORE}/api/submit-order`, {
+    headers,
+    data: {
+      submit_token: `key-only-advice-${Date.now()}`, website: "", customer_name: "Pembeli QRIS Advice", customer_phone: "081234599902",
+      address: "Jl. Dago No. 2", district: area.district, city: area.city, province: area.province, location_id: area.id,
+      payment_method: "qris", payment_channel: "QRIS", variant_id: variantId, quantity: 1,
+      courier_service_id: rateIndex + 1, shipment_provider_code: rate.courier_code, shipping_cost: rate.price,
+    },
+  });
+  const secondOrder = await secondPlaced.json();
+  expect(secondOrder.success, JSON.stringify(secondOrder).slice(0, 300)).toBe(true);
+  const held = (await (await page.request.get(`${PROVIDERS}/__dev/autolaris/payments`)).json()) as Array<{ transaction_id: string; paid: boolean; receiver?: string }>;
+  const secondTx = held.filter((row) => !row.paid && row.receiver === "Pembeli QRIS Advice").at(-1);
+  expect(secondTx, "stand-in holds the second QRIS instruction").toBeTruthy();
+  await page.request.post(`${PROVIDERS}/__dev/autolaris/pay?transaction_id=${encodeURIComponent(secondTx!.transaction_id)}`);
+
+  const buyerPage2 = await page.context().newPage();
+  await buyerPage2.goto(`${STORE}/payment#o=${encodeURIComponent(String(secondOrder.order.id))}&t=${encodeURIComponent(String(secondOrder.order.status_token))}`);
+  await expect(buyerPage2.locator("#check-status-btn")).toBeVisible({ timeout: 10_000 });
+  await buyerPage2.locator("#check-status-btn").click();
+  await buyerPage2.waitForURL(/\/thanks/, { timeout: 15_000 });
+  await buyerPage2.close();
 });
 
 test("a Select inside a dialog opens and picks (product Embed mode) — it used to be unclickable", async ({ page }) => {

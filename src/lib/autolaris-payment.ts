@@ -512,41 +512,22 @@ export const SUPERSEDED_AUTOLARIS_INQUIRY_SQL = `SELECT a.id AS attempt_id, a.pa
       ORDER BY a.expires_at DESC, a.id DESC
       LIMIT ?`;
 
-export async function reconcileAutoLarisPaymentStatuses(
-  database: D1Database,
-  locals: App.Locals,
-  now = new Date(),
-  limit = 25,
-): Promise<AutoLarisScheduledReconciliation> {
-  const result: AutoLarisScheduledReconciliation = {
-    checked: 0,
-    pending: 0,
-    unproven: 0,
-    failed: 0,
-    paidOrderIds: [],
-    unrecognisedPaidStatuses: [],
+type AutoLarisInquiryQueueItem = PendingAutoLarisInquiryRow & {
+  attempt?: PaymentTransactionAttempt;
+};
+
+type SupersededInquiryRow = PendingAutoLarisInquiryRow &
+  Omit<PaymentTransactionAttempt, "id" | "payment_transaction_id"> & {
+    attempt_id: number;
   };
-  const config = (await getProviderConfig(database, locals)).autolaris;
-  if (!config.apiKey) return result;
 
-  const rows = await database
-    .prepare(PENDING_AUTOLARIS_INQUIRY_SQL)
-    .bind(
-      new Date(now.getTime() - AUTOLARIS_EXPIRED_RECHECK_HOURS * 3_600_000).toISOString(),
-      Math.max(1, Math.min(100, Math.trunc(limit))),
-    )
-    .all<PendingAutoLarisInquiryRow>();
-  const cutoff = new Date(now.getTime() - AUTOLARIS_EXPIRED_RECHECK_HOURS * 3_600_000).toISOString();
-  const superseded = await database
-    .prepare(SUPERSEDED_AUTOLARIS_INQUIRY_SQL)
-    .bind(cutoff, Math.max(1, Math.min(100, Math.trunc(limit))))
-    .all<PendingAutoLarisInquiryRow & Omit<PaymentTransactionAttempt, "id" | "payment_transaction_id"> & { attempt_id: number }>();
-  const client = new AutoLarisClient(config.apiKey, config.baseUrl);
-  const paidAt = now.toISOString();
-
-  const queue: Array<PendingAutoLarisInquiryRow & { attempt?: PaymentTransactionAttempt }> = [
-    ...(rows.results || []),
-    ...(superseded.results || []).map((row) => ({
+function toQueueItems(
+  rows: readonly PendingAutoLarisInquiryRow[],
+  superseded: readonly SupersededInquiryRow[],
+): AutoLarisInquiryQueueItem[] {
+  return [
+    ...rows,
+    ...superseded.map((row) => ({
       ...row,
       attempt: {
         id: row.attempt_id,
@@ -561,7 +542,22 @@ export async function reconcileAutoLarisPaymentStatuses(
       },
     })),
   ];
+}
 
+async function reconcileAutoLarisQueue(
+  database: D1Database,
+  client: AutoLarisClient,
+  queue: readonly AutoLarisInquiryQueueItem[],
+  paidAt: string,
+): Promise<AutoLarisScheduledReconciliation> {
+  const result: AutoLarisScheduledReconciliation = {
+    checked: 0,
+    pending: 0,
+    unproven: 0,
+    failed: 0,
+    paidOrderIds: [],
+    unrecognisedPaidStatuses: [],
+  };
   for (const row of queue) {
     try {
       const inquiry = await client.inquirePayment(row.provider_transaction_id);
@@ -654,6 +650,100 @@ export async function reconcileAutoLarisPaymentStatuses(
     }
   }
   return result;
+}
+
+export async function reconcileAutoLarisPaymentStatuses(
+  database: D1Database,
+  locals: App.Locals,
+  now = new Date(),
+  limit = 25,
+): Promise<AutoLarisScheduledReconciliation> {
+  const config = (await getProviderConfig(database, locals)).autolaris;
+  if (!config.apiKey) {
+    return { checked: 0, pending: 0, unproven: 0, failed: 0, paidOrderIds: [], unrecognisedPaidStatuses: [] };
+  }
+
+  const cutoff = new Date(now.getTime() - AUTOLARIS_EXPIRED_RECHECK_HOURS * 3_600_000).toISOString();
+  const boundedLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
+  const rows = await database
+    .prepare(PENDING_AUTOLARIS_INQUIRY_SQL)
+    .bind(cutoff, boundedLimit)
+    .all<PendingAutoLarisInquiryRow>();
+  const superseded = await database
+    .prepare(SUPERSEDED_AUTOLARIS_INQUIRY_SQL)
+    .bind(cutoff, boundedLimit)
+    .all<SupersededInquiryRow>();
+  const client = new AutoLarisClient(config.apiKey, config.baseUrl);
+  return reconcileAutoLarisQueue(
+    database,
+    client,
+    toQueueItems(rows.results || [], superseded.results || []),
+    now.toISOString(),
+  );
+}
+
+const SINGLE_ORDER_PENDING_AUTOLARIS_SQL = `SELECT pt.id AS transaction_id, pt.order_id, o.order_number,
+        o.customer_name, pt.provider_transaction_id, pt.total_amount
+      FROM payment_transactions pt
+      INNER JOIN orders o ON o.id = pt.order_id
+      WHERE o.id = ?
+        AND pt.provider = 'autolaris'
+        AND (pt.status = 'pending' OR (pt.status = 'expired' AND pt.expires_at >= ?))
+        AND o.payment_status IN ('pending', 'unpaid')
+        AND o.shipping_status = 'pending'
+        AND o.stock_restored_at IS NULL
+        AND pt.provider_transaction_id IS NOT NULL
+        AND trim(pt.provider_transaction_id) <> ''
+      LIMIT 1`;
+
+const SINGLE_ORDER_SUPERSEDED_AUTOLARIS_SQL = `SELECT a.id AS attempt_id, a.payment_transaction_id AS transaction_id,
+        pt.order_id, o.order_number, o.customer_name, a.provider_transaction_id, a.total_amount,
+        a.reference_id, a.channel_code, a.amount, a.admin_fee, a.expires_at
+      FROM payment_transaction_attempts a
+      INNER JOIN payment_transactions pt ON pt.id = a.payment_transaction_id
+      INNER JOIN orders o ON o.id = pt.order_id
+      WHERE o.id = ?
+        AND a.settled_at IS NULL AND a.expires_at >= ?
+        AND pt.provider = 'autolaris' AND pt.status <> 'paid'
+        AND o.payment_status IN ('pending', 'unpaid')
+        AND o.shipping_status = 'pending'
+        AND o.stock_restored_at IS NULL
+      ORDER BY a.expires_at DESC, a.id DESC
+      LIMIT 3`;
+
+export type SingleOrderAutoLarisAdviceOutcome = {
+  outcome: "paid" | "pending" | "unproven" | "skipped" | "failed";
+  settled: boolean;
+};
+
+/**
+ * On-demand Advice check for one buyer order (ADR-022): lets `/payment` settle
+ * a just-paid QRIS/VA instruction without waiting for the hourly alarm, even
+ * though AutoLaris sends no payment webhook. Uses the exact same guarded D1
+ * settlement batch as `reconcileAutoLarisPaymentStatuses`.
+ */
+export async function reconcileSingleAutoLarisOrder(
+  database: D1Database,
+  locals: App.Locals,
+  orderId: number,
+  now = new Date(),
+): Promise<SingleOrderAutoLarisAdviceOutcome> {
+  const config = (await getProviderConfig(database, locals)).autolaris;
+  if (!config.apiKey) return { outcome: "skipped", settled: false };
+  const cutoff = new Date(now.getTime() - AUTOLARIS_EXPIRED_RECHECK_HOURS * 3_600_000).toISOString();
+  const [current, superseded] = await Promise.all([
+    database.prepare(SINGLE_ORDER_PENDING_AUTOLARIS_SQL).bind(orderId, cutoff).all<PendingAutoLarisInquiryRow>(),
+    database.prepare(SINGLE_ORDER_SUPERSEDED_AUTOLARIS_SQL).bind(orderId, cutoff).all<SupersededInquiryRow>(),
+  ]);
+  const queue = toQueueItems(current.results || [], superseded.results || []);
+  if (queue.length === 0) return { outcome: "skipped", settled: false };
+
+  const client = new AutoLarisClient(config.apiKey, config.baseUrl);
+  const result = await reconcileAutoLarisQueue(database, client, queue, now.toISOString());
+  if (result.paidOrderIds.length > 0) return { outcome: "paid", settled: true };
+  if (result.unproven > 0) return { outcome: "unproven", settled: false };
+  if (result.pending > 0) return { outcome: "pending", settled: false };
+  return { outcome: result.failed > 0 ? "failed" : "skipped", settled: false };
 }
 
 /**
