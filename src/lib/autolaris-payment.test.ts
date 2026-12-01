@@ -14,6 +14,7 @@ import {
   isSyntheticBuyerEmail,
   matchableCustomerEmail,
   reconcileAutoLarisPaymentStatuses,
+  reconcileSingleAutoLarisOrder,
   PENDING_AUTOLARIS_INQUIRY_SQL,
   AUTOLARIS_EXPIRED_RECHECK_HOURS,
 } from "./autolaris-payment.ts";
@@ -817,6 +818,39 @@ test("a pending read stays a silent no-op", async (context) => {
   assert.equal(result.unproven, 0);
   assert.deepEqual(result.unrecognisedPaidStatuses, []);
   assert.equal(state.orderPaymentStatus, "pending");
+});
+
+test("on-demand single-order Advice settles a paid order once and leaves pending/unproven untouched", async (context) => {
+  const originalFetch = globalThis.fetch;
+  context.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  // Pending stays pending.
+  const pendingDb = createAdviceReconciliationDatabase();
+  globalThis.fetch = async () => Response.json({ rc: "02", ket: "PENDING", data: { awb: "" } });
+  const pendingRes = await reconcileSingleAutoLarisOrder(pendingDb.database, QA_LOCALS, 41);
+  assert.deepEqual(pendingRes, { outcome: "pending", settled: false });
+  assert.equal(pendingDb.state.orderPaymentStatus, "pending");
+
+  // Unproven status with rc=00 never settles.
+  const unprovenDb = createAdviceReconciliationDatabase();
+  globalThis.fetch = async () => Response.json({ rc: "00", ket: "TERBAYAR", data: { awb: "" } });
+  const unprovenRes = await reconcileSingleAutoLarisOrder(unprovenDb.database, QA_LOCALS, 41);
+  assert.deepEqual(unprovenRes, { outcome: "unproven", settled: false });
+  assert.equal(unprovenDb.state.orderPaymentStatus, "pending");
+
+  // Explicit PAID settles once, and a repeat call is a clean skipped no-op.
+  const paidDb = createAdviceReconciliationDatabase();
+  globalThis.fetch = async () => Response.json({ rc: "00", ket: "PAID", data: { awb: "" } });
+  const first = await reconcileSingleAutoLarisOrder(paidDb.database, QA_LOCALS, 41);
+  assert.deepEqual(first, { outcome: "paid", settled: true });
+  assert.equal(paidDb.state.orderPaymentStatus, "paid");
+  assert.equal(paidDb.state.notifications, 1);
+
+  const second = await reconcileSingleAutoLarisOrder(paidDb.database, QA_LOCALS, 41);
+  assert.deepEqual(second, { outcome: "skipped", settled: false });
+  assert.equal(paidDb.state.notifications, 1);
 });
 
 test("a local store on a dotless host still mints an address the provider accepts, and still recognises it", () => {

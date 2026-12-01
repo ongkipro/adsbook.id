@@ -287,7 +287,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
 
     <h3>Integrasi</h3>
     <ul>
-      <li>API key Mengantar, <strong>Webhook Mengantar</strong> (URL sekali tampil + Webhook Secret terenkripsi), dan AutoLaris diisi di <a href="/admin/profile#integrasi-mengantar">Profil &amp; Integrasi</a> oleh owner atau admin. Endpoint resmi provider dipakai otomatis tanpa perlu mengisi Base URL. Mengosongkan kolom saat menyimpan berarti kredensial lama tetap dipakai dan tidak pernah ditampilkan utuh.</li>
+      <li>API key Mengantar, <strong>Webhook Mengantar</strong> (URL sekali tampil + Webhook Secret terenkripsi), dan API key AutoLaris (cukup API key, tanpa perlu webhook) diisi di <a href="/admin/profile#integrasi-mengantar">Profil &amp; Integrasi</a> oleh owner atau admin. Endpoint resmi provider dipakai otomatis tanpa perlu mengisi Base URL. Mengosongkan kolom saat menyimpan berarti kredensial lama tetap dipakai dan tidak pernah ditampilkan utuh.</li>
       <li>Di Pengaturan, "Tes koneksi" Mengantar mengecek ongkir dari gudang (butuh key dan gudang). "Periksa konfigurasi" AutoLaris hanya memeriksa pengaturan, bukan membuktikan dana masuk.</li>
     </ul>
 
@@ -392,9 +392,9 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
 
     <h3>Kapan pembayaran online menjadi lunas</h3>
     <ul>
-      <li>Setiap jam sistem menanyakan status ke AutoLaris untuk pembayaran yang masih menunggu, termasuk yang kedaluwarsa dalam 24 jam terakhir. Status menjadi lunas hanya bila AutoLaris menjawab lunas dengan jelas.</li>
+      <li>AutoLaris tidak memakai webhook pembayaran — status dicek langsung lewat <strong>AutoLaris Advice</strong>. Selama halaman pembayaran pembeli terbuka, sistem mengecek status otomatis berkala (atau seketika saat pembeli menekan "Cek status pembayaran"), ditambah pengecekan cadangan setiap jam di latar belakang (termasuk instruksi yang kedaluwarsa dalam 24 jam terakhir). Status menjadi lunas hanya bila AutoLaris menjawab lunas dengan jelas.</li>
       <li>Instruksi yang lewat batas waktu menjadi kedaluwarsa. Pembeli bisa menekan "Buat Ulang Instruksi Pembayaran" di halaman pembayarannya.</li>
-      <li>Lunas hanya membuat pesanan <em>boleh</em> dikirim. Pesanan tidak pernah dikirim ke kurir otomatis; operator tetap merilisnya dari menu Pesanan.</li>
+      <li>Lunas hanya membuat pesanan <em>boleh</em> dikirim. Pesanan fisik tidak pernah dikirim ke kurir otomatis (operator tetap merilisnya dari menu Pesanan), sedangkan produk digital langsung membuka tautan aksesnya begitu lunas.</li>
     </ul>
 
     <h3>Rekonsiliasi QRIS/VA</h3>

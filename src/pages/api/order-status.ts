@@ -1,10 +1,12 @@
 import type { APIRoute } from "astro";
 import {
   createAutoLarisPaymentForOrder,
+  reconcileSingleAutoLarisOrder,
   RETRYABLE_PAYMENT_STATUSES,
 } from "../../lib/autolaris-payment.ts";
 import { isAutoLarisCheckoutChannel } from "../../lib/autolaris-client.ts";
 import { loadPublicOrderStatus, resolvePublicOrderId } from "../../lib/order-status.ts";
+import { enqueuePurchaseForPaidOrder } from "../../lib/paid-order-purchase.ts";
 import { checkRateLimit, getClientIp, rateLimitHeaders } from "../../lib/rate-limit.ts";
 import { markDigitalAccessed, readDigitalAccess } from "../../lib/digital-access.ts";
 import { tenantDatabase } from "../../lib/tenant-database.ts";
@@ -28,11 +30,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       order_id?: unknown;
       status_token?: unknown;
       retry_payment?: unknown;
+      check_payment?: unknown;
       mark_digital_accessed?: unknown;
     } | null;
     const orderIdentity = String(body?.order_pk ?? body?.order_id ?? "").trim();
     const statusToken = String(body?.status_token ?? "").trim();
     const retryPayment = body?.retry_payment === true;
+    const checkPayment = body?.check_payment === true;
     if (!orderIdentity || !statusToken) {
       return json(
         {
@@ -106,6 +110,51 @@ export const POST: APIRoute = async ({ request, locals }) => {
       }
       orderStatus = (await loadPublicOrderStatus(database, orderIdentity, statusToken)) ?? orderStatus;
     }
+
+    // AutoLaris sends no payment webhook (ADR-022): when the buyer clicks
+    // "Cek status pembayaran" or `/payment` runs its periodic check, ask
+    // AutoLaris Advice for this one order, throttled per order and per IP so
+    // button-mashing or multiple tabs never flood the provider.
+    let adviceOutcome: "paid" | "pending" | "unproven" | "throttled" | null = null;
+    if (
+      checkPayment &&
+      !retryPayment &&
+      !locals.tenantContext?.isDemo &&
+      !orderStatus.is_paid &&
+      orderStatus.status === "pending" &&
+      ["pending", "unpaid"].includes(orderStatus.payment_status) &&
+      orderStatus.payment &&
+      !orderStatus.payment.manual_transfer &&
+      ["pending", "expired"].includes(orderStatus.payment.status)
+    ) {
+      try {
+        const orderId = await resolvePublicOrderId(database, orderIdentity, statusToken);
+        if (orderId !== null) {
+          const [perOrder, perIp] = await Promise.all([
+            checkRateLimit(database, `public-payment-advice:${orderId}`, 1, 5_000),
+            checkRateLimit(database, `public-payment-advice-ip:${clientIp}`, 60, 60_000),
+          ]);
+          if (!perOrder.allowed || !perIp.allowed) {
+            adviceOutcome = "throttled";
+          } else {
+            const advice = await reconcileSingleAutoLarisOrder(database, locals, orderId);
+            if (advice.settled) {
+              try {
+                await enqueuePurchaseForPaidOrder(database, locals, orderId);
+              } catch (error) {
+                console.error("public-payment-advice-purchase-failed", { orderId, error });
+              }
+              orderStatus = (await loadPublicOrderStatus(database, orderIdentity, statusToken)) ?? orderStatus;
+            }
+            if (advice.outcome === "paid" || advice.outcome === "pending" || advice.outcome === "unproven") {
+              adviceOutcome = advice.outcome;
+            }
+          }
+        }
+      } catch (error) {
+        console.error("public-payment-advice-failed", error);
+      }
+    }
     // `/thanks` fires the browser CompletePayment only when the server would
     // send one now (the seller's COD trigger included), so the two legs of
     // TikTok's dedup pair always follow one rule (tracking chapter 11 §2.3).
@@ -130,6 +179,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return json({
       success: true,
       ...orderStatus,
+      advice_outcome: adviceOutcome,
       tiktok_complete_payment: tiktokCompletePayment,
       fulfillment_type: digital?.fulfillmentType ?? "physical",
       digital_access: digital?.access ?? null,

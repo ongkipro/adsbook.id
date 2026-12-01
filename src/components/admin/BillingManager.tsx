@@ -148,7 +148,50 @@ export function BillingManager() {
   useEffect(() => void load(), [load]);
 
   const open = billing?.invoices.find((invoice) => invoice.status === "pending" && Date.parse(invoice.expiresAt) > Date.now()) ?? null;
+  const openId = open?.id ?? null;
+  const isReadOnly = Boolean(billing?.readOnly);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const countdown = useCountdown(open?.expiresAt ?? null);
+
+  // AutoLaris does not rely on payment webhooks (ADR-022): silently poll
+  // Advice every 15s while an invoice is open and this tab is visible (up to
+  // ~10 minutes) so scanning QRIS activates the store without manual clicks.
+  useEffect(() => {
+    if (!openId || isReadOnly) return;
+    let cancelled = false;
+    let inFlight = false;
+    let ticks = 0;
+    const MAX_TICKS = 40;
+    const interval = window.setInterval(async () => {
+      if (cancelled || inFlight || busyRef.current !== null || document.visibilityState !== "visible") return;
+      if (ticks >= MAX_TICKS) {
+        window.clearInterval(interval);
+        return;
+      }
+      ticks += 1;
+      inFlight = true;
+      try {
+        const payload = await call(`/api/admin/billing/${encodeURIComponent(openId)}/check`, { method: "POST" });
+        if (cancelled) return;
+        setBilling((current) => ({ ...current, ...payload.data, channels: current?.channels, channelError: current?.channelError }));
+        if (payload.data.outcome === "credited" || payload.data.outcome === "already-paid") {
+          toast.success(payload.message);
+          window.clearInterval(interval);
+        } else if (payload.data.outcome === "unproven") {
+          window.clearInterval(interval);
+        }
+      } catch {
+        // Silent background check: manual button and hourly cron remain available.
+      } finally {
+        inFlight = false;
+      }
+    }, 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [openId, isReadOnly]);
 
   const create = async () => {
     setBusy("create");
@@ -276,7 +319,7 @@ export function BillingManager() {
               <Button type="button" onClick={() => void check(open)} disabled={busy !== null || Boolean(billing.readOnly)}>
                 {busy === "check" ? "Mengecek…" : "Cek Status Pembayaran"}
               </Button>
-              <p className="text-xs text-slate-500">Pembayaran juga dicek otomatis. Langganan aktif begitu pembayaran terkonfirmasi.</p>
+              <p className="text-xs text-slate-500">Status dicek otomatis setiap 15 detik selama halaman ini terbuka (dan berkala di latar belakang). Langganan aktif begitu pembayaran terkonfirmasi.</p>
             </div>
           </div>
         </section>

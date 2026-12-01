@@ -226,7 +226,7 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
           <Icon name="lucide:shield-check" class="mt-0.5 size-5 shrink-0 text-[var(--sf-accent)]" aria-hidden="true" />
           <div class="text-xs leading-5 text-sf-text">
             <strong id="payment-monitor-title" class="block font-semibold text-sf-ink">Menunggu Verifikasi Pembayaran</strong>
-            <span id="payment-monitor-copy">Status pembayaran diperiksa otomatis tiap menit dan halaman ini akan berpindah ke halaman terima kasih setelah pembayaran terkonfirmasi.</span>
+            <span id="payment-monitor-copy">Status pembayaran diperiksa otomatis secara berkala dan halaman ini akan berpindah ke halaman terima kasih setelah pembayaran terkonfirmasi.</span>
           </div>
         </div>
 
@@ -239,6 +239,7 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
           <Icon name="lucide:refresh-cw" class="size-4" aria-hidden="true" />
           <span id="check-status-label">Cek status pembayaran</span>
         </button>
+        <p id="check-status-feedback" class="mt-2 text-center text-xs leading-5 text-sf-muted" role="status" aria-live="polite" hidden></p>
 
         {defaultWaHref && (
           <a
@@ -288,6 +289,7 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
       order_number?: string;
       payment_method?: string;
       payment_status?: string;
+      advice_outcome?: 'paid' | 'pending' | 'unproven' | 'throttled' | null;
       payment?: PaymentDetails | null;
       error?: string;
     };
@@ -699,7 +701,7 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
       instructionsList.innerHTML = guideSteps.map(step => `<li>${step}</li>`).join('');
       paymentMonitorCopy.textContent = manualTransfer
         ? 'Pembayaran transfer bank dikonfirmasi oleh admin setelah dana diterima.'
-        : 'Pembayaran dikonfirmasi otomatis oleh penyedia pembayaran, dan konfirmasinya bisa memerlukan beberapa saat. Halaman ini memeriksa status setiap menit dan otomatis beralih ke halaman terima kasih setelah pembayaran lunas.';
+        : 'Pembayaran QRIS dan Virtual Account dicek otomatis lewat penyedia pembayaran selama halaman ini terbuka, atau tekan tombol Cek status pembayaran setelah selesai membayar.';
       paymentMonitorTitle.textContent = manualTransfer
         ? 'Konfirmasi Pembayaran'
         : 'Menunggu Verifikasi Pembayaran';
@@ -790,13 +792,15 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
     });
     bindCopy(copyTotalBtn, () => copyTotalBtn.dataset.value || '');
 
+    const checkStatusFeedback = document.getElementById('check-status-feedback') as HTMLParagraphElement | null;
+
     if (checkStatusBtn && orderPk && statusToken && !isPreview) {
       checkStatusBtn.hidden = false;
       checkStatusBtn.addEventListener('click', async () => {
         checkStatusBtn.disabled = true;
         if (checkStatusLabel) checkStatusLabel.textContent = 'Memeriksa status...';
         try {
-          await refreshStatus(false);
+          await refreshStatus({ checkPayment: !payment.manual_transfer, manual: true });
         } finally {
           checkStatusBtn.disabled = false;
           if (checkStatusLabel) checkStatusLabel.textContent = 'Cek status pembayaran';
@@ -850,8 +854,10 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
     });
 
     const retryPaymentBtn = document.getElementById('retry-payment-btn') as HTMLButtonElement | null;
+    let lastAdviceOutcome: StatusResponse['advice_outcome'] = null;
 
-    const refreshStatus = async (retryPayment = false) => {
+    const refreshStatus = async (options: { retryPayment?: boolean; checkPayment?: boolean; manual?: boolean } = {}) => {
+      const { retryPayment = false, checkPayment = false, manual = false } = options;
       if (!orderPk || !statusToken) {
         if (!isPreview) {
           errorEl.hidden = false;
@@ -867,11 +873,13 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
             order_pk: orderPk,
             status_token: statusToken,
             ...(retryPayment ? { retry_payment: true } : {}),
+            ...(checkPayment && !retryPayment ? { check_payment: true } : {}),
           }),
           cache: 'no-store',
         });
         const data = await response.json() as StatusResponse;
         if (!response.ok || data.success === false) throw new Error(data.error || 'Status pembayaran tidak tersedia.');
+        lastAdviceOutcome = data.advice_outcome ?? null;
         orderNumber = text(data.order_number || orderNumber);
         // The server's method, not the tab's: an order an operator moved off
         // COD, or one opened from a link on another device, would otherwise
@@ -895,6 +903,17 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
         if (retryPayment && ['failed', 'expired'].includes(currentStatus)) {
           throw new Error(payment.error || 'Instruksi pembayaran belum dapat dibuat ulang. Coba lagi beberapa saat atau hubungi Admin Toko.');
         }
+        if (manual && checkStatusFeedback) {
+          checkStatusFeedback.hidden = false;
+          checkStatusFeedback.textContent =
+            lastAdviceOutcome === 'unproven'
+              ? 'Status pembayaran masih diverifikasi. Jika saldo sudah terpotong, hubungi Admin Toko lewat tombol WhatsApp di bawah.'
+              : lastAdviceOutcome === 'throttled'
+                ? 'Baru saja dicek — pembayaran belum masuk. Tunggu beberapa detik lalu coba lagi.'
+                : payment.manual_transfer
+                  ? 'Transfer manual belum dikonfirmasi admin. Kirim bukti transfer lewat WhatsApp bila sudah membayar.'
+                  : 'Pembayaran belum masuk. Jika baru saja membayar, tunggu beberapa detik lalu cek lagi.';
+        }
         errorEl.hidden = true;
         errorEl.textContent = '';
         render();
@@ -909,7 +928,7 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
       retryPaymentBtn.disabled = true;
       retryPaymentBtn.textContent = 'Membuat instruksi baru...';
       try {
-        await refreshStatus(true);
+        await refreshStatus({ retryPayment: true });
       } finally {
         retryPaymentBtn.disabled = false;
         retryPaymentBtn.textContent = 'Buat Ulang Instruksi Pembayaran';
@@ -919,13 +938,25 @@ const defaultWaHref = supportWhatsapp ? `https://wa.me/${supportWhatsapp}?text=$
     render();
     refreshStatus().then((done) => {
       if (done || isPreview) return;
-      const interval = window.setInterval(async () => {
-        if (document.visibilityState !== 'visible') return;
-        // A dead instruction has nothing to poll for; the retry button is the
-        // way forward, and it resumes polling by changing the status.
-        if (['failed', 'expired'].includes(currentStatus)) return;
-        if (await refreshStatus()) window.clearInterval(interval);
-      }, 60_000);
+      let fastChecks = 0;
+      const MAX_FAST_CHECKS = 40; // ~10 minutes at 15s intervals while tab is visible
+      let timer: number | undefined;
+      const schedule = () => {
+        const useFastAdvice = !payment.manual_transfer && fastChecks < MAX_FAST_CHECKS && lastAdviceOutcome !== 'unproven';
+        timer = window.setTimeout(async () => {
+          if (document.visibilityState === 'visible' && !['failed', 'expired'].includes(currentStatus)) {
+            const shouldCheckProvider = !payment.manual_transfer && fastChecks < MAX_FAST_CHECKS && lastAdviceOutcome !== 'unproven';
+            if (shouldCheckProvider) fastChecks += 1;
+            const finished = await refreshStatus({ checkPayment: shouldCheckProvider });
+            if (finished) return;
+          }
+          schedule();
+        }, useFastAdvice ? 15_000 : 60_000);
+      };
+      schedule();
+      window.addEventListener('beforeunload', () => {
+        if (timer !== undefined) window.clearTimeout(timer);
+      });
     });
   </script>
 </BaseLayout>

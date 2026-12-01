@@ -177,6 +177,7 @@ test("owner personal profile + superadmin read-only store inspection end to end"
 
   await signInPlatform(platPage, ownerEmail, ownerPass, ownerSecret);
   await platPage.goto(`${PLATFORM}/platform/tenants/${tenantId}`);
+  await platPage.waitForFunction(() => [...document.querySelectorAll("astro-island")].every((el) => !el.hasAttribute("ssr")));
   await expect(platPage.getByText("Ongki Ardiansyah")).toBeVisible();
   await expect(platPage.getByText("Laki-laki")).toBeVisible();
   await expect(platPage.getByText("Malang, 12 Mei 1994")).toBeVisible();
