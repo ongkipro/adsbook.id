@@ -204,7 +204,7 @@ export function AppSidebar({
           <div className="rounded-lg border border-slate-200/80 bg-white px-2 py-1.5">
             <div className="flex items-center justify-between gap-2 pb-1.5">
               <img src={BRAND_WORDMARK} alt="adsbook.id" width="88" height="14" className="h-[14px] w-auto shrink-0" />
-              <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-medium text-slate-600">
+              <span className="shrink-0 font-mono text-xs font-semibold text-blue-600">
                 v{CMS_VERSION.version}
               </span>
             </div>

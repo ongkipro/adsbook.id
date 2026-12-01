@@ -1,0 +1,25 @@
+---
+interface Props {
+  src: string;
+  alt: string;
+  caption: string;
+  width?: number;
+  height?: number;
+}
+const { src, alt, caption, width = 1200, height = 750 } = Astro.props;
+---
+
+<figure class="my-5 overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 p-2">
+  <img
+    src={src}
+    alt={alt}
+    width={width}
+    height={height}
+    loading="lazy"
+    decoding="async"
+    class="block h-auto w-full rounded-lg border border-slate-200/80 bg-white"
+  />
+  <figcaption class="px-1.5 pb-0.5 pt-2 text-xs leading-5 text-slate-500">
+    {caption}
+  </figcaption>
+</figure>

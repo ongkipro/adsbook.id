@@ -193,7 +193,7 @@ under both headings wherever they are named; which database a statement meant is
 | `/admin/products` | GET | admin session | owner, admin, advertiser | `src/pages/admin/products.astro` | `tenant-database` | `product_variants` `products` | — | `platform/two-tenants.test.ts` |
 | `/admin/products/edit` | GET | admin session | owner, admin, advertiser | `src/pages/admin/products/edit.astro` | — | — | — | — |
 | `/admin/products/new` | GET | admin session | owner, admin, advertiser | `src/pages/admin/products/new.astro` | `setup-checklist` `tenant-database` | `stores` | `tenant_hosts` | `lib/setup-checklist.test.ts` `platform/platform-site.test.ts` `platform/two-tenants.test.ts` |
-| `/admin/profile` | GET | admin session | owner, admin, advertiser, customer_service | `src/pages/admin/profile.astro` | `admin-credentials` `env` `platform/owner-profile` `seller-two-step` `tenant-database` | `admin_credentials` `admin_login_challenges` `admin_sessions` | `tenants` | `lib/admin-bootstrap.test.ts` `lib/admin-credentials.test.ts` `lib/env.test.ts` `lib/seller-two-step.test.ts` `platform/owner-identity.test.ts` `platform/owner-profile-and-inspect.test.ts` `platform/password.test.ts` `platform/two-tenants.test.ts` |
+| `/admin/profile` | GET | admin session | owner, admin, advertiser, customer_service | `src/pages/admin/profile.astro` | `admin-credentials` `billing-badge` `env` `platform/owner-profile` `seller-two-step` `tenant-database` | `admin_credentials` `admin_login_challenges` `admin_sessions` | `tenants` | `lib/admin-bootstrap.test.ts` `lib/admin-credentials.test.ts` `lib/billing-badge.test.ts` `lib/env.test.ts` `lib/seller-two-step.test.ts` `platform/owner-identity.test.ts` `platform/owner-profile-and-inspect.test.ts` `platform/password.test.ts` `platform/two-tenants.test.ts` |
 | `/admin/settings` | GET | admin session | owner, admin | `src/pages/admin/settings.astro` | — | — | — | — |
 | `/admin/settings/access` | GET | admin session | owner | `src/pages/admin/settings/access.astro` | — | — | — | — |
 | `/admin/settings/crm` | GET | admin session | owner, admin | `src/pages/admin/settings/crm.astro` | — | — | — | — |
@@ -321,7 +321,7 @@ under both headings wherever they are named; which database a statement meant is
 
 ## Modules
 
-216 modules under `src/lib` and `src/platform`; 9 that no test imports.
+217 modules under `src/lib` and `src/platform`; 9 that no test imports.
 `tests` counts a module's sibling test and every test file importing it directly.
 `used by` lists routes importing the module directly — a module used by nothing
 is either transitive (imported by another lib) or dead, and only reading tells which.
@@ -343,6 +343,7 @@ is either transitive (imported by another lib) or dead, and only reading tells w
 | `auth` | 17 | — | — | 14 | `/` `/api/handoff` `/hello` `/admin/dashboard` `/api/admin/access` `/api/admin/analytics` `/api/admin/logout` `/api/admin/profile` `/api/admin/profile/two-step` |
 | `autolaris-client` | 20 | — | — | 4 | `/api/order-status` `/api/payment-methods` `/api/admin/settings` |
 | `autolaris-payment` | 23 | `autolaris_callbacks` `order_items` `orders` `payment_transaction_attempts` `payment_transactions` `product_variants` `products` `stores` `warehouses` | — | 2 | `/api/meta-event` `/api/order-status` `/api/submit-order` `/api/v1/checkout` `/api/v1/tracking/events` `/api/admin/abandoned-orders` `/api/admin/orders/[id]` |
+| `billing-badge` | 3 | — | — | 1 | `/admin/profile` |
 | `brand-assets` | 7 | — | — | **none** | `/thanks` `/api/handoff` `/hello` `/pemulihan` `/admin/settings/store` `/platform/login` `/platform/reset-password` |
 | `bundled-migrations` | 1 | — | — | **none** | — |
 | `capi-outbox` | 20 | `capi_event_outbox` | — | 2 | `/api/meta-event` `/api/v1/tracking/events` `/api/admin/ads` |

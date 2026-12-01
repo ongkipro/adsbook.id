@@ -3,6 +3,7 @@
 // read from the modules that enforce them, so the book cannot drift from the
 // API: a new operation without a sentence here fails `npm run check`.
 import DocsCode from './DocsCode.astro';
+import DocsDiagram from './DocsDiagram.astro';
 import type { DocsChapterSlug } from './chapters';
 import { HEADLESS_OPERATIONS, type HeadlessOperation } from '../../../lib/headless-api';
 import { OPS_OPERATIONS, type OpsOperation } from '../../../lib/ops-api';
@@ -95,6 +96,10 @@ const method = (value: string) => value === 'GET' ? 'bg-blue-50 text-blue-700 ri
         </tbody>
       </table>
     </div>
+    <DocsDiagram
+      kind="integration-doors"
+      caption="Tiga pintu integrasi memakai sistem API key yang sama di Pengaturan › Headless API, tetapi dibatasi oleh scope dan asal pemanggil (browser allowlist vs server-only)."
+    />
     <h3>Yang tetap dipegang toko</h3>
     <ul>
       <li>Harga, stok, berat, dan identitas produk selalu dibaca dari database toko. Nilai yang dikirim pemanggil tidak pernah menjadi dasar harga.</li>

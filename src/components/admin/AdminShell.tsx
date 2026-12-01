@@ -18,13 +18,18 @@ import {
 } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
 import {
+  AlertTriangle,
   ArrowUpRight,
   ChevronRight,
+  Crown,
   BookOpen,
   History,
   Menu,
   Search,
+  Sparkles,
 } from "lucide-react";
+import { billingPlanMeta, type BillingPlanTone } from "@/lib/billing-badge";
+import type { BillingState } from "@/platform/billing";
 import { AppSidebar } from "./AppSidebar";
 // Loaded when opened, not with every admin page.
 const ChangelogModal = React.lazy(() => import("./ChangelogModal").then((module) => ({ default: module.ChangelogModal })));
@@ -65,7 +70,17 @@ interface AdminShellProps {
   wideLayoutDefault?: boolean;
   /** DIGITAL-PRODUCTS-SPEC §4.1: a digital store's menu has nothing that ships. */
   catalogMode?: CatalogMode;
+  billingState?: BillingState;
+  subscriptionEndsAt?: string;
+  graceEndsAt?: string;
 }
+
+const PLAN_PILL_STYLES: Record<BillingPlanTone, string> = {
+  pro: "border-blue-200 bg-blue-50/90 text-blue-700 hover:bg-blue-100/80",
+  preview: "border-slate-200 bg-slate-100/90 text-slate-700 hover:bg-slate-200/70",
+  grace: "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100/80",
+  expired: "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/80",
+};
 
 export function AdminShell({
   children,
@@ -83,6 +98,9 @@ export function AdminShell({
   sidebarDefaultOpen = true,
   wideLayoutDefault = false,
   catalogMode = "hybrid",
+  billingState,
+  subscriptionEndsAt,
+  graceEndsAt,
 }: AdminShellProps) {
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -133,6 +151,10 @@ export function AdminShell({
                     activeMenu === "profile" ? "bg-slate-100 text-slate-900" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`;
   const docsHref = !mustChangePassword && (adminRole === "owner" || adminRole === "admin") ? "/admin/docs" : undefined;
+  const planMeta = !mustChangePassword && (adminRole === "owner" || adminRole === "admin")
+    ? billingPlanMeta(billingState, subscriptionEndsAt, graceEndsAt)
+    : null;
+  const onBillingPage = currentPath === "/admin/billing" || currentPath.startsWith("/admin/billing?");
   const searchItems = mustChangePassword ? [] : getSearchableNavItems(adminRole, catalogMode);
   const allItems = groups.flatMap((group) => group.items);
   const crumbs = mustChangePassword ? [{ label: title }] : adminBreadcrumb(groups, activeMenu, currentPath, title);
@@ -234,7 +256,7 @@ export function AdminShell({
               {!mustChangePassword && <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="group mx-2 hidden h-9 min-w-0 flex-[0_1_16rem] items-center xl:flex-[0_1_22rem] gap-2.5 rounded-lg bg-slate-100/80 px-3 text-left text-sm text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 md:flex xl:mx-4"
+                className="group mx-2 hidden h-9 min-w-0 flex-[0_1_15rem] items-center xl:flex-[0_1_17rem] 2xl:flex-[0_1_22rem] gap-2.5 rounded-lg bg-slate-100/80 px-3 text-left text-sm text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 md:flex 2xl:mx-4"
               >
                 <Search className="size-4 text-slate-500 transition-colors group-hover:text-slate-700" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate">Cari halaman atau tugas…</span>
@@ -252,6 +274,32 @@ export function AdminShell({
                 >
                   <Search className="size-[18px]" aria-hidden="true" />
                 </button>}
+                {planMeta && (
+                  <a
+                    id="headerPlanBadge"
+                    href="/admin/billing"
+                    title={planMeta.title}
+                    aria-label={planMeta.title}
+                    aria-current={onBillingPage ? "page" : undefined}
+                    className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-semibold tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:h-8 sm:gap-1.5 sm:px-2.5 ${PLAN_PILL_STYLES[planMeta.tone]} ${onBillingPage ? "ring-2 ring-blue-600/20" : ""}`}
+                  >
+                    {planMeta.tone === "pro" || planMeta.tone === "grace" ? (
+                      <Crown className="size-3.5 shrink-0" aria-hidden="true" />
+                    ) : planMeta.tone === "expired" ? (
+                      <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    {planMeta.compactLabel === planMeta.label ? (
+                      <span>{planMeta.label}</span>
+                    ) : (
+                      <>
+                        <span className="sm:hidden">{planMeta.compactLabel}</span>
+                        <span className="hidden sm:inline">{planMeta.label}</span>
+                      </>
+                    )}
+                  </a>
+                )}
                 {!mustChangePassword && <a href="/" target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", className: "hidden h-9 gap-1 font-normal text-slate-600 xl:inline-flex" })}>
                   Lihat storefront <ArrowUpRight className="size-3.5" aria-hidden="true" />
                 </a>}
@@ -279,6 +327,9 @@ export function AdminShell({
                       profileHref={profileNavItem.href}
                       profileLabel={mustChangePassword ? "Keamanan akun" : "Profil & keamanan"}
                       showSettings={!mustChangePassword && allItems.some((item) => item.id === "settings")}
+                      billingHref={planMeta ? "/admin/billing" : undefined}
+                      billingLabel={planMeta?.compactLabel}
+                      billingTone={planMeta?.tone}
                       showStorefront={!mustChangePassword}
                       docsHref={docsHref}
                       logoutLabel={readOnlyInspect ? "Keluar mode pantau" : "Keluar"}

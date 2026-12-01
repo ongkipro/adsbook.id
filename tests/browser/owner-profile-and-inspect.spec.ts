@@ -79,6 +79,9 @@ test("owner personal profile + superadmin read-only store inspection end to end"
   await expect(sellerPage.locator("#ownerBirthPlace")).toHaveValue("Malang");
   await expect(sellerPage.locator("#ownerBirthDate")).toHaveValue("1994-05-12");
   await expect(sellerPage.locator("#ownerWhatsapp")).toHaveValue("6281234567890");
+  await expect(sellerPage.locator("#headerPlanBadge")).toBeVisible();
+  await expect(sellerPage.locator("#langganan-toko")).toBeVisible();
+  await expect(sellerPage.locator("#langganan-toko a[href='/admin/billing']")).toBeVisible();
 
   for (const width of [1366, 390]) {
     await sellerPage.setViewportSize({ width, height: 900 });

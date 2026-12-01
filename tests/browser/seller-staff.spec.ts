@@ -67,6 +67,9 @@ test("seller staff: added in the dashboard, signs in at /masuk by username into 
   await staffPage.waitForURL(`${store}/admin/dashboard`, { timeout: 30_000 });
 
   // Access matches the role: CS pages open, owner-only and ads pages do not, nor their APIs, nor another store.
+  await expect(staffPage.locator("#headerPlanBadge")).toHaveCount(0);
+  await staffPage.goto(`${store}/admin/profile`);
+  await expect(staffPage.locator("#langganan-toko")).toHaveCount(0);
   await staffPage.goto(`${store}/admin/orders`);
   await expect(staffPage).toHaveURL(`${store}/admin/orders`);
   for (const path of ["/admin/settings/access", "/admin/products", "/admin/billing"]) {

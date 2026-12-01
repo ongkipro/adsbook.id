@@ -42,7 +42,7 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
     changes: [
       {
         title: "Tampilan Seller Admin lebih rapi dan opsi Layar lebar",
-        description: "Navigasi atas dilengkapi breadcrumb otomatis, satu judul per halaman, tabel seragam dengan tab status langsung di dalam daftar, serta sakelar Layar lebar di bagian bawah sidebar untuk monitor besar.",
+        description: "Navigasi atas dilengkapi breadcrumb otomatis, satu judul per halaman, tabel seragam dengan tab status langsung di dalam daftar, serta sakelar Layar lebar di menu akun kanan atas untuk monitor besar.",
       },
       {
         title: "Pengiriman Mengantar real-time dan pilihan ekspedisi luar",
@@ -63,6 +63,10 @@ const CHANGELOG_RELEASES: ChangelogRelease[] = [
       {
         title: "Profil Pemilik, keamanan 2FA, dan tagihan langganan transparan",
         description: "Owner kini memiliki kartu Profil pemilik di menu Profil serta opsi verifikasi 2 langkah untuk keamanan akun. Tagihan langganan (mulai Rp149.000/bulan, belum termasuk PPN 11%) kini menanggung biaya payment gateway sehingga total bayar sama di QRIS maupun Virtual Account.",
+      },
+      {
+        title: "Status paket Preview/PRO di header dan Panduan bergambar",
+        description: "Owner dan admin kini bisa melihat status langganan langsung dari tombol di header atas, menu akun, serta kartu ringkasan di Profil. Buku Panduan dilengkapi tangkapan layar asli Seller Admin dan diagram alur pesanan, sinyal iklan, serta integrasi.",
       },
     ],
   },
@@ -152,7 +156,7 @@ export function ChangelogModal({ open, onOpenChange }: ChangelogModalProps) {
             <DialogTitle className="text-base font-semibold text-slate-950">
               New Update
             </DialogTitle>
-            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs font-medium text-slate-600">
+            <span className="font-mono text-xs font-semibold text-blue-600">
               v{CMS_VERSION.version}
             </span>
           </div>

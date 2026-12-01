@@ -69,10 +69,13 @@ for (const width of [390, 1280]) {
     expect(refusal.code).toBe("SUBSCRIPTION_REQUIRED");
     expect(refusal.buyer_message).toBe("Toko ini belum menerima pesanan. Silakan hubungi penjual atau coba lagi nanti.");
 
-    // The owner sees the banner on every admin page and reaches billing from it.
+    // The owner sees the banner on every admin page and the clickable header plan badge.
     await signIn(page, base, slug);
+    await expect(page.locator("#headerPlanBadge")).toBeVisible();
+    await expect(page.locator("#headerPlanBadge")).toContainText("Preview");
+    await expect(page.locator("#headerPlanBadge")).toHaveAttribute("href", "/admin/billing");
     await expect(page.locator("#billingNotice")).toContainText("Mode Preview.");
-    await page.locator("#billingNotice").getByRole("link", { name: "Aktifkan langganan" }).click();
+    await page.locator("#headerPlanBadge").click();
     await expect(page).toHaveURL(`${base}/admin/billing`);
     await expect(page.getByText("Mode Preview", { exact: true })).toBeVisible();
     for (const price of ["Rp149.000", "Rp399.000", "Rp759.000", "Rp1.490.000"]) await expect(page.getByText(price, { exact: true }).first()).toBeVisible();
@@ -111,6 +114,7 @@ for (const width of [390, 1280]) {
     await expect(page.getByText("Aktif", { exact: true }).first()).toBeVisible();
     await page.reload();
     await expect(page.locator("#billingNotice")).toHaveCount(0);
+    await expect(page.locator("#headerPlanBadge")).toContainText("PRO");
 
     // Live: the storefront banner is gone and it may be indexed again.
     const live = await page.goto(`${base}/`);
@@ -124,9 +128,10 @@ for (const width of [390, 1280]) {
     const fresh = await browser.newContext({ viewport: { width, height: 900 } });
     const ownerPage = await fresh.newPage();
     await signIn(ownerPage, base, slug);
+    await expect(ownerPage.locator("#headerPlanBadge")).toContainText("Berakhir");
     await expect(ownerPage.locator("#billingNotice")).toContainText("Langganan berakhir.");
     await ownerPage.goto(`${base}/admin/billing`);
-    await expect(ownerPage.getByText("Berakhir", { exact: true })).toBeVisible();
+    await expect(ownerPage.locator("section[aria-labelledby='billingStateTitle']").getByText("Berakhir", { exact: true })).toBeVisible();
     await ownerPage.getByText("1 Bulan", { exact: true }).click();
     await ownerPage.getByLabel(/Virtual Account BCA/).check();
     await ownerPage.getByRole("button", { name: "Bayar Rp165.390" }).click();

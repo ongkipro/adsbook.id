@@ -25,6 +25,8 @@ const inspectorEmail = Astro.locals.admin?.inspectorEmail ?? Astro.locals.admin?
 // PR-26: the demo store never pays, so it never carries a subscription notice.
 const isDemo = Boolean(Astro.locals.tenantContext?.isDemo);
 const billingState = isDemo ? undefined : Astro.locals.billing?.state;
+const subscriptionEndsAt = isDemo ? undefined : Astro.locals.tenantContext?.subscriptionEndsAt ?? undefined;
+const graceEndsAt = isDemo ? undefined : Astro.locals.tenantContext?.graceEndsAt ?? undefined;
 const canPay = adminRole === 'owner' || adminRole === 'admin';
 const billingNotice =
   billingState === 'preview'
@@ -92,6 +94,9 @@ const browserUnsupported = lacksFetchMetadata(Astro.request.headers);
       sidebarDefaultOpen={sidebarDefaultOpen}
       wideLayoutDefault={wideLayoutDefault}
       catalogMode={Astro.locals.tenant.catalogMode}
+      billingState={billingState}
+      subscriptionEndsAt={subscriptionEndsAt}
+      graceEndsAt={graceEndsAt}
     >
       {isReadOnlyInspect && (
         <div

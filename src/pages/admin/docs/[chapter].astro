@@ -6,8 +6,8 @@ import { DOCS_CHAPTERS, DOCS_PARTS } from '../../../components/admin/docs/chapte
 import { BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
 export const prerender = false;
 
-// The Docs book: one chapter per page, a table of contents beside it, and the
-// previous/next chapter under it. Text only (see chapters.ts).
+// The Panduan book: one chapter per page, a table of contents beside it, and the
+// previous/next chapter under it. Visual figures live in DocsFigure / DocsDiagram.
 const index = DOCS_CHAPTERS.findIndex((chapter) => chapter.slug === Astro.params.chapter);
 if (index < 0) return Astro.redirect('/admin/docs/mulai', 302);
 const chapter = DOCS_CHAPTERS[index];

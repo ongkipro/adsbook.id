@@ -25,10 +25,17 @@ for (const width of [1366, 390]) {
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => { if (message.type() === "error" && /Base UI error/.test(message.text())) errors.push(message.text()); });
 
-    // Account menu: who is signed in, links, New Update, Keluar.
+    // Header plan badge fits without horizontal overflow and opens Langganan.
+    await expect(page.locator("#headerPlanBadge")).toBeVisible();
+    await expect(page.locator("#headerPlanBadge")).toHaveAttribute("href", "/admin/billing");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `topbar at ${width}px must not overflow`).toBeLessThanOrEqual(0);
+
+    // Account menu: who is signed in, links, Langganan, New Update, Keluar.
     await page.getByRole("button", { name: /^Menu akun/ }).click();
     const account = page.getByRole("menu");
     await expect(account.getByRole("menuitem", { name: /Profil & keamanan/ })).toBeVisible();
+    await expect(account.getByRole("menuitem", { name: /Langganan/ })).toBeVisible();
     await expect(account.getByRole("menuitem", { name: "Keluar" })).toBeVisible();
     await account.getByRole("menuitem", { name: /New Update/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -312,4 +319,38 @@ test("the WhatsApp CRM chips read in full in the orders table", async ({ page })
   });
   expect(fit.scrolls, "the orders table fits 1366 without scrolling").toBe(false);
   expect(fit.overlap, "the Aksi column covers no CRM chip").toBeLessThanOrEqual(0);
+});
+
+test("Panduan chapters render screenshots and workflow diagrams cleanly at 1366 and 390", async ({ page }) => {
+  await signIn(page);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 860 });
+    for (const slug of ["mulai", "pesanan", "pengiriman", "pembayaran", "katalog", "iklan-analitik", "pengaturan", "integrasi"]) {
+      await page.goto(`${STORE}/admin/docs/${slug}`);
+      await page.waitForFunction(() => [...document.querySelectorAll("astro-island")].every((el) => !el.hasAttribute("ssr")));
+      const imgs = page.locator(".docs-prose figure img");
+      const count = await imgs.count();
+      for (let i = 0; i < count; i += 1) {
+        const img = imgs.nth(i);
+        await img.scrollIntoViewIfNeeded();
+        await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+      }
+      const svgs = page.locator('.docs-prose figure svg[role="img"]');
+      const svgCount = await svgs.count();
+      for (let i = 0; i < svgCount; i += 1) {
+        const box = await svgs.nth(i).boundingBox();
+        expect(box && box.width > 100 && box.height > 40, `${slug} SVG diagram rendered`).toBe(true);
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `/admin/docs/${slug} at ${width}px must not overflow`).toBeLessThanOrEqual(0);
+      if (slug === "mulai") {
+        await page.locator('.docs-prose figure svg[role="img"]').first().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `test-results/docs-mulai-${width}.png` });
+      }
+    }
+  }
+  expect(errors).toEqual([]);
 });

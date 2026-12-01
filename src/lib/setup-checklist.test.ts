@@ -123,4 +123,10 @@ test("the admin guide names every checklist step label and none of the single-te
   for (const stale of ["/install", "token instalasi", "file Astro di repository", "opsional: pembayaran non-COD"]) {
     assert.ok(!guide.includes(stale), `guide still says ${stale}`);
   }
+  const images = [...guide.matchAll(/src="(\/images\/guide\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(images.length >= 9, "guide embeds its Seller Admin screenshots");
+  for (const src of images) {
+    const fileUrl = new URL(`../../public${src}`, import.meta.url);
+    assert.ok(readFileSync(fileUrl).byteLength > 1000, `guide image exists and is non-empty: ${src}`);
+  }
 });
