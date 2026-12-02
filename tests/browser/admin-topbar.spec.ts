@@ -25,9 +25,9 @@ for (const width of [1366, 390]) {
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => { if (message.type() === "error" && /Base UI error/.test(message.text())) errors.push(message.text()); });
 
-    // Header plan badge fits without horizontal overflow and opens Langganan.
-    await expect(page.locator("#headerPlanBadge")).toBeVisible();
-    await expect(page.locator("#headerPlanBadge")).toHaveAttribute("href", "/admin/billing");
+    // The plan rides on the account button (a dot on a phone, a chip from lg); no separate plan link.
+    await expect(page.locator(width >= 1024 ? "[data-account-plan-chip]" : "[data-account-plan]")).toBeVisible();
+    await expect(page.locator("#headerPlanBadge")).toHaveCount(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `topbar at ${width}px must not overflow`).toBeLessThanOrEqual(0);
 

@@ -583,8 +583,17 @@ export function AnalyticsDashboard({
 
   const attentionCard = showAttention && (
     <Card id="action-needed" aria-labelledby="attention-heading" className="order-first min-w-0 scroll-mt-20 gap-0 border-slate-200 py-0 shadow-none xl:order-none">
-      <CardHeader className="flex flex-row items-center justify-between border-b border-slate-100 px-4 py-3">
-        <CardTitle as="h3" id="attention-heading" className="text-sm font-semibold text-slate-950 md:text-base">Action needed</CardTitle>
+      <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <CardTitle as="h3" id="attention-heading" className="text-sm font-semibold text-slate-950 md:text-base">Action needed</CardTitle>
+          {/* The overdue total belongs to the queues it counts, not to the period toolbar. */}
+          {staleTotal > 0 && (
+            <span data-attention-stale className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium tabular-nums text-rose-700" title="Antrean yang menunggu lebih dari 24 jam">
+              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              {staleTotal} &gt;24 jam
+            </span>
+          )}
+        </div>
         {attention && <RelativeTime at={attention.at} />}
       </CardHeader>
       <CardContent className="p-2">
@@ -610,12 +619,12 @@ export function AnalyticsDashboard({
                   title={item.hint}
                   className="group flex min-h-11 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 md:min-h-10"
                 >
-                  <span className="min-w-0 flex-1 truncate text-slate-800">{item.label}</span>
-                  {(item.stale ?? 0) > 0 && (
-                    <span className="shrink-0 rounded-full bg-rose-50 px-1.5 py-0.5 text-xs font-medium tabular-nums text-rose-700" title="Menunggu lebih dari 24 jam">
-                      {item.stale} &gt;24j
-                    </span>
-                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-slate-800">{item.label}</span>
+                    {(item.stale ?? 0) > 0 && (
+                      <span className="block text-xs tabular-nums text-rose-700">{item.stale} menunggu &gt;24 jam</span>
+                    )}
+                  </span>
                   <span className={`w-10 shrink-0 text-right text-base font-semibold tabular-nums ${toneClass[item.tone]}`}>
                     {item.count.toLocaleString("id-ID")}{attention.capped && CAPPED_KEYS.has(item.key) ? "+" : ""}
                   </span>
@@ -675,52 +684,45 @@ export function AnalyticsDashboard({
 
   return (
     <div className="space-y-4">
-      {/* One toolbar: the period, what it is compared with, refresh, and stale shortcut. */}
-      <section className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" aria-label="Date range dan pembanding">
-        <AdminDateRangeFilter
-          value={dateSelection}
-          onChange={setDateSelection}
-          disabled={loading || refreshing}
-          hiddenPresets={DASHBOARD_HIDDEN_PRESETS}
-          maxCustomRangeDays={DASHBOARD_MAX_RANGE_DAYS}
-          className="w-full sm:w-56"
-        />
-        <div className="flex gap-2">
-          <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
-            <FilterSelect
-              id="dashboard-compare"
-              icon={GitCompareArrows}
-              ariaLabel="Pembanding"
-              value={compare}
-              onValueChange={setCompare}
-              disabled={loading || refreshing}
-              options={(Object.keys(COMPARE_LABELS) as DashboardCompareChoice[]).map((value) => ({ value, label: COMPARE_LABELS[value] }))}
-            />
+      {/* One toolbar: the period, what it is compared with, and refresh; the caption reads under it. */}
+      <section className="space-y-1.5" aria-label="Date range dan pembanding">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <AdminDateRangeFilter
+            value={dateSelection}
+            onChange={setDateSelection}
+            disabled={loading || refreshing}
+            hiddenPresets={DASHBOARD_HIDDEN_PRESETS}
+            maxCustomRangeDays={DASHBOARD_MAX_RANGE_DAYS}
+            className="w-full sm:w-56"
+          />
+          <div className="flex gap-2">
+            <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
+              <FilterSelect
+                id="dashboard-compare"
+                icon={GitCompareArrows}
+                ariaLabel="Pembanding"
+                value={compare}
+                onValueChange={setCompare}
+                disabled={loading || refreshing}
+                options={(Object.keys(COMPARE_LABELS) as DashboardCompareChoice[]).map((value) => ({ value, label: COMPARE_LABELS[value] }))}
+              />
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => {
+                void loadAnalytics(dateSelection, compare);
+                void loadAttention();
+              }}
+              disabled={refreshing}
+              aria-label="Perbarui dashboard"
+              aria-busy={refreshing}
+              className="shrink-0"
+            >
+              <RefreshCw className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            onClick={() => {
-              void loadAnalytics(dateSelection, compare);
-              void loadAttention();
-            }}
-            disabled={refreshing}
-            aria-label="Perbarui dashboard"
-            aria-busy={refreshing}
-            className="shrink-0"
-          >
-            <RefreshCw className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
-          </Button>
         </div>
-        {compareCaption && <p className="text-xs text-slate-500 sm:ml-1">{compareCaption}</p>}
-        {showAttention && staleTotal > 0 && (
-          <a
-            href="#action-needed"
-            className="inline-flex min-h-8 items-center gap-1.5 self-start rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100 sm:ml-auto"
-          >
-            <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="tabular-nums">{staleTotal} antrean &gt;24 jam</span>
-          </a>
-        )}
+        {compareCaption && <p className="text-xs text-slate-500">{compareCaption}</p>}
       </section>
 
       {error && (

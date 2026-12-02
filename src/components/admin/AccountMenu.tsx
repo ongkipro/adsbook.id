@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ArrowUpRight, BookOpen, Crown, History, LogOut, Settings, Store, UserRound } from "lucide-react";
 import type { BillingPlanTone } from "@/lib/billing-badge";
-import { AccountFace } from "./AccountButton";
+import { AccountFace, accountButtonLabel, type AccountPlan } from "./AccountButton";
 
 const MENU_PLAN_TONE: Record<BillingPlanTone, string> = {
   pro: "text-blue-600",
@@ -35,8 +35,7 @@ export function AccountMenu({
   profileLabel,
   showSettings,
   billingHref,
-  billingLabel,
-  billingTone,
+  plan,
   showStorefront,
   docsHref,
   logoutLabel = "Keluar",
@@ -53,8 +52,8 @@ export function AccountMenu({
   profileLabel: string;
   showSettings: boolean;
   billingHref?: string;
-  billingLabel?: string;
-  billingTone?: BillingPlanTone;
+  /** The store's plan; the trigger shows it and Langganan names it. */
+  plan?: AccountPlan | null;
   showStorefront: boolean;
   docsHref?: string;
   logoutLabel?: string;
@@ -63,8 +62,8 @@ export function AccountMenu({
 }) {
   return (
     <DropdownMenu defaultOpen={defaultOpen}>
-      <DropdownMenuTrigger className={triggerClassName} aria-label={`Menu akun (${roleLabel})`}>
-        <AccountFace label={roleLabel} showLabel={showRoleLabel} />
+      <DropdownMenuTrigger className={triggerClassName} aria-label={accountButtonLabel(roleLabel, plan)}>
+        <AccountFace label={roleLabel} showLabel={showRoleLabel} plan={plan} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="w-60">
         <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
@@ -92,9 +91,9 @@ export function AccountMenu({
             <DropdownMenuItem render={<a href={billingHref} />}>
                 <Crown aria-hidden="true" />
                 Langganan
-                {billingLabel && (
-                  <span className={`ml-auto text-xs font-semibold ${billingTone ? MENU_PLAN_TONE[billingTone] : "text-slate-500"}`}>
-                    {billingLabel}
+                {plan && (
+                  <span data-menu-plan={plan.tone} className={`ml-auto text-xs font-semibold ${MENU_PLAN_TONE[plan.tone]}`}>
+                    {plan.label}
                   </span>
                 )}
               </DropdownMenuItem>

@@ -17,7 +17,7 @@ export type BillingPlanMeta = {
   detail: string;
   /** Action label on the `/admin/profile` card button. */
   ctaLabel: string;
-  /** Accessible title/tooltip on the header pill. */
+  /** One sentence with the end date, for a tooltip or a link's name. */
   title: string;
 };
 
@@ -113,8 +113,8 @@ export const DASHBOARD_RENEWAL_WINDOW_DAYS = 14;
 /**
  * Whether the Dashboard shows the renewal card. A store that must pay (Preview,
  * grace, expired) always sees it; a paid store only in its last
- * DASHBOARD_RENEWAL_WINDOW_DAYS days. Outside that window the header plan pill
- * and /admin/billing stay one tap away, and the card would only push the day's
+ * DASHBOARD_RENEWAL_WINDOW_DAYS days. Outside that window the account menu's
+ * Langganan keeps /admin/billing close, and the card would only push the day's
  * figures below the fold on a phone. An unreadable end date shows it, so
  * renewal is never hidden by bad data.
  */
