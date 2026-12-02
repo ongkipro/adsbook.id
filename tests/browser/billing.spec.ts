@@ -20,14 +20,22 @@ function seedPreviewStore(slug: string) {
 }
 
 /** Moves the store past its grace on the local control plane (the clock is the only lever). */
-function lapse(slug: string) {
+function updateTenantSql(command: string) {
   const result = spawnSync(
     "npx",
     ["--no-install", "wrangler", "d1", "execute", "PLATFORM_DB", "--local", "-c", "dist/server/wrangler.dev-local.json", "--persist-to", ".wrangler/browser-test-state",
-      "--command", `UPDATE tenants SET subscription_ends_at = '2026-01-01T00:00:00.000Z', grace_ends_at = '2026-01-03T00:00:00.000Z', cache_version = cache_version + 1 WHERE slug = '${slug}'`],
+      "--command", command],
     { encoding: "utf8", timeout: 60_000, env: { ...process.env, CLOUDFLARE_API_TOKEN: "", CF_API_TOKEN: "" } },
   );
-  if (result.status !== 0) throw new Error(`lapse failed: ${result.stderr}`);
+  if (result.status !== 0) throw new Error(`d1 execute failed: ${result.stderr}`);
+}
+
+function lapse(slug: string) {
+  updateTenantSql(`UPDATE tenants SET subscription_ends_at = '2026-01-01T00:00:00.000Z', grace_ends_at = '2026-01-03T00:00:00.000Z', cache_version = cache_version + 1 WHERE slug = '${slug}'`);
+}
+
+function setDemo(slug: string, enabled: boolean) {
+  updateTenantSql(`UPDATE tenants SET is_demo = ${enabled ? 1 : 0}, cache_version = cache_version + 1 WHERE slug = '${slug}'`);
 }
 
 /** Pays the newest unpaid instruction at the stand-in, as a buyer's bank would. */
@@ -146,6 +154,36 @@ for (const width of [390, 1280]) {
     await expect(ownerPage.getByText("Aktif", { exact: true }).first()).toBeVisible();
     await expect(ownerPage.getByText("Lunas").first()).toBeVisible();
     await ownerPage.screenshot({ path: `test-results/billing-${width}-renewed.png`, fullPage: true });
+
+    // Demo store parity (1:1 like live PRO): shows PRO header pill, Profile Langganan card,
+    // and full interactive Langganan screen, while keeping mutations strictly locked (403 DEMO_STORE).
+    if (width === 1280) {
+      setDemo(slug, true);
+      try {
+        await ownerPage.goto(`${base}/admin/profile`);
+        await expect(ownerPage.locator("#demoNotice")).toBeVisible();
+        await expect(ownerPage.locator("#billingNotice")).toHaveCount(0);
+        await expect(ownerPage.locator("#headerPlanBadge")).toBeVisible();
+        await expect(ownerPage.locator("#headerPlanBadge")).toContainText("PRO");
+        await expect(ownerPage.locator("#langganan-toko")).toBeVisible();
+        await expect(ownerPage.locator("#langganan-toko")).toContainText("Paket Pro · Aktif");
+
+        await ownerPage.locator("#headerPlanBadge").click();
+        await expect(ownerPage).toHaveURL(new RegExp(`^${base}/admin/billing`));
+        await expect(ownerPage.locator("#demoBilling")).toBeVisible();
+        await expect(ownerPage.locator("#demoBilling")).toContainText("Aktif");
+        await expect(ownerPage.locator("#demoBilling")).toContainText("Toko contoh");
+        await ownerPage.getByText("1 Bulan", { exact: true }).click();
+        await expect(ownerPage.locator("#billingSummary")).toContainText("Rp165.390");
+        await expect(ownerPage.getByRole("button", { name: "Bayar Rp165.390" })).toBeDisabled();
+        const blocked = await ownerPage.request.post(`${base}/api/admin/billing`, { headers: { origin: base }, data: { cycle: "1m", channel: "QRIS" } });
+        expect(blocked.status()).toBe(403);
+        expect((await blocked.json()).code).toBe("DEMO_STORE");
+        await ownerPage.screenshot({ path: "test-results/demo-billing-1280.png", fullPage: true });
+      } finally {
+        setDemo(slug, false);
+      }
+    }
     await fresh.close();
   });
 }
