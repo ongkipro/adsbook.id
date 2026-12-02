@@ -713,7 +713,7 @@ export function ShippingOperations({
       </section>
 
       <section
-        className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 xl:grid-cols-5"
+        className="flex gap-2 overflow-x-auto overflow-y-hidden pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 xl:grid-cols-5"
         aria-label="Antrean operasional pengiriman"
         role="tablist"
       >

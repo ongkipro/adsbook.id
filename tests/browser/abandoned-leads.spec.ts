@@ -52,6 +52,18 @@ test("a lead's status is a coloured label that changes it, chips count the queue
   expect(await trigger.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
 
   const chips = page.locator("[data-lead-status-chips]");
+  // Paduka (2026-12-02): the status row is fixed. It may scroll sideways on a
+  // phone, and no wheel or finger moves it up or down.
+  const band = page.locator('[data-slot="data-table-tabs"]');
+  expect(
+    await band.evaluate((el) => {
+      const start = el.scrollTop;
+      el.scrollTop = 50;
+      const moved = el.scrollTop;
+      el.scrollTop = start;
+      return { moved, fits: el.scrollHeight <= el.clientHeight, overflowY: getComputedStyle(el).overflowY };
+    }),
+  ).toEqual({ moved: 0, fits: true, overflowY: "hidden" });
   const count = async (label: string) => Number((await chips.getByRole("tab", { name: new RegExp(`^${label}`) }).innerText()).match(/(\d+)\s*$/)?.[1] ?? NaN);
   const newBefore = await count("Belum dihubungi");
   const qualifiedBefore = await count("Berminat");

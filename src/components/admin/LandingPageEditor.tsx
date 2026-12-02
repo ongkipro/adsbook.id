@@ -686,7 +686,7 @@ export default function LandingPageEditor({ landingPageId }: Props) {
             </div>
 
             {sections.length > 0 && (
-              <nav aria-label="Navigasi section" className="flex max-w-[480px] mx-auto gap-1 overflow-x-auto pb-1">
+              <nav aria-label="Navigasi section" className="flex max-w-[480px] mx-auto gap-1 overflow-x-auto overflow-y-hidden pb-1">
                 {sections.map((section, index) => (
                   <Button key={section.id} type="button" variant={editingSectionId === section.id ? "secondary" : "outline"} size="sm" onClick={() => focusSection(section.id)} className="shrink-0 px-2">
                     {index + 1}

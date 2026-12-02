@@ -333,7 +333,7 @@ export default function LandingPageCatalog({ initialPages }: { initialPages?: La
         {/* Filter Sub-bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
           {/* Status Tabs Filter */}
-          <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-slate-100 p-1 text-xs font-medium">
+          <div className="flex max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden rounded-lg bg-slate-100 p-1 text-xs font-medium">
             <button
               type="button"
               onClick={() => setStatusFilter("all")}
