@@ -142,9 +142,9 @@ test("section rails, split pages, resi tracking, and sidebar tree menus work acr
   const railChecks = [
     { path: "/admin/expeditions", rail: "expeditions", ssrToken: "Daftar ekspedisi", shot: "v2-expeditions-1366.png", expectedSubMenus: 1 },
     { path: "/admin/expeditions/cod-policy", rail: "expeditions", ssrToken: "Kebijakan COD per provinsi", shot: "v2-expeditions-cod-1366.png", expectedSubMenus: 1 },
-    { path: "/admin/check", rail: "check", ssrToken: "Riwayat penerima (RTS)", shot: "v2-check-wa-1366.png", expectedSubMenus: 0 },
-    { path: "/admin/check/ongkir", rail: "check", ssrToken: "Cek ongkir", shot: "v2-check-ongkir-1366.png", expectedSubMenus: 0 },
-    { path: "/admin/check/resi", rail: "check", ssrToken: "Lacak pengiriman", shot: "v2-check-resi-1366.png", expectedSubMenus: 0 },
+    { path: "/admin/check", rail: "check", ssrToken: "Riwayat penerima (RTS)", shot: "v2-check-wa-1366.png", expectedSubMenus: 1 },
+    { path: "/admin/check/ongkir", rail: "check", ssrToken: "Cek ongkir", shot: "v2-check-ongkir-1366.png", expectedSubMenus: 1 },
+    { path: "/admin/check/resi", rail: "check", ssrToken: "Lacak pengiriman", shot: "v2-check-resi-1366.png", expectedSubMenus: 1 },
     { path: "/admin/payments", rail: "payments", ssrToken: "Konfigurasi checkout AutoLaris", shot: "v2-payments-methods-1366.png", expectedSubMenus: 0 },
     { path: "/admin/payments/channels", rail: "payments", ssrToken: "Channel AutoLaris", shot: "v2-payments-channels-1366.png", expectedSubMenus: 0 },
     { path: "/admin/payments/fees", rail: "payments", ssrToken: "Kebijakan biaya transaksi", shot: "v2-payments-fees-1366.png", expectedSubMenus: 0 },

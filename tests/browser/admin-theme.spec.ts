@@ -21,12 +21,9 @@ test("Tema: menu above Plugin, two cards, configure the homepage, all visible on
   await page.setViewportSize({ width: 1366, height: 900 });
   await signIn(page);
 
-  // The menu: Tema right above Plugin, among the sidebar's workspace links.
-  const hrefs = await page.locator('[data-sidebar="content"] [data-sidebar="menu-button"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  const tema = hrefs.indexOf("/admin/settings/theme");
-  expect(tema).toBeGreaterThanOrEqual(0);
-  expect(hrefs[tema + 1]).toBe("/admin/settings/plugins");
-
+  // The menu: Tema & tampilan lives inside Katalog's submenu (9-item sidebar v1.2.1).
+  await page.locator('[data-sidebar="content"] a[href="/admin/products"]').click();
+  await page.waitForURL(/\/admin\/products$/);
   await page.locator('[data-sidebar="content"] a[href="/admin/settings/theme"]').click();
   await page.waitForURL(/\/admin\/settings\/theme$/);
   const compact = page.locator('[data-theme-card="compact-market"]');
