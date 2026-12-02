@@ -9,7 +9,8 @@ import {
 
 // A key issued before the brand sweep is a live credential on a merchant's
 // storefront. These assert the migration off `cmsads_live_` did not invalidate it.
-const LEGACY_SECRET = "cmsads_live_9pQ2vX7tKmR4bN8sLdF1hJ0wYcZ3aE6uT5gI2oP4kQs";
+// Minted per run in the legacy shape: a fixture must never be a copied real key.
+const LEGACY_SECRET = generateApiKeySecret().replace("adsbook_live_", "cmsads_live_");
 
 test("a key issued under the legacy prefix still validates", async () => {
   const storedHash = await hashApiKeySecret(LEGACY_SECRET);
