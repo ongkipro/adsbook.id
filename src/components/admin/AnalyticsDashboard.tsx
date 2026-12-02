@@ -590,7 +590,8 @@ export function AnalyticsDashboard({
           {staleTotal > 0 && (
             <span data-attention-stale role="status" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium tabular-nums text-rose-700">
               <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-              {staleTotal} &gt;24 jam<span className="sr-only"> menunggu lebih dari 24 jam</span>
+              <span aria-hidden="true">{staleTotal} &gt;24 jam</span>
+              <span className="sr-only">{staleTotal} menunggu lebih dari 24 jam</span>
             </span>
           )}
         </div>
@@ -622,7 +623,10 @@ export function AnalyticsDashboard({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-slate-800">{item.label}</span>
                     {(item.stale ?? 0) > 0 && (
-                      <span className="block text-xs tabular-nums text-rose-700">{item.stale} menunggu &gt;24 jam</span>
+                      <span className="block text-xs tabular-nums text-rose-700">
+                        <span aria-hidden="true">{item.stale} menunggu &gt;24 jam</span>
+                        <span className="sr-only">, {item.stale} menunggu lebih dari 24 jam</span>
+                      </span>
                     )}
                   </span>
                   <span className={`w-10 shrink-0 text-right text-base font-semibold tabular-nums ${toneClass[item.tone]}`}>
@@ -765,7 +769,28 @@ export function AnalyticsDashboard({
         </nav>
       )}
 
-      {/* Primary Hero Revenue + Chart + Action Needed (above the fold on both desktop & mobile). */}
+      {/* The period's figures first, read at a glance (as before PR #134); the trend and the work queue follow. */}
+      <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5" aria-label="KPI">
+        {metrics.map((metric, index) => (
+          // Five cards in two phone columns: the odd one out spans the row instead of standing alone.
+          <Card key={metric.label} className={`gap-0 overflow-hidden border-slate-200 py-0 shadow-none ${index === metrics.length - 1 && metrics.length % 2 === 1 ? "max-sm:col-span-2" : ""}`} title={metric.title}>
+            <CardContent className="p-3 sm:p-3.5">
+              <div className="flex items-center justify-between gap-1">
+                <p className="truncate text-xs font-medium text-slate-500">{metric.label}</p>
+                <MetricInfoButton label={metric.label} description={metric.title} align="end" />
+              </div>
+              <p className={`mt-1 whitespace-nowrap font-semibold tabular-nums tracking-tight sm:text-xl ${kpiValueSize(metric.value)} ${metric.tone}`}>{metric.value}</p>
+              <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                {/* An empty figure ("–") already says there is nothing to compare; its "—" pill would repeat it. */}
+                {metric.value !== "–" && metric.delta}
+                <span className="line-clamp-2 text-xs leading-4 text-slate-500">{metric.note}</span>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </section>
+
+      {/* Primary Hero Revenue + Chart + Action Needed under the KPI row. */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
         <Card aria-labelledby="trend-heading" className="min-w-0 gap-0 border-slate-200 py-0 shadow-none">
           <CardHeader className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
@@ -833,24 +858,6 @@ export function AnalyticsDashboard({
         {attentionCard ?? paymentMixCard}
       </div>
 
-      {/* Compact 5-card secondary KPI strip */}
-      <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5" aria-label="KPI">
-        {metrics.map((metric) => (
-          <Card key={metric.label} className="gap-0 overflow-hidden border-slate-200 py-0 shadow-none" title={metric.title}>
-            <CardContent className="p-3 sm:p-3.5">
-              <div className="flex items-center justify-between gap-1">
-                <p className="truncate text-xs font-medium text-slate-500">{metric.label}</p>
-                <MetricInfoButton label={metric.label} description={metric.title} align="end" />
-              </div>
-              <p className={`mt-1 whitespace-nowrap font-semibold tabular-nums tracking-tight sm:text-xl ${kpiValueSize(metric.value)} ${metric.tone}`}>{metric.value}</p>
-              <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                {metric.delta}
-                <span className="line-clamp-2 text-xs leading-4 text-slate-500">{metric.note}</span>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {showAttention && paymentMixCard}

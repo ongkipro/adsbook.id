@@ -363,9 +363,15 @@ test("AnalyticsDashboard server-renders both loading skeleton and populated SSR 
   assert.match(clean, /1\.250\.000/);
   assert.match(clean, /Kaos Katun/);
   assert.match(clean, /data-attention-stale[^>]*>.*?1 &gt;24 jam/s);
+  // A screen reader hears words, once: the ">24" symbol is hidden and the sentence is not repeated.
+  assert.match(clean, /<span class="sr-only">1 menunggu lebih dari 24 jam<\/span>/);
+  assert.doesNotMatch(clean, /&gt;24 jam<span class="sr-only">/);
   assert.match(clean, /1 menunggu &gt;24 jam/);
   assert.doesNotMatch(clean, /href="#action-needed"/);
   assert.match(clean, /Zona waktu WIB/);
+  // The KPI row reads before the revenue trend and Action needed (owner, 2026-12-03: "taru atas seperti sebelumnya").
+  assert.ok(clean.indexOf('aria-label="KPI"') < clean.indexOf('id="trend-heading"'), "KPI row precedes the revenue card");
+  assert.ok(clean.indexOf('aria-label="KPI"') < clean.indexOf('id="action-needed"'), "KPI row precedes Action needed");
   assert.match(clean, /href="\/admin\/shipping\?date_filter=this_month"/);
 
   // DIGITAL-PRODUCTS-SPEC §4.1: a digital store never links to /admin/shipping.
@@ -408,6 +414,14 @@ test("AnalyticsDashboard server-renders both loading skeleton and populated SSR 
     },
   });
   assert.equal(digitalHtml.includes("/admin/shipping"), false);
+  // RTS rate has no finished delivery here ("–"): its card carries no "no comparison" pill, while Orders (1) still does.
+  const kpi = digitalHtml.replace(/<!--.*?-->/g, "").match(/aria-label="KPI">([\s\S]*?)<\/section>/)?.[1] ?? "";
+  const cards = kpi.split('data-slot="card"').slice(1);
+  const rtsCard = cards.find((card) => card.includes(">RTS rate<"));
+  const ordersCard = cards.find((card) => card.includes(">Orders<"));
+  assert.ok(rtsCard && ordersCard, "both KPI cards render");
+  assert.doesNotMatch(rtsCard, /Belum ada data pembanding/);
+  assert.match(ordersCard, /Belum ada data pembanding/);
 });
 
 test("ExpeditionSettings server-renders both loading skeleton and populated SSR data without throwing", async () => {
