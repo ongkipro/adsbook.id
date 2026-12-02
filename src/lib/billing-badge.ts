@@ -5,10 +5,8 @@ export type BillingPlanTone = "pro" | "preview" | "grace" | "expired";
 export type BillingPlanMeta = {
   state: BillingState;
   tone: BillingPlanTone;
-  /** Desktop topbar pill label (e.g. "PRO", "Preview", "PRO · Tenggang", "Berakhir"). */
+  /** The plan in one word, on the account button chip and the menu's Langganan ("PRO", "Preview", "Tenggang", "Berakhir"). */
   label: string;
-  /** Compact mobile & AccountMenu label (e.g. "PRO", "Preview", "Tenggang", "Berakhir"). */
-  compactLabel: string;
   /** Longer human status label for the `/admin/profile` summary card. */
   statusLabel: string;
   /** Short hint for the `/admin/profile` left rail. */
@@ -17,8 +15,8 @@ export type BillingPlanMeta = {
   detail: string;
   /** Action label on the `/admin/profile` card button. */
   ctaLabel: string;
-  /** One sentence with the end date, for a tooltip or a link's name. */
-  title: string;
+  /** The plan in words for the account button's accessible name, with the date when one applies. */
+  spoken: string;
 };
 
 function formatWibDate(iso?: string | null): string | null {
@@ -35,7 +33,7 @@ function formatWibDate(iso?: string | null): string | null {
 
 /**
  * Single presentation mapping for a store's subscription state across the
- * seller admin topbar pill, account dropdown, and `/admin/profile` summary card.
+ * account button and menu, and the `/admin/profile` summary card and rail.
  * Never claims "free forever" (ADR-041 / T-51): unpaid stores are "Preview",
  * active paid stores are "PRO".
  */
@@ -53,54 +51,50 @@ export function billingPlanMeta(
         state,
         tone: "pro",
         label: "PRO",
-        compactLabel: "PRO",
         statusLabel: "Paket Pro · Aktif",
         railHint: ends ? `Aktif s.d. ${ends}` : "Paket Pro aktif",
         detail: ends
           ? `Langganan aktif sampai ${ends}. Perpanjangan menambah hari dari tanggal berakhir tanpa memotong sisa masa aktif.`
           : "Langganan toko sedang aktif. Perpanjangan menambah hari dari tanggal berakhir tanpa memotong sisa masa aktif.",
         ctaLabel: "Kelola langganan",
-        title: ends ? `Paket Pro aktif sampai ${ends} · Kelola langganan` : "Paket Pro aktif · Kelola langganan",
+        spoken: ends ? `Paket Pro aktif sampai ${ends}` : "Paket Pro aktif",
       };
     case "grace":
       return {
         state,
         tone: "grace",
-        label: "PRO · Tenggang",
-        compactLabel: "Tenggang",
+        label: "Tenggang",
         statusLabel: "Masa tenggang 48 jam",
         railHint: "Perlu diperpanjang",
         detail: grace
           ? `Langganan melewati jatuh tempo. Toko masih menerima pesanan dan iklan tetap jalan sampai ${grace}.`
           : "Langganan melewati jatuh tempo. Perpanjang dalam masa tenggang 48 jam agar toko tidak terhenti.",
         ctaLabel: "Perpanjang sekarang",
-        title: grace ? `Masa tenggang sampai ${grace} · Perpanjang langganan` : "Masa tenggang 48 jam · Perpanjang langganan",
+        spoken: grace ? `Masa tenggang sampai ${grace}, perlu diperpanjang` : "Masa tenggang 48 jam, perlu diperpanjang",
       };
     case "expired":
       return {
         state,
         tone: "expired",
         label: "Berakhir",
-        compactLabel: "Berakhir",
         statusLabel: "Langganan berakhir",
         railHint: "Dijeda · perpanjang",
         detail: ends
           ? `Berakhir sejak ${ends}. Pesanan pembeli, sinyal iklan, dan AI dijeda sementara; semua data toko tetap aman.`
           : "Pesanan pembeli, sinyal iklan, dan AI dijeda sementara; semua data toko tetap aman.",
         ctaLabel: "Perpanjang langganan",
-        title: "Langganan berakhir · Perpanjang untuk membuka kembali pesanan",
+        spoken: "Langganan berakhir, pesanan dijeda",
       };
     case "preview":
       return {
         state,
         tone: "preview",
         label: "Preview",
-        compactLabel: "Preview",
         statusLabel: "Mode Preview",
         railHint: "Belum berlangganan",
         detail: "Siapkan katalog, landing page, dan integrasi sepuasnya. Aktifkan paket Pro agar toko dapat menerima pesanan dan beriklan.",
         ctaLabel: "Aktifkan langganan",
-        title: "Mode Preview · Klik untuk aktifkan paket Pro",
+        spoken: "Mode Preview, belum berlangganan",
       };
     default:
       return null;

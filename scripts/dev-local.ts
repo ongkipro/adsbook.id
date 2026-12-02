@@ -155,9 +155,10 @@ const worker = spawn(
     cwd: root,
     stdio: "inherit",
     // The Explorer trusts HTTP headers, not the remote peer. Only expose it on loopback.
+    // A local store sends no Wrangler telemetry: it is a network call a local run does not need.
     env: !host || ["127.0.0.1", "::1", "localhost"].includes(host)
-      ? process.env
-      : { ...process.env, X_LOCAL_EXPLORER: "false" },
+      ? { ...process.env, WRANGLER_SEND_METRICS: "false" }
+      : { ...process.env, WRANGLER_SEND_METRICS: "false", X_LOCAL_EXPLORER: "false" },
   },
 );
 

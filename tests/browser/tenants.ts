@@ -9,6 +9,15 @@ export const TENANTS = [
   { slug: "toko-beta", name: "Toko Beta" },
 ] as const;
 
+/**
+ * The environment for a local `wrangler d1 execute --local` from a spec: no
+ * Cloudflare token (it must never reach an account), and no telemetry. With
+ * metrics on, Wrangler calls sparrow.cloudflare.com on every run; a dropped
+ * connection there failed `digital-products` once with "fetch failed" though
+ * the local write itself needs no network.
+ */
+export const LOCAL_WRANGLER_ENV = { ...process.env, CLOUDFLARE_API_TOKEN: "", CF_API_TOKEN: "", WRANGLER_SEND_METRICS: "false" };
+
 export const origin = (slug: string) => `http://${slug}.localhost:${PORT}`;
 export const PLATFORM = `http://app.localhost:${PORT}`;
 export const owner = (slug: string) => ({ username: `owner@${slug}.local.test`, password: "dev-local-password-123" });
