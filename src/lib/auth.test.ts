@@ -10,6 +10,7 @@ import {
   isAdminRole,
   SESSION_COOKIE_NAME,
   SESSION_COOKIE_OPTIONS,
+  SESSION_TTL_SECONDS,
   lacksFetchMetadata,
   unsafeRequestVerdict,
   signJwt,
@@ -147,7 +148,8 @@ test('a signed session token round-trips its claims through verification', async
   assert.equal(session.username, 'paduka.admin');
   assert.equal(session.role, 'owner');
   assert.ok(session.jti.length >= 16);
-  assert.equal(session.exp - session.iat, 24 * 60 * 60);
+  assert.equal(session.exp - session.iat, SESSION_TTL_SECONDS);
+  assert.equal(SESSION_TTL_SECONDS, 72 * 60 * 60);
   assert.ok(session.iat >= before);
 
   const verified = await verifyJwt(token, AUTH_SECRET);
@@ -248,11 +250,11 @@ test('token lifetime and clock skew are enforced in both directions', async () =
   const live = await signAtClockOffset(-60 * 60);
   assert.notEqual(await verifyJwt(live.token, AUTH_SECRET), null);
 
-  const expired = await signAtClockOffset(-25 * 60 * 60);
+  const expired = await signAtClockOffset(-(SESSION_TTL_SECONDS + 3600));
   assert.equal(await verifyJwt(expired.token, AUTH_SECRET), null);
 
   // Exactly at `exp` the session is already over.
-  const atBoundary = await signAtClockOffset(-24 * 60 * 60);
+  const atBoundary = await signAtClockOffset(-SESSION_TTL_SECONDS);
   assert.equal(await verifyJwt(atBoundary.token, AUTH_SECRET), null);
 
   // A token minted in the future beyond the 60s skew allowance is refused,
@@ -266,7 +268,7 @@ test('token lifetime and clock skew are enforced in both directions', async () =
   const now = Math.floor(Date.now() / 1000);
   const overlong = await forgeSignedToken(
     { alg: 'HS256', typ: 'JWT' },
-    validClaims({ iat: now, exp: now + 24 * 60 * 60 + 1 }),
+    validClaims({ iat: now, exp: now + SESSION_TTL_SECONDS + 1 }),
   );
   assert.equal(await verifyJwt(overlong, AUTH_SECRET), null);
 });

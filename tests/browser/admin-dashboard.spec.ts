@@ -76,6 +76,11 @@ test("dashboard SSR renders KPIs with low CLS, single-fetch rankings, and URL-pe
     await page.screenshot({ path: `${process.env.DASHBOARD_SHOT_DIR}/admin-dashboard-1366-lower.png`, fullPage: true });
   }
 
+  // Switching quick range pill (Pluang pattern) updates URL query in one click.
+  await page.locator('[aria-label="Rentang waktu cepat"]').getByRole("radio", { name: "7H" }).click();
+  await page.waitForFunction(() => new URL(window.location.href).searchParams.get("preset") === "7d");
+  await page.waitForLoadState("networkidle");
+
   // Switching preset & compare updates URL query and uses the single combined endpoint.
   await page.locator("section[aria-label='Date range dan pembanding'] button").first().click();
   await page.locator('[data-slot="popover-content"]').getByRole("button", { name: "Kemarin", exact: true }).click();
@@ -93,7 +98,7 @@ test("dashboard SSR renders KPIs with low CLS, single-fetch rankings, and URL-pe
   expect(errors, "no console or page errors on desktop").toEqual([]);
   await desktop.close();
 
-  // Phone viewport (390px): zero overflow, zero errors, readable layout.
+  // Phone viewport (390px): zero overflow, zero errors, readable layout + 4 quick actions above fold.
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const mPage = await mobile.newPage();
   const mobileErrors: string[] = [];
@@ -107,6 +112,7 @@ test("dashboard SSR renders KPIs with low CLS, single-fetch rankings, and URL-pe
   await mPage.waitForLoadState("networkidle");
   await mPage.waitForTimeout(300);
 
+  await expect(mPage.locator("[data-mobile-quick-actions] a")).toHaveCount(4);
   const mobileOverflow = await mPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(mobileOverflow, "no horizontal overflow at 390px").toBeLessThanOrEqual(0);
 
@@ -131,20 +137,21 @@ test("section rails, split pages, resi tracking, and sidebar tree menus work acr
   });
   await signIn(page);
 
-  // Rail-backed workspaces keep the desktop sidebar flat (zero menu-sub).
+  // Rail-backed workspaces keep the desktop sidebar flat (zero menu-sub), while
+  // Ekspedisi & Kebijakan COD live under Pengiriman's desktop tree (1 menu-sub).
   const railChecks = [
-    { path: "/admin/expeditions", rail: "expeditions", ssrToken: "Daftar ekspedisi", shot: "v2-expeditions-1366.png" },
-    { path: "/admin/expeditions/cod-policy", rail: "expeditions", ssrToken: "Kebijakan COD per provinsi", shot: "v2-expeditions-cod-1366.png" },
-    { path: "/admin/check", rail: "check", ssrToken: "Riwayat penerima (RTS)", shot: "v2-check-wa-1366.png" },
-    { path: "/admin/check/ongkir", rail: "check", ssrToken: "Cek ongkir", shot: "v2-check-ongkir-1366.png" },
-    { path: "/admin/check/resi", rail: "check", ssrToken: "Lacak pengiriman", shot: "v2-check-resi-1366.png" },
-    { path: "/admin/payments", rail: "payments", ssrToken: "Konfigurasi checkout AutoLaris", shot: "v2-payments-methods-1366.png" },
-    { path: "/admin/payments/channels", rail: "payments", ssrToken: "Channel AutoLaris", shot: "v2-payments-channels-1366.png" },
-    { path: "/admin/payments/fees", rail: "payments", ssrToken: "Kebijakan biaya transaksi", shot: "v2-payments-fees-1366.png" },
-    { path: "/admin/payments/banks", rail: "payments", ssrToken: "Rekening transfer manual", shot: "v2-payments-banks-1366.png" },
-    { path: "/admin/balance", rail: "payments", ssrToken: "Verifikasi pembayaran AutoLaris", shot: "" },
-    { path: "/admin/analytics", rail: "analytics", ssrToken: "Periode terpilih", shot: "" },
-    { path: "/admin/ads", rail: "ads", ssrToken: 'data-ssr-ready="1"', shot: "" },
+    { path: "/admin/expeditions", rail: "expeditions", ssrToken: "Daftar ekspedisi", shot: "v2-expeditions-1366.png", expectedSubMenus: 1 },
+    { path: "/admin/expeditions/cod-policy", rail: "expeditions", ssrToken: "Kebijakan COD per provinsi", shot: "v2-expeditions-cod-1366.png", expectedSubMenus: 1 },
+    { path: "/admin/check", rail: "check", ssrToken: "Riwayat penerima (RTS)", shot: "v2-check-wa-1366.png", expectedSubMenus: 0 },
+    { path: "/admin/check/ongkir", rail: "check", ssrToken: "Cek ongkir", shot: "v2-check-ongkir-1366.png", expectedSubMenus: 0 },
+    { path: "/admin/check/resi", rail: "check", ssrToken: "Lacak pengiriman", shot: "v2-check-resi-1366.png", expectedSubMenus: 0 },
+    { path: "/admin/payments", rail: "payments", ssrToken: "Konfigurasi checkout AutoLaris", shot: "v2-payments-methods-1366.png", expectedSubMenus: 0 },
+    { path: "/admin/payments/channels", rail: "payments", ssrToken: "Channel AutoLaris", shot: "v2-payments-channels-1366.png", expectedSubMenus: 0 },
+    { path: "/admin/payments/fees", rail: "payments", ssrToken: "Kebijakan biaya transaksi", shot: "v2-payments-fees-1366.png", expectedSubMenus: 0 },
+    { path: "/admin/payments/banks", rail: "payments", ssrToken: "Rekening transfer manual", shot: "v2-payments-banks-1366.png", expectedSubMenus: 0 },
+    { path: "/admin/balance", rail: "payments", ssrToken: "Verifikasi pembayaran AutoLaris", shot: "", expectedSubMenus: 0 },
+    { path: "/admin/analytics", rail: "analytics", ssrToken: "Periode terpilih", shot: "", expectedSubMenus: 0 },
+    { path: "/admin/ads", rail: "ads", ssrToken: 'data-ssr-ready="1"', shot: "", expectedSubMenus: 0 },
   ];
 
   for (const item of railChecks) {
@@ -155,7 +162,7 @@ test("section rails, split pages, resi tracking, and sidebar tree menus work acr
     await page.waitForFunction(() => [...document.querySelectorAll("astro-island")].every((el) => !el.hasAttribute("ssr")));
     await page.waitForLoadState("networkidle");
 
-    expect(await page.locator('[data-sidebar="menu-sub"]').count(), `${item.path}: desktop sidebar stays flat`).toBe(0);
+    expect(await page.locator('[data-sidebar="menu-sub"]').count(), `${item.path}: expected sidebar submenu count`).toBe(item.expectedSubMenus);
     await expect(page.locator(`[data-section-rail="${item.rail}"]`)).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `${item.path} no overflow at 1366px`).toBeLessThanOrEqual(0);

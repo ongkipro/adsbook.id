@@ -86,6 +86,21 @@ test("the sidebar stays where the operator clicked, and admin pages load without
     expect(after.sidebarChildren, "the sidebar lists no settings sub-page").toBe(0);
   }
 
+  // v1.2 Phase 3: compact 6-item Pengaturan rail + grouped horizontal sub-tabs stay aligned.
+  await expect(rail.locator("a")).toHaveCount(6);
+  await rail.locator('a[href="/admin/settings/store"]').click();
+  await page.waitForURL("**/admin/settings/store");
+  const subTabs = page.locator("[data-settings-tabs]");
+  await expect(subTabs).toBeVisible();
+  await expect(subTabs.locator("a")).toHaveCount(3);
+  await Promise.all([
+    page.waitForURL("**/admin/settings/whatsapp"),
+    subTabs.locator('a[href="/admin/settings/whatsapp"]').click(),
+  ]);
+  await expect(rail.locator('a[href="/admin/settings/store"]')).toHaveAttribute("aria-current", "page");
+  await expect(subTabs.locator('a[href="/admin/settings/whatsapp"]')).toHaveAttribute("aria-current", "page");
+  await page.screenshot({ path: "test-results/settings-phase3-1280.png" });
+
   // From a Pengaturan page, the sidebar's standalone Plugin link: same geometry rules.
   {
     const href = "/admin/settings/plugins";
