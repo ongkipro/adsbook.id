@@ -34,3 +34,17 @@ test("billingPlanMeta maps each billing state honestly without claiming free for
   assert.equal(expired.label, "Berakhir");
   assert.doesNotMatch(expired.detail, /Invalid Date|NaN/);
 });
+
+test("the Dashboard renewal card shows when the store must pay or is in its last 14 days", async () => {
+  const { showDashboardRenewal } = await import("./billing-badge.ts");
+  const now = Date.parse("2026-12-02T12:00:00.000Z");
+  const inDays = (days: number) => new Date(now + days * 86_400_000).toISOString();
+  assert.equal(showDashboardRenewal(null, null, now), false);
+  for (const state of ["preview", "grace", "expired"] as const) assert.equal(showDashboardRenewal(state, inDays(90), now), true, state);
+  assert.equal(showDashboardRenewal("subscribed", inDays(45), now), false);
+  assert.equal(showDashboardRenewal("subscribed", inDays(14.5), now), false);
+  assert.equal(showDashboardRenewal("subscribed", inDays(14), now), true);
+  assert.equal(showDashboardRenewal("subscribed", inDays(1), now), true);
+  assert.equal(showDashboardRenewal("subscribed", null, now), true);
+  assert.equal(showDashboardRenewal("subscribed", "not a date", now), true);
+});

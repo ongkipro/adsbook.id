@@ -83,6 +83,21 @@ for (const width of [390, 1280]) {
     await expect(page.locator("#headerPlanBadge")).toContainText("Preview");
     await expect(page.locator("#headerPlanBadge")).toHaveAttribute("href", "/admin/billing");
     await expect(page.locator("#billingNotice")).toContainText("Mode Preview.");
+
+    // Dashboard Quick-Select Plan bar (shown while the store must pay): select 3 Bln and open the Payment Popup in place.
+    await page.goto(`${base}/admin/dashboard`);
+    const quickBar = page.locator("#dashboardBillingQuickSelect");
+    await expect(quickBar).toBeVisible();
+    await page.waitForFunction(() => [...document.querySelectorAll("astro-island")].every((el) => !el.hasAttribute("ssr")));
+    await quickBar.getByRole("radio", { name: "3 Bln" }).click();
+    await expect(quickBar).toContainText("Rp442.890");
+    await quickBar.getByRole("button", { name: /Perpanjang|Bayar paket/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByRole("dialog").locator("#billingSummary")).toContainText("Rp442.890");
+    await page.screenshot({ path: `test-results/dashboard-billing-popup-${width}.png`, fullPage: true });
+    await page.getByRole("dialog").getByRole("button", { name: "Batal" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
     await page.locator("#headerPlanBadge").click();
     await expect(page).toHaveURL(`${base}/admin/billing`);
     await expect(page.getByText("Mode Preview", { exact: true })).toBeVisible();
@@ -145,17 +160,11 @@ for (const width of [390, 1280]) {
       await expect(page.locator("[data-mobile-billing-history]")).toHaveCount(0);
     }
 
-    // Dashboard Quick-Select Plan bar: select 3 Bln and open Payment Popup directly on /admin/dashboard.
+    // A year paid: the Dashboard no longer offers renewal (only the last 14 days do); the header pill still opens Langganan.
     await page.goto(`${base}/admin/dashboard`);
-    const quickBar = page.locator("#dashboardBillingQuickSelect");
-    await expect(quickBar).toBeVisible();
-    await quickBar.getByRole("radio", { name: "3 Bln" }).click();
-    await expect(quickBar).toContainText("Rp442.890");
-    await quickBar.getByRole("button", { name: /Perpanjang|Bayar paket/ }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(page.getByRole("dialog").locator("#billingSummary")).toContainText("Rp442.890");
-    await page.screenshot({ path: `test-results/dashboard-billing-popup-${width}.png`, fullPage: true });
-    await page.getByRole("dialog").getByRole("button", { name: "Batal" }).click();
+    await expect(page.getByRole("heading", { name: "Ringkasan bisnis" })).toBeVisible();
+    await expect(page.locator("#dashboardBillingQuickSelect")).toHaveCount(0);
+    await expect(page.locator("#headerPlanBadge")).toHaveAttribute("href", "/admin/billing");
 
     // Live: the storefront banner is gone and it may be indexed again.
     const live = await page.goto(`${base}/`);
