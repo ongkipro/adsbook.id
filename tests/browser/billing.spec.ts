@@ -79,9 +79,9 @@ for (const width of [390, 1280]) {
 
     // The owner sees the banner on every admin page and the clickable header plan badge.
     await signIn(page, base, slug);
-    await expect(page.locator("#headerPlanBadge")).toBeVisible();
-    await expect(page.locator("#headerPlanBadge")).toContainText("Preview");
-    await expect(page.locator("#headerPlanBadge")).toHaveAttribute("href", "/admin/billing");
+    // The plan rides on the account button; its menu's Langganan names it and opens the billing page.
+    await expect(page.getByRole("button", { name: /^Menu akun/ })).toHaveAttribute("aria-label", /Mode Preview/);
+    await expect(page.locator("[data-account-plan='preview'], [data-account-plan-chip='preview']").first()).toBeAttached();
     await expect(page.locator("#billingNotice")).toContainText("Mode Preview.");
 
     // Dashboard Quick-Select Plan bar (shown while the store must pay): select 3 Bln and open the Payment Popup in place.
@@ -98,7 +98,9 @@ for (const width of [390, 1280]) {
     await page.getByRole("dialog").getByRole("button", { name: "Batal" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    await page.locator("#headerPlanBadge").click();
+    await page.getByRole("button", { name: /^Menu akun/ }).click();
+    await expect(page.getByRole("menuitem", { name: /Langganan/ })).toContainText("Preview");
+    await page.getByRole("menuitem", { name: /Langganan/ }).click();
     await expect(page).toHaveURL(`${base}/admin/billing`);
     await expect(page.getByText("Mode Preview", { exact: true })).toBeVisible();
     for (const price of ["Rp149.000", "Rp399.000", "Rp759.000", "Rp1.490.000"]) await expect(page.getByText(price, { exact: true }).first()).toBeVisible();
@@ -152,7 +154,7 @@ for (const width of [390, 1280]) {
     await expect(page.getByText("Aktif", { exact: true }).first()).toBeVisible();
     await page.reload();
     await expect(page.locator("#billingNotice")).toHaveCount(0);
-    await expect(page.locator("#headerPlanBadge")).toContainText("PRO");
+    await expect(page.locator("[data-account-plan='pro'], [data-account-plan-chip='pro']").first()).toBeAttached();
     await expect(page.getByRole("link", { name: /Unduh Invoice PDF/ }).first()).toBeVisible();
     if (width === 390) {
       await expect(page.locator("[data-mobile-billing-history]")).toBeVisible();
@@ -164,7 +166,9 @@ for (const width of [390, 1280]) {
     await page.goto(`${base}/admin/dashboard`);
     await expect(page.getByRole("heading", { name: "Ringkasan bisnis" })).toBeVisible();
     await expect(page.locator("#dashboardBillingQuickSelect")).toHaveCount(0);
-    await expect(page.locator("#headerPlanBadge")).toHaveAttribute("href", "/admin/billing");
+    await page.getByRole("button", { name: /^Menu akun/ }).click();
+    await expect(page.getByRole("menuitem", { name: /Langganan/ })).toHaveAttribute("href", "/admin/billing");
+    await page.keyboard.press("Escape");
 
     // Live: the storefront banner is gone and it may be indexed again.
     const live = await page.goto(`${base}/`);
@@ -178,7 +182,7 @@ for (const width of [390, 1280]) {
     const fresh = await browser.newContext({ viewport: { width, height: 900 } });
     const ownerPage = await fresh.newPage();
     await signIn(ownerPage, base, slug);
-    await expect(ownerPage.locator("#headerPlanBadge")).toContainText("Berakhir");
+    await expect(ownerPage.locator("[data-account-plan='expired'], [data-account-plan-chip='expired']").first()).toBeAttached();
     await expect(ownerPage.locator("#billingNotice")).toContainText("Langganan berakhir.");
     await ownerPage.goto(`${base}/admin/billing`);
     await expect(ownerPage.locator("section[aria-labelledby='billingStateTitle']").getByText("Berakhir", { exact: true })).toBeVisible();
@@ -212,12 +216,13 @@ for (const width of [390, 1280]) {
         await ownerPage.goto(`${base}/admin/profile`);
         await expect(ownerPage.locator("#demoNotice")).toBeVisible();
         await expect(ownerPage.locator("#billingNotice")).toHaveCount(0);
-        await expect(ownerPage.locator("#headerPlanBadge")).toBeVisible();
-        await expect(ownerPage.locator("#headerPlanBadge")).toContainText("PRO");
+        await expect(ownerPage.locator("[data-account-plan='pro'], [data-account-plan-chip='pro']").first()).toBeAttached();
         await expect(ownerPage.locator("#langganan-toko")).toBeVisible();
         await expect(ownerPage.locator("#langganan-toko")).toContainText("Paket Pro · Aktif");
 
-        await ownerPage.locator("#headerPlanBadge").click();
+        await ownerPage.getByRole("button", { name: /^Menu akun/ }).click();
+        await expect(ownerPage.getByRole("menuitem", { name: /Langganan/ })).toContainText("PRO");
+        await ownerPage.getByRole("menuitem", { name: /Langganan/ }).click();
         await expect(ownerPage).toHaveURL(new RegExp(`^${base}/admin/billing`));
         await expect(ownerPage.locator("#demoBilling")).toBeVisible();
         await expect(ownerPage.locator("#demoBilling")).toContainText("Aktif");

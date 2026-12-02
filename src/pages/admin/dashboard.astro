@@ -71,7 +71,7 @@ const initialAttention = initialAttentionRaw
   : null;
 const isDemo = Boolean(Astro.locals.tenantContext?.isDemo);
 const billingState = isDemo ? 'subscribed' : Astro.locals.billing?.state;
-// A paid store sees renewal only in its last 14 days; the header pill keeps Langganan one tap away.
+// A paid store sees renewal only in its last 14 days; the account menu keeps Langganan two taps away.
 const showBillingQuickSelect = maySetUp && showDashboardRenewal(billingState, Astro.locals.tenantContext?.subscriptionEndsAt ?? null, now.getTime());
 const billingCycles = (Object.entries(BILLING_CYCLES) as Array<[keyof typeof BILLING_CYCLES, (typeof BILLING_CYCLES)[keyof typeof BILLING_CYCLES]]>).map(
   ([code, entry]) => ({

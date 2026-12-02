@@ -362,7 +362,9 @@ test("AnalyticsDashboard server-renders both loading skeleton and populated SSR 
   const clean = html.replace(/<!--.*?-->/g, "");
   assert.match(clean, /1\.250\.000/);
   assert.match(clean, /Kaos Katun/);
-  assert.match(clean, /1 antrean &gt;24 jam/);
+  assert.match(clean, /data-attention-stale[^>]*>.*?1 &gt;24 jam/s);
+  assert.match(clean, /1 menunggu &gt;24 jam/);
+  assert.doesNotMatch(clean, /href="#action-needed"/);
   assert.match(clean, /Zona waktu WIB/);
   assert.match(clean, /href="\/admin\/shipping\?date_filter=this_month"/);
 

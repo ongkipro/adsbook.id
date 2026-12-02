@@ -47,9 +47,9 @@ for (const width of [320, 375]) {
     const lastTarget = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".admin-topbar a, .admin-topbar button")].map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0).map((b) => b.right)));
     expect(lastTarget, "the account button stays on screen").toBeLessThanOrEqual(width);
 
-    // The plan pill keeps its name for a screen reader even when only its crown shows.
-    await expect(page.locator("#headerPlanBadge")).toBeVisible();
-    await expect(page.locator("#headerPlanBadge")).toHaveAttribute("aria-label", /.+/);
+    // The plan is a dot on the account avatar; the button's name says it in words.
+    await expect(page.locator("[data-account-plan]")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Menu akun/ })).toHaveAttribute("aria-label", /·/);
     // The page names itself once: the h1, not a clipped breadcrumb word above it.
     await expect(page.locator('.admin-topbar nav[aria-label="breadcrumb"]')).toBeHidden();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
