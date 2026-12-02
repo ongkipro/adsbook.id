@@ -1534,9 +1534,10 @@ export function OrdersTable({
               {/* lazy: the ready orders of this page and filter (≤ 20), not every page; the
                   endpoint takes 50 a call. Upgrade: a server-side "all ready" query. */}
               {visibleDispatchableIds.length > 0 && selectedOrderIds.length === 0 && (
-                <Button type="button" variant="outline" size="sm" disabled={dispatching} onClick={() => dispatchOrders(visibleDispatchableIds)}>
+                <Button type="button" variant="outline" size="sm" className="max-w-full" disabled={dispatching} onClick={() => dispatchOrders(visibleDispatchableIds)}>
                   <Truck aria-hidden="true" />
-                  Push semua yang siap ({visibleDispatchableIds.length}) ke Mengantar
+                  {/* A 320px phone has no room for the provider's name; the action is the same. */}
+                  <span className="truncate">Push semua yang siap ({visibleDispatchableIds.length})<span className="max-[359px]:hidden"> ke Mengantar</span></span>
                 </Button>
               )}
               <ExportCsvButton

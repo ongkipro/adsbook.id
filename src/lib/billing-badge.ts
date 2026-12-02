@@ -106,3 +106,26 @@ export function billingPlanMeta(
       return null;
   }
 }
+
+/** Days before the end of a paid period from which the Dashboard offers renewal again. */
+export const DASHBOARD_RENEWAL_WINDOW_DAYS = 14;
+
+/**
+ * Whether the Dashboard shows the renewal card. A store that must pay (Preview,
+ * grace, expired) always sees it; a paid store only in its last
+ * DASHBOARD_RENEWAL_WINDOW_DAYS days. Outside that window the header plan pill
+ * and /admin/billing stay one tap away, and the card would only push the day's
+ * figures below the fold on a phone. An unreadable end date shows it, so
+ * renewal is never hidden by bad data.
+ */
+export function showDashboardRenewal(
+  state: BillingState | null | undefined,
+  subscriptionEndsAt: string | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!state) return false;
+  if (state !== "subscribed") return true;
+  const ends = subscriptionEndsAt ? Date.parse(subscriptionEndsAt) : NaN;
+  if (!Number.isFinite(ends)) return true;
+  return ends - now <= DASHBOARD_RENEWAL_WINDOW_DAYS * 86_400_000;
+}

@@ -16,6 +16,7 @@ import { DashboardBillingQuickSelect } from '../../components/admin/DashboardBil
 import { buildSetupChecklist, readSetupFacts } from '../../lib/setup-checklist';
 import SetupChecklist from '../../components/admin/SetupChecklist.astro';
 import { BILLING_CYCLES, VAT_LABEL, vatIdr } from '../../platform/billing';
+import { showDashboardRenewal } from '../../lib/billing-badge';
 
 export const prerender = false;
 
@@ -69,7 +70,9 @@ const initialAttention = initialAttentionRaw
   ? { items: initialAttentionRaw.items, capped: initialAttentionRaw.capped, at: now.getTime() }
   : null;
 const isDemo = Boolean(Astro.locals.tenantContext?.isDemo);
-const showBillingQuickSelect = maySetUp && Boolean(Astro.locals.billing?.state || isDemo);
+const billingState = isDemo ? 'subscribed' : Astro.locals.billing?.state;
+// A paid store sees renewal only in its last 14 days; the header pill keeps Langganan one tap away.
+const showBillingQuickSelect = maySetUp && showDashboardRenewal(billingState, Astro.locals.tenantContext?.subscriptionEndsAt ?? null, now.getTime());
 const billingCycles = (Object.entries(BILLING_CYCLES) as Array<[keyof typeof BILLING_CYCLES, (typeof BILLING_CYCLES)[keyof typeof BILLING_CYCLES]]>).map(
   ([code, entry]) => ({
     code,
@@ -91,7 +94,7 @@ const billingCycles = (Object.entries(BILLING_CYCLES) as Array<[keyof typeof BIL
     {showBillingQuickSelect && (
       <DashboardBillingQuickSelect
         client:load
-        initialState={isDemo ? 'subscribed' : (Astro.locals.billing?.state ?? 'preview')}
+        initialState={billingState ?? 'preview'}
         subscriptionEndsAt={Astro.locals.tenantContext?.subscriptionEndsAt ?? null}
         isDemo={isDemo}
         cycles={billingCycles}

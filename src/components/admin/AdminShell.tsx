@@ -229,7 +229,8 @@ export function AdminShell({
                   <StoreMark logo={siteLogo} name={storeName} className="size-8" />
                 </a>
                 {/* Where the page sits (Pesanan › Produk fisik); the page's own heading is its h1. */}
-                <Breadcrumb className="min-w-0">
+                {/* Phones hide it: there is no room for more than a clipped word, and the page's h1 sits right below. */}
+                <Breadcrumb className="min-w-0 max-sm:hidden">
                   <BreadcrumbList className="flex-nowrap text-sm">
                     {crumbs.map((crumb, index) => (
                       <React.Fragment key={`${crumb.label}-${index}`}>
@@ -281,7 +282,7 @@ export function AdminShell({
                     title={planMeta.title}
                     aria-label={planMeta.title}
                     aria-current={onBillingPage ? "page" : undefined}
-                    className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-semibold tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:h-8 sm:gap-1.5 sm:px-2.5 ${PLAN_PILL_STYLES[planMeta.tone]} ${onBillingPage ? "ring-2 ring-blue-600/20" : ""}`}
+                    className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-semibold tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:h-8 sm:gap-1.5 sm:px-2.5 max-[359px]:size-9 max-[359px]:justify-center max-[359px]:px-0 ${PLAN_PILL_STYLES[planMeta.tone]} ${onBillingPage ? "ring-2 ring-blue-600/20" : ""}`}
                   >
                     {planMeta.tone === "pro" || planMeta.tone === "grace" ? (
                       <Crown className="size-3.5 shrink-0" aria-hidden="true" />
@@ -290,11 +291,12 @@ export function AdminShell({
                     ) : (
                       <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
                     )}
+                    {/* Below 360px (iPhone SE) the icon alone: the row's five targets need the width. aria-label keeps the name. */}
                     {planMeta.compactLabel === planMeta.label ? (
-                      <span>{planMeta.label}</span>
+                      <span className="max-[359px]:sr-only">{planMeta.label}</span>
                     ) : (
                       <>
-                        <span className="sm:hidden">{planMeta.compactLabel}</span>
+                        <span className="max-[359px]:sr-only sm:hidden">{planMeta.compactLabel}</span>
                         <span className="hidden sm:inline">{planMeta.label}</span>
                       </>
                     )}
@@ -392,16 +394,16 @@ export function AdminShell({
             {mobilePrimary.map((item) => {
               const active = activeMenu === item.id;
               return (
-                <a key={item.href} href={item.href} aria-current={isAdminNavHrefActive(currentPath, item.href) ? "page" : undefined} className={`group flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-300 ${active ? "font-medium text-slate-950" : "font-normal text-slate-500"}`}>
+                <a key={item.href} href={item.href} aria-current={isAdminNavHrefActive(currentPath, item.href) ? "page" : undefined} className={`group flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-xs max-[359px]:px-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-300 ${active ? "font-medium text-slate-950" : "font-normal text-slate-500"}`}>
                   <span className="relative grid size-8 place-items-center rounded-xl transition-colors" style={active ? { backgroundColor: `${ADMIN_ACCENT}14`, color: ADMIN_ACCENT } : undefined}>
                     <item.icon className="size-[19px]" aria-hidden="true" />
                     {active && <span className="absolute -bottom-1 h-0.5 w-3 rounded-full" style={{ backgroundColor: ADMIN_ACCENT }} aria-hidden="true" />}
                   </span>
-                  <span className="w-full truncate text-center">{item.shortLabel ?? item.label}</span>
+                  <span className="w-full truncate text-center max-[359px]:tracking-tighter">{item.shortLabel ?? item.label}</span>
                 </a>
               );
             })}
-            <button id="admin-mobile-menu-trigger" type="button" onClick={() => setMenuOpen(true)} aria-current={menuIsActive ? "page" : undefined} className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-300 ${menuIsActive ? "font-medium text-slate-950" : "font-normal text-slate-500"}`} aria-label={mustChangePassword ? "Buka menu akun" : "Buka semua menu"}>
+            <button id="admin-mobile-menu-trigger" type="button" onClick={() => setMenuOpen(true)} aria-current={menuIsActive ? "page" : undefined} className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-xs max-[359px]:px-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-300 ${menuIsActive ? "font-medium text-slate-950" : "font-normal text-slate-500"}`} aria-label={mustChangePassword ? "Buka menu akun" : "Buka semua menu"}>
               <span className="relative grid size-8 place-items-center rounded-xl" style={menuIsActive ? { backgroundColor: `${ADMIN_ACCENT}14`, color: ADMIN_ACCENT } : undefined}>
                 <Menu className="size-[19px]" aria-hidden="true" />
                 {menuIsActive && <span className="absolute -bottom-1 h-0.5 w-3 rounded-full" style={{ backgroundColor: ADMIN_ACCENT }} aria-hidden="true" />}
