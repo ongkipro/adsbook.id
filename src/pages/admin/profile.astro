@@ -51,11 +51,11 @@ const mayManageIntegrations = !mustChangePassword && (
   admin?.role === 'owner' || admin?.role === 'admin'
 );
 const isDemo = Boolean(Astro.locals.tenantContext?.isDemo);
-const planMeta = mayManageIntegrations && !isDemo
+const planMeta = mayManageIntegrations
   ? billingPlanMeta(
-      Astro.locals.billing?.state,
+      isDemo ? 'subscribed' : Astro.locals.billing?.state,
       Astro.locals.tenantContext?.subscriptionEndsAt,
-      Astro.locals.tenantContext?.graceEndsAt,
+      isDemo ? undefined : Astro.locals.tenantContext?.graceEndsAt,
     )
   : null;
 const planBadgeClass = planMeta?.tone === 'pro'

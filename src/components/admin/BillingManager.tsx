@@ -70,7 +70,15 @@ const STATUS_LABELS: Record<Invoice["status"], string> = { pending: "Menunggu pe
 function stateSummary(billing: Billing): { label: string; detail: string; variant: "default" | "secondary" | "outline" | "destructive" } {
   switch (billing.state) {
     case "subscribed":
-      return { label: "Aktif", detail: `Aktif sampai ${when(billing.subscriptionEndsAt)}.`, variant: "default" };
+      return {
+        label: "Aktif",
+        detail: billing.subscriptionEndsAt
+          ? `Aktif sampai ${when(billing.subscriptionEndsAt)}.`
+          : billing.demo
+            ? "Simulasi tampilan Paket Pro aktif pada toko contoh. Anda dapat mencoba pilihan paket, rincian PPN 11%, dan metode pembayaran di bawah."
+            : "Langganan toko sedang aktif.",
+        variant: "default",
+      };
     case "grace":
       return { label: "Masa tenggang 48 jam", detail: `Jatuh tempo ${when(billing.subscriptionEndsAt)}. Toko tetap jalan sampai ${when(billing.graceEndsAt)}.`, variant: "destructive" };
     case "expired":
@@ -149,7 +157,7 @@ export function BillingManager() {
 
   const open = billing?.invoices.find((invoice) => invoice.status === "pending" && Date.parse(invoice.expiresAt) > Date.now()) ?? null;
   const openId = open?.id ?? null;
-  const isReadOnly = Boolean(billing?.readOnly);
+  const isReadOnly = Boolean(billing?.readOnly || billing?.demo);
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const countdown = useCountdown(open?.expiresAt ?? null);
@@ -240,18 +248,6 @@ export function BillingManager() {
     return <Skeleton className="h-40 rounded-xl border border-slate-200" role="status" aria-busy="true" aria-label="Memuat langganan" />;
   }
 
-  if (billing.demo) {
-    return (
-      <section id="demoBilling" aria-labelledby="billingStateTitle" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id="billingStateTitle" className="text-base font-semibold text-slate-950">Status langganan</h2>
-          <Badge variant="secondary">Toko contoh</Badge>
-        </div>
-        <p className="mt-2 text-sm leading-6 text-slate-700">Ini toko contoh adsbook.id untuk melihat-lihat. Tidak perlu berlangganan, tidak ada tagihan, dan tidak bisa dibayar.</p>
-      </section>
-    );
-  }
-
   const summary = stateSummary(billing);
   const channels = billing.channels ?? [];
   const chosenCycle = billing.cycles.find((entry) => entry.code === cycle);
@@ -259,10 +255,11 @@ export function BillingManager() {
 
   return (
     <div className="space-y-6">
-      <section aria-labelledby="billingStateTitle" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
+      <section id={billing.demo ? "demoBilling" : undefined} aria-labelledby="billingStateTitle" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="billingStateTitle" className="text-base font-semibold text-slate-950">Status langganan</h2>
           <Badge variant={summary.variant}>{summary.label}</Badge>
+          {billing.demo && <Badge variant="secondary">Toko contoh</Badge>}
         </div>
         <p className="mt-2 text-sm leading-6 text-slate-700">{summary.detail}</p>
         <p className="mt-1 text-xs text-slate-500">1 langganan = 1 toko dan 1 domain sendiri. Tanpa potongan per transaksi.</p>
@@ -357,7 +354,7 @@ export function BillingManager() {
           <legend className="text-sm font-semibold text-slate-950">Metode pembayaran</legend>
           {billing.readOnly ? (
             <p className="mt-2 text-sm text-slate-600">Mode pantau (read-only): metode pembayaran langsung dan pembuatan tagihan dinonaktifkan.</p>
-          ) : !billing.configured ? (
+          ) : !billing.configured && !billing.demo ? (
             <p className="mt-2 text-sm text-slate-600">Pembayaran langganan belum tersedia. Hubungi admin adsbook.id untuk aktivasi.</p>
           ) : billing.channelError ? (
             <p role="alert" className="mt-2 text-sm text-rose-800">{billing.channelError}</p>
@@ -386,10 +383,11 @@ export function BillingManager() {
         <p className="mt-2 text-xs text-slate-500">Total sama di semua metode pembayaran, tanpa biaya admin tambahan.</p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={() => void create()} disabled={busy !== null || !billing.configured || !channels.some((entry) => entry.code === channel)}>
+          <Button type="button" onClick={() => void create()} disabled={busy !== null || Boolean(billing.demo) || !billing.configured || !channels.some((entry) => entry.code === channel)}>
             <CreditCard className="size-4" aria-hidden="true" />
             {busy === "create" ? "Membuat tagihan…" : `Bayar ${chosenCycle ? idr(chosenCycle.total) : ""}`}
           </Button>
+          {billing.demo && <p className="text-xs text-slate-500">Toko contoh: pembuatan tagihan dan pembayaran tidak aktif di mode demo.</p>}
           {open && <p className="text-xs text-slate-500">Membuat tagihan baru menggantikan tagihan yang sedang menunggu.</p>}
         </div>
       </section>

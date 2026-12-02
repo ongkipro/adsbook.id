@@ -69,11 +69,32 @@ export async function billingSummary(platformDb: D1Database, env: BillingEnv, te
   };
 }
 
+/** Static showcase channels for the demo store — zero outbound provider calls (T-41). */
+const DEMO_BILLING_CHANNELS = [
+  { code: "QRIS", name: "QRIS (semua e-wallet & m-banking)", fee: 0, feeType: "persen" },
+  { code: "VABCA", name: "Virtual Account BCA", fee: 0, feeType: "fix" },
+  { code: "VAMANDIRI", name: "Virtual Account Mandiri", fee: 0, feeType: "fix" },
+  { code: "VABNI", name: "Virtual Account BNI", fee: 0, feeType: "fix" },
+  { code: "VABRI", name: "Virtual Account BRI", fee: 0, feeType: "fix" },
+  { code: "VAPERMATA", name: "Virtual Account Permata", fee: 0, feeType: "fix" },
+];
+
 /** UX-6: the store's subscription, the Option A cycles, live channels and invoices. */
 export const GET: APIRoute = async ({ locals }) => {
   const ctx = await billingContext(locals);
   if (!ctx) return jsonError("Langganan belum tersedia.", 503);
-  if (locals.tenantContext?.isDemo) return jsonOk({ data: { ...(await billingSummary(ctx.platformDb, ctx.env, ctx.tenantId)), demo: true, configured: false, channels: [], channelError: null } });
+  if (locals.tenantContext?.isDemo) {
+    return jsonOk({
+      data: {
+        ...(await billingSummary(ctx.platformDb, ctx.env, ctx.tenantId)),
+        state: "subscribed",
+        demo: true,
+        configured: false,
+        channels: DEMO_BILLING_CHANNELS,
+        channelError: null,
+      },
+    });
+  }
   if (locals.admin?.readOnly) return jsonOk({ data: { ...(await billingSummary(ctx.platformDb, ctx.env, ctx.tenantId)), readOnly: true, channels: [], channelError: null } });
   let channels: { code: string; name: string; fee: number; feeType: string }[] = [];
   let channelError: string | null = null;
