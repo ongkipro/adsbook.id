@@ -145,7 +145,7 @@ export function AdminShell({
     ? billingPlanMeta(billingState, subscriptionEndsAt, graceEndsAt)
     : null;
   // The plan rides on the account button: its menu holds Langganan, so one target carries both.
-  const accountPlan = planMeta ? { tone: planMeta.tone, label: planMeta.compactLabel, title: `${planMeta.statusLabel} · ${planMeta.railHint}` } : null;
+  const accountPlan = planMeta ? { tone: planMeta.tone, label: planMeta.label, spoken: planMeta.spoken } : null;
   const searchItems = mustChangePassword ? [] : getSearchableNavItems(adminRole, catalogMode);
   const allItems = groups.flatMap((group) => group.items);
   const crumbs = mustChangePassword ? [{ label: title }] : adminBreadcrumb(groups, activeMenu, currentPath, title);

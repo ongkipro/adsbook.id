@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { PORT } from "../../playwright.config.ts";
-import { origin, owner } from "./tenants.ts";
+import { origin, owner, LOCAL_WRANGLER_ENV } from "./tenants.ts";
 
 const PROVIDERS = `http://127.0.0.1:${PORT + 1}`;
 
@@ -25,7 +25,7 @@ function updateTenantSql(command: string) {
     "npx",
     ["--no-install", "wrangler", "d1", "execute", "PLATFORM_DB", "--local", "-c", "dist/server/wrangler.dev-local.json", "--persist-to", ".wrangler/browser-test-state",
       "--command", command],
-    { encoding: "utf8", timeout: 60_000, env: { ...process.env, CLOUDFLARE_API_TOKEN: "", CF_API_TOKEN: "" } },
+    { encoding: "utf8", timeout: 60_000, env: LOCAL_WRANGLER_ENV },
   );
   if (result.status !== 0) throw new Error(`d1 execute failed: ${result.stderr}`);
 }

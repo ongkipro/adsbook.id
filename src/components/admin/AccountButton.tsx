@@ -1,23 +1,22 @@
 import { ChevronDown, UserRound } from "lucide-react";
 import type { BillingPlanTone } from "@/lib/billing-badge";
 
-/** The store's plan as the account button carries it (owner and admin only). */
-/** `label` is the short word (PRO, Preview, Tenggang, Berakhir); `title` the sentence with the end date. */
-export type AccountPlan = { tone: BillingPlanTone; label: string; title: string };
+/** The store's plan as the account button carries it (owner and admin only): one word, and the same in a sentence (BillingPlanMeta). */
+export type AccountPlan = { tone: BillingPlanTone; label: string; spoken: string };
 
-/** One tone per plan state, shared by the avatar badge and the desktop chip. */
-export const ACCOUNT_PLAN_TONE: Record<BillingPlanTone, string> = {
+/** The desktop chip per plan state; each pair reads at 4.5:1 or more. */
+const ACCOUNT_PLAN_TONE: Record<BillingPlanTone, string> = {
   pro: "bg-blue-600 text-white",
   preview: "bg-slate-200 text-slate-700",
-  grace: "bg-amber-500 text-white",
+  grace: "bg-amber-100 text-amber-900",
   expired: "bg-rose-600 text-white",
 };
 
-/** The avatar dot: Preview is quiet grey, a paid store blue, grace amber, expired red. */
+/** The avatar dot: Preview grey, a paid store blue, grace amber, expired red; each holds 3:1 against the white ring. */
 const ACCOUNT_PLAN_DOT: Record<BillingPlanTone, string> = {
   pro: "bg-blue-600",
-  preview: "bg-slate-400",
-  grace: "bg-amber-500",
+  preview: "bg-slate-500",
+  grace: "bg-amber-700",
   expired: "bg-rose-600",
 };
 
@@ -54,7 +53,7 @@ export function AccountFace({ label, showLabel, plan }: { label: string; showLab
 
 /** The account menu's accessible name: the role, then the plan's own sentence when there is one. */
 export function accountButtonLabel(label: string, plan?: AccountPlan | null): string {
-  return plan ? `Menu akun (${label}) · ${plan.title}` : `Menu akun (${label})`;
+  return plan ? `Menu akun (${label}), ${plan.spoken}` : `Menu akun (${label})`;
 }
 
 export function AccountButton({ className, label, showLabel, plan, onClick }: { className: string; label: string; showLabel: boolean; plan?: AccountPlan | null; onClick?: () => void }) {

@@ -588,9 +588,9 @@ export function AnalyticsDashboard({
           <CardTitle as="h3" id="attention-heading" className="text-sm font-semibold text-slate-950 md:text-base">Action needed</CardTitle>
           {/* The overdue total belongs to the queues it counts, not to the period toolbar. */}
           {staleTotal > 0 && (
-            <span data-attention-stale className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium tabular-nums text-rose-700" title="Antrean yang menunggu lebih dari 24 jam">
+            <span data-attention-stale role="status" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium tabular-nums text-rose-700">
               <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-              {staleTotal} &gt;24 jam
+              {staleTotal} &gt;24 jam<span className="sr-only"> menunggu lebih dari 24 jam</span>
             </span>
           )}
         </div>

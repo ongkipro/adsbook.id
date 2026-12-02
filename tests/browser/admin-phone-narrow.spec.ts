@@ -49,7 +49,7 @@ for (const width of [320, 375]) {
 
     // The plan is a dot on the account avatar; the button's name says it in words.
     await expect(page.locator("[data-account-plan]")).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Menu akun/ })).toHaveAttribute("aria-label", /·/);
+    await expect(page.getByRole("button", { name: /^Menu akun/ })).toHaveAttribute("aria-label", /^Menu akun \(Owner\), Paket Pro aktif/);
     // The page names itself once: the h1, not a clipped breadcrumb word above it.
     await expect(page.locator('.admin-topbar nav[aria-label="breadcrumb"]')).toBeHidden();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

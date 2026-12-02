@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { hashAdminPassword } from "../../src/lib/admin-credentials.ts";
 import { newTotpSecret, totpCode } from "../../src/platform/admin/totp.ts";
-import { origin, owner, PLATFORM } from "./tenants.ts";
+import { origin, owner, PLATFORM, LOCAL_WRANGLER_ENV } from "./tenants.ts";
 
 async function seedPlatformUser(id: string, email: string, password: string, role: "platform_owner" | "platform_support"): Promise<string> {
   const secret = newTotpSecret();
@@ -16,7 +16,7 @@ async function seedPlatformUser(id: string, email: string, password: string, rol
   const result = spawnSync(
     "npx",
     ["--no-install", "wrangler", "d1", "execute", "PLATFORM_DB", "--local", "-c", "dist/server/wrangler.dev-local.json", "--persist-to", ".wrangler/browser-test-state", "--command", sql],
-    { encoding: "utf8", timeout: 60_000, env: { ...process.env, CLOUDFLARE_API_TOKEN: "", CF_API_TOKEN: "" } },
+    { encoding: "utf8", timeout: 60_000, env: LOCAL_WRANGLER_ENV },
   );
   if (result.status !== 0) throw new Error(`seeding platform user ${email} failed: ${result.stderr}`);
   return secret;
