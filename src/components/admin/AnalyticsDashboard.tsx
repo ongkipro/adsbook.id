@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import { LEAD_RETENTION_DAYS } from "../../lib/lead-follow-up";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { RadioGroup, RadioGroupOption, RADIO_SEGMENT_TRACK } from "../ui/radio-group";
 import { Skeleton } from "../ui/skeleton";
 import { AlertCircle, ChartNoAxesCombined, ChevronRight, CircleCheck, CreditCard, GitCompareArrows, Info, Megaphone, Package, PackageCheck, RefreshCw, Share2, ShoppingBag, Truck } from "lucide-react";
@@ -31,6 +30,43 @@ import { AdminDateRangeFilter, type AdminDateSelection } from "./AdminDateRangeF
  */
 const loadChartModule = () => import("./DashboardRevenueChart");
 const DashboardRevenueChart = lazy(loadChartModule);
+// Keep Base UI Popover out of Dashboard's first-paint JS bundle (admin-topbar.spec.ts).
+const MetricInfoPopoverPanel = lazy(() =>
+  import("./MetricInfoPopoverPanel").then((module) => ({ default: module.MetricInfoPopoverPanel })),
+);
+const METRIC_INFO_BTN_CLASS =
+  "inline-flex size-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600";
+
+function MetricInfoButton({
+  label,
+  description,
+  align = "end",
+}: {
+  label: string;
+  description: string;
+  align?: "start" | "end";
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const trigger = (onClick?: () => void) => (
+    <button
+      type="button"
+      data-inline-info=""
+      aria-haspopup="dialog"
+      aria-expanded={false}
+      aria-label={`Penjelasan ${label}`}
+      className={METRIC_INFO_BTN_CLASS}
+      onClick={onClick}
+    >
+      <Info className="size-3.5" aria-hidden="true" />
+    </button>
+  );
+  if (!loaded) return trigger(() => setLoaded(true));
+  return (
+    <Suspense fallback={trigger()}>
+      <MetricInfoPopoverPanel label={label} description={description} align={align} />
+    </Suspense>
+  );
+}
 const ATTENTION_REFRESH_MS = 60_000;
 
 const COMPARE_LABELS: Record<DashboardCompareChoice, string> = {
@@ -736,19 +772,7 @@ export function AnalyticsDashboard({
                 <CardTitle as="h3" id="trend-heading" className="text-xs font-medium text-slate-500">
                   Revenue {hourly ? "(kumulatif per jam · WIB)" : "per hari"}
                 </CardTitle>
-                <Popover>
-                  <PopoverTrigger
-                    data-inline-info=""
-                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                    aria-label="Penjelasan Revenue"
-                  >
-                    <Info className="size-3.5" aria-hidden="true" />
-                  </PopoverTrigger>
-                  <PopoverContent align="start" side="bottom" className="w-64 p-3 text-xs leading-5 text-slate-700">
-                    <p className="font-semibold text-slate-950">Revenue</p>
-                    <p className="mt-1 text-slate-600">{revenueHero.title}</p>
-                  </PopoverContent>
-                </Popover>
+                <MetricInfoButton label="Revenue" description={revenueHero.title} align="start" />
               </div>
               <div className="mt-1 flex flex-wrap items-baseline gap-2">
                 <p className="text-2xl font-semibold tabular-nums tracking-tight text-slate-950">{revenueHero.value}</p>
@@ -814,19 +838,7 @@ export function AnalyticsDashboard({
             <CardContent className="p-3 sm:p-3.5">
               <div className="flex items-center justify-between gap-1">
                 <p className="truncate text-xs font-medium text-slate-500">{metric.label}</p>
-                <Popover>
-                  <PopoverTrigger
-                    data-inline-info=""
-                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                    aria-label={`Penjelasan ${metric.label}`}
-                  >
-                    <Info className="size-3.5" aria-hidden="true" />
-                  </PopoverTrigger>
-                  <PopoverContent align="end" side="bottom" className="w-64 p-3 text-xs leading-5 text-slate-700">
-                    <p className="font-semibold text-slate-950">{metric.label}</p>
-                    <p className="mt-1 text-slate-600">{metric.title}</p>
-                  </PopoverContent>
-                </Popover>
+                <MetricInfoButton label={metric.label} description={metric.title} align="end" />
               </div>
               <p className={`mt-1 whitespace-nowrap font-semibold tabular-nums tracking-tight sm:text-xl ${kpiValueSize(metric.value)} ${metric.tone}`}>{metric.value}</p>
               <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-0.5">
