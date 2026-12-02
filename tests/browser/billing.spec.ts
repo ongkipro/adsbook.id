@@ -90,46 +90,69 @@ for (const width of [390, 1280]) {
     await expect(page.getByText("Bayar 10 bulan, gratis 2 bulan")).toBeVisible();
     await page.screenshot({ path: `test-results/billing-${width}-preview.png`, fullPage: true });
 
-    // ADR-043: the price, its PPN and the total are shown before any invoice exists,
-    // and the total does not move with the payment method.
-    const summary = page.locator("#billingSummary");
+    // ADR-043: open the payment popup modal; price, PPN 11%, and total stay equal across payment methods.
+    await page.getByRole("button", { name: "Lanjutkan pembayaran" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const summary = dialog.locator("#billingSummary");
     await expect(summary).toContainText("Rp1.490.000");
     await expect(summary).toContainText("PPN 11%");
     await expect(summary).toContainText("Rp163.900");
     await expect(summary).toContainText("Rp1.653.900");
-    await page.getByLabel(/Virtual Account BCA/).check();
-    await expect(page.getByRole("button", { name: "Bayar Rp1.653.900" })).toBeVisible();
+    await dialog.getByLabel(/Virtual Account BCA/).check();
+    await expect(dialog.getByRole("button", { name: "Bayar Rp1.653.900" })).toBeVisible();
 
-    // An annual QRIS invoice; the QR and the countdown render.
-    await page.getByLabel(/QRIS/).check();
-    await page.getByRole("button", { name: "Bayar Rp1.653.900" }).click();
-    await expect(page.getByRole("heading", { name: "Selesaikan pembayaran" })).toBeVisible();
-    await expect(page.getByRole("img", { name: "Kode QRIS untuk pembayaran langganan" })).toBeVisible();
+    // An annual QRIS invoice inside the popup modal; the QR and the countdown render.
+    await dialog.getByLabel(/QRIS/).check();
+    await dialog.getByRole("button", { name: "Bayar Rp1.653.900" }).click();
+    await expect(dialog.getByRole("heading", { name: "Selesaikan pembayaran" })).toBeVisible();
+    await expect(dialog.getByRole("img", { name: "Kode QRIS untuk pembayaran langganan" })).toBeVisible();
     // The invoice bills price + PPN and no payment fee: the gateway's is the platform's.
-    const invoice = page.locator("section", { has: page.getByRole("heading", { name: "Selesaikan pembayaran" }) });
-    await expect(invoice).toContainText("Rp163.900");
-    await expect(invoice.getByText("Biaya layanan pembayaran")).toHaveCount(0);
+    await expect(dialog).toContainText("Rp163.900");
+    await expect(dialog.getByText("Biaya layanan pembayaran")).toHaveCount(0);
     const qrisTotal = await totalOf(page);
     expect(qrisTotal, "price + PPN, at most Rp2 under by the gateway's rounding").toBeLessThanOrEqual(1_653_900);
     expect(qrisTotal).toBeGreaterThanOrEqual(1_653_898);
     await page.screenshot({ path: `test-results/billing-${width}-qris.png`, fullPage: true });
     // Asked before paying: still pending, nothing credited.
-    await page.getByRole("button", { name: "Cek Status Pembayaran" }).click();
+    await dialog.getByRole("button", { name: "Cek Status Pembayaran" }).click();
     await expect(page.getByText("Pembayaran belum masuk.")).toBeVisible();
     await payAtProvider(page, await totalOf(page));
-    await page.getByRole("button", { name: "Cek Status Pembayaran" }).click();
+    await dialog.getByRole("button", { name: "Cek Status Pembayaran" }).click();
     await expect(page.getByText("Pembayaran diterima. Langganan toko aktif.")).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Pembayaran diterima" })).toBeVisible();
+    const pdfHref = await dialog.getByRole("link", { name: /Unduh Invoice PDF/ }).getAttribute("href");
+    expect(pdfHref).toMatch(/^\/api\/admin\/billing\/[^/]+\/invoice\.pdf$/);
+    const pdfRes = await page.request.get(`${base}${pdfHref}`);
+    expect(pdfRes.status()).toBe(200);
+    expect(pdfRes.headers()["content-type"]).toContain("application/pdf");
+    const pdfBytes = await pdfRes.body();
+    expect(pdfBytes.subarray(0, 8).toString("latin1")).toBe("%PDF-1.4");
+    await dialog.getByRole("button", { name: "Selesai" }).click();
     await expect(page.getByText("Aktif", { exact: true }).first()).toBeVisible();
     await page.reload();
     await expect(page.locator("#billingNotice")).toHaveCount(0);
     await expect(page.locator("#headerPlanBadge")).toContainText("PRO");
+    await expect(page.getByRole("link", { name: /Unduh Invoice PDF/ }).first()).toBeVisible();
+
+    // Dashboard Quick-Select Plan bar: select 3 Bln and open Payment Popup directly on /admin/dashboard.
+    await page.goto(`${base}/admin/dashboard`);
+    const quickBar = page.locator("#dashboardBillingQuickSelect");
+    await expect(quickBar).toBeVisible();
+    await quickBar.getByRole("radio", { name: "3 Bln" }).click();
+    await expect(quickBar).toContainText("Rp442.890");
+    await quickBar.getByRole("button", { name: /Perpanjang|Bayar paket/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByRole("dialog").locator("#billingSummary")).toContainText("Rp442.890");
+    await page.screenshot({ path: `test-results/dashboard-billing-popup-${width}.png`, fullPage: true });
+    await page.getByRole("dialog").getByRole("button", { name: "Batal" }).click();
 
     // Live: the storefront banner is gone and it may be indexed again.
     const live = await page.goto(`${base}/`);
     expect(live?.headers()["x-robots-tag"]).toBeUndefined();
     await expect(page.locator("#storePreviewBar")).toHaveCount(0);
 
-    // Past the grace: orders pause, the owner still signs in and renews by VA.
+    // Past the grace: orders pause, the owner still signs in and renews by VA via popup modal.
     lapse(slug);
     const lapsed = await page.request.post(`${base}/api/submit-order`, { headers: { origin: base }, data: {} });
     expect((await lapsed.json()).code).toBe("SUBSCRIPTION_EXPIRED");
@@ -141,22 +164,26 @@ for (const width of [390, 1280]) {
     await ownerPage.goto(`${base}/admin/billing`);
     await expect(ownerPage.locator("section[aria-labelledby='billingStateTitle']").getByText("Berakhir", { exact: true })).toBeVisible();
     await ownerPage.getByText("1 Bulan", { exact: true }).click();
-    await ownerPage.getByLabel(/Virtual Account BCA/).check();
-    await ownerPage.getByRole("button", { name: "Bayar Rp165.390" }).click();
-    await expect(ownerPage.getByText("Nomor Virtual Account")).toBeVisible();
+    await ownerPage.getByRole("button", { name: "Lanjutkan pembayaran" }).click();
+    const vaDialog = ownerPage.getByRole("dialog");
+    await expect(vaDialog).toBeVisible();
+    await vaDialog.getByLabel(/Virtual Account BCA/).check();
+    await vaDialog.getByRole("button", { name: "Bayar Rp165.390" }).click();
+    await expect(vaDialog.getByText("Nomor Virtual Account")).toBeVisible();
     expect(await totalOf(ownerPage), "a fixed gateway fee lands exactly on price + PPN").toBe(165_390);
-    await expect(ownerPage.getByRole("button", { name: /Salin nomor VA/ })).toBeVisible();
+    await expect(vaDialog.getByRole("button", { name: /Salin nomor VA/ })).toBeVisible();
     await ownerPage.screenshot({ path: `test-results/billing-${width}-va.png`, fullPage: true });
     await payAtProvider(ownerPage, await totalOf(ownerPage));
-    await ownerPage.getByRole("button", { name: "Cek Status Pembayaran" }).click();
+    await vaDialog.getByRole("button", { name: "Cek Status Pembayaran" }).click();
     await expect(ownerPage.getByText("Pembayaran diterima. Langganan toko aktif.")).toBeVisible();
+    await vaDialog.getByRole("button", { name: "Selesai" }).click();
     await ownerPage.reload();
     await expect(ownerPage.getByText("Aktif", { exact: true }).first()).toBeVisible();
     await expect(ownerPage.getByText("Lunas").first()).toBeVisible();
     await ownerPage.screenshot({ path: `test-results/billing-${width}-renewed.png`, fullPage: true });
 
     // Demo store parity (1:1 like live PRO): shows PRO header pill, Profile Langganan card,
-    // and full interactive Langganan screen, while keeping mutations strictly locked (403 DEMO_STORE).
+    // and full interactive Langganan screen + payment popup modal, while mutations stay locked (403 DEMO_STORE).
     if (width === 1280) {
       setDemo(slug, true);
       try {
@@ -173,9 +200,12 @@ for (const width of [390, 1280]) {
         await expect(ownerPage.locator("#demoBilling")).toBeVisible();
         await expect(ownerPage.locator("#demoBilling")).toContainText("Aktif");
         await expect(ownerPage.locator("#demoBilling")).toContainText("Toko contoh");
-        await ownerPage.getByText("1 Bulan", { exact: true }).click();
-        await expect(ownerPage.locator("#billingSummary")).toContainText("Rp165.390");
-        await expect(ownerPage.getByRole("button", { name: "Bayar Rp165.390" })).toBeDisabled();
+        await ownerPage.locator("section[aria-labelledby='plansTitle']").getByText("1 Bulan", { exact: true }).click();
+        await ownerPage.getByRole("button", { name: "Lanjutkan pembayaran" }).click();
+        const demoDialog = ownerPage.getByRole("dialog");
+        await expect(demoDialog).toBeVisible();
+        await expect(demoDialog.locator("#billingSummary")).toContainText("Rp165.390");
+        await expect(demoDialog.getByRole("button", { name: "Bayar Rp165.390" })).toBeDisabled();
         const blocked = await ownerPage.request.post(`${base}/api/admin/billing`, { headers: { origin: base }, data: { cycle: "1m", channel: "QRIS" } });
         expect(blocked.status()).toBe(403);
         expect((await blocked.json()).code).toBe("DEMO_STORE");

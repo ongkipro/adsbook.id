@@ -29,6 +29,7 @@ test("two-step: enrolled in Profile, then /hello and /masuk ask for the code on 
   // Enrollment, on a phone width first.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${origin(SLUG)}/admin/profile`);
+  await page.locator('[data-profile-nav-mobile="keamanan"]').click();
   const section = page.locator("#twoStep");
   await expect(section.locator("#twoStepBadge")).toHaveText("Belum aktif");
   // Recommended, never required: the seller already reached the admin without it.

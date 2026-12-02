@@ -244,6 +244,7 @@ test("the top bar names where a page sits instead of repeating its title", async
   assert.deepEqual(adminBreadcrumb(groups, "dashboard", "/admin/dashboard", "Dashboard"), [{ label: "Dashboard" }]);
   assert.deepEqual(adminBreadcrumb(groups, "products", "/admin/landing-pages", "Landing page"), [{ label: "Katalog", href: "/admin/products" }, { label: "Landing page" }]);
   assert.deepEqual(adminBreadcrumb(groups, "profile", "/admin/profile", "Profil"), [{ label: "Profil & integrasi" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "profile", "/admin/billing", "Langganan & Tagihan"), [{ label: "Profil & integrasi", href: "/admin/profile" }, { label: "Langganan & Tagihan" }]);
   assert.deepEqual(adminBreadcrumb(groups, "theme", "/admin/settings/theme/beranda", "Atur beranda"), [{ label: "Tema", href: "/admin/settings/theme" }, { label: "Atur beranda" }]);
   assert.deepEqual(adminBreadcrumb(groups, "theme", "/admin/settings/theme", "Tema"), [{ label: "Tema" }]);
   assert.deepEqual(adminBreadcrumb(groups, "products", "/admin/landing-pages/7/edit", "Edit landing page"), [{ label: "Katalog", href: "/admin/products" }, { label: "Landing page", href: "/admin/landing-pages" }, { label: "Edit landing page" }]);

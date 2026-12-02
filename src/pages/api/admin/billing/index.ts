@@ -84,9 +84,31 @@ export const GET: APIRoute = async ({ locals }) => {
   const ctx = await billingContext(locals);
   if (!ctx) return jsonError("Langganan belum tersedia.", 503);
   if (locals.tenantContext?.isDemo) {
+    const summary = await billingSummary(ctx.platformDb, ctx.env, ctx.tenantId);
+    const demoInvoices = summary.invoices.length > 0
+      ? summary.invoices
+      : [{
+          id: "demo-sample",
+          number: "ADB-DEMO-202601",
+          cycle: "12m",
+          days: BILLING_CYCLES["12m"].days,
+          amount: BILLING_CYCLES["12m"].amountIdr,
+          vat: vatIdr(BILLING_CYCLES["12m"].amountIdr),
+          adminFee: 0,
+          total: BILLING_CYCLES["12m"].amountIdr + vatIdr(BILLING_CYCLES["12m"].amountIdr),
+          channel: "QRIS",
+          qr: null,
+          virtualAccount: null,
+          paymentUrl: null,
+          status: "paid" as const,
+          expiresAt: "2026-01-02T03:00:00.000Z",
+          paidAt: "2026-01-01T03:02:00.000Z",
+          createdAt: "2026-01-01T03:00:00.000Z",
+        }];
     return jsonOk({
       data: {
-        ...(await billingSummary(ctx.platformDb, ctx.env, ctx.tenantId)),
+        ...summary,
+        invoices: demoInvoices,
         state: "subscribed",
         demo: true,
         configured: false,

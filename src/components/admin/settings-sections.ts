@@ -2,7 +2,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   CircleUserRound,
   CodeXml,
-  CreditCard,
   FilePenLine,
   Globe,
   LayoutGrid,
@@ -35,7 +34,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { href: "/admin/setup", label: "Checklist setup", hint: "Langkah agar toko siap", icon: ListChecks },
       { href: "/admin/settings/store", label: "Toko & CS", hint: "Identitas dan kontak", icon: ShoppingBag },
       { href: "/admin/settings/domains", label: "Domain", hint: "Alamat toko Anda", icon: Globe },
-      { href: "/admin/billing", label: "Langganan", hint: "Paket dan tagihan", icon: CreditCard },
     ],
   },
   {

@@ -25,7 +25,7 @@ test("every admin page has a title h1: the shared header, or its island's own", 
   for (const file of globSync("src/pages/admin/**/*.astro")) {
     const source = readFileSync(file, "utf8");
     if (!source.includes("<AdminLayout")) continue;
-    if (/<(?:AdminPageHeader|SettingsLayout|SectionRailLayout)\b|<h1\b/.test(source)) continue;
+    if (/<(?:AdminPageHeader|SettingsLayout|SectionRailLayout|ProfileLayout)\b|<h1\b/.test(source)) continue;
     // A page that is one island (Pengiriman, an order) titles itself inside it.
     const islands = [...source.matchAll(/<([A-Z]\w+)[^>]*\bclient:/g)].map((match) => match[1]);
     const titled = islands.some((name) => {
@@ -56,7 +56,7 @@ test("header actions act on the page: at most one primary, never a shortcut to a
   const offenders: string[] = [];
   for (const file of pages) {
     const source = readFileSync(file, "utf8");
-    for (const match of source.matchAll(/<(?:a|div)\b[^>]*slot="actions"[\s\S]*?(?=<\/AdminPageHeader>|<\/SectionRailLayout>|<\/SettingsLayout>)/g)) {
+    for (const match of source.matchAll(/<(?:a|div)\b[^>]*slot="actions"[\s\S]*?(?=<\/AdminPageHeader>|<\/SectionRailLayout>|<\/SettingsLayout>|<\/ProfileLayout>)/g)) {
       const block = match[0];
       const primaries = (block.match(/btn-primary|class=\{buttonVariants\(\)\}/g) ?? []).length;
       if (primaries > 1) offenders.push(`${file}: ${primaries} primary actions`);
