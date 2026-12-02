@@ -20,7 +20,7 @@ async function signIn(page: Page) {
 }
 
 async function issueWebhook(page: Page): Promise<string> {
-  await page.goto(`${STORE}/admin/profile`);
+  await page.goto(`${STORE}/admin/profile?tab=mengantar`);
   await page.locator("#issueMengantarWebhook").click();
   await expect(page.locator("#mengantarWebhookWrap")).toBeVisible({ timeout: 10_000 });
   const url = (await page.locator("#mengantarWebhookUrl").textContent())?.trim() ?? "";
