@@ -1,11 +1,16 @@
 ---
 import { ChevronRight } from 'lucide-react';
 import AdminPageHeader from './AdminPageHeader.astro';
-import { SETTINGS_INDEX, visibleSettingsGroups } from './settings-sections';
+import {
+  SETTINGS_INDEX,
+  activeSettingsTabs,
+  isSettingsSectionActive,
+  visibleSettingsGroups,
+} from './settings-sections';
 
-// Every Pengaturan page: at 1280px and up a rail of sections beside the page,
-// pinned while the page scrolls; on a phone `/admin/settings` is the directory
-// and each section links back to it. `index` marks that directory page.
+// Every Pengaturan page: at 1280px and up a compact 6-item rail beside the page,
+// pinned while the page scrolls; grouped sections switch sub-pages via crisp
+// horizontal line tabs right beneath the page header.
 interface Props {
   title: string;
   description?: string;
@@ -15,6 +20,7 @@ interface Props {
 const { title, description, index = false } = Astro.props;
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const groups = visibleSettingsGroups(Astro.locals.admin?.role ?? 'customer_service', Astro.locals.tenant.catalogMode);
+const subTabs = activeSettingsTabs(groups, path);
 ---
 
 <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-[220px_minmax(0,1fr)]">
@@ -26,7 +32,7 @@ const groups = visibleSettingsGroups(Astro.locals.admin?.role ?? 'customer_servi
           <p class="px-2.5 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.06em] text-slate-500">{group.label}</p>
           <ul class="flex flex-col gap-0.5">
             {group.items.map((item) => {
-              const active = path === item.href;
+              const active = isSettingsSectionActive(item, path);
               const Icon = item.icon;
               return (
                 <li>
@@ -83,6 +89,32 @@ const groups = visibleSettingsGroups(Astro.locals.admin?.role ?? 'customer_servi
       </a>
     )}
     <AdminPageHeader title={title} description={description} />
+
+    {subTabs.length > 1 && (
+      <nav
+        aria-label="Sub-bagian pengaturan"
+        data-settings-tabs
+        class="-mt-2 flex items-center gap-1 overflow-x-auto border-b border-slate-200"
+      >
+        {subTabs.map((tab) => {
+          const active = path === tab.href;
+          return (
+            <a
+              href={tab.href}
+              aria-current={active ? 'page' : undefined}
+              class:list={[
+                'relative inline-flex min-h-10 shrink-0 items-center px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40',
+                active
+                  ? 'text-blue-700 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-blue-600'
+                  : 'text-slate-600 hover:text-slate-950',
+              ]}
+            >
+              {tab.label}
+            </a>
+          );
+        })}
+      </nav>
+    )}
 
     {index && (
       <nav aria-label="Halaman pengaturan" data-settings-directory class="flex flex-col gap-4 xl:hidden">

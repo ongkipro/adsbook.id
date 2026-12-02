@@ -2,10 +2,11 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { LEAD_RETENTION_DAYS } from "../../lib/lead-follow-up";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
+import { RadioGroup, RadioGroupOption, RADIO_SEGMENT_TRACK } from "../ui/radio-group";
 import { Skeleton } from "../ui/skeleton";
-import { AlertCircle, ChevronRight, CircleCheck, CreditCard, GitCompareArrows, PackageCheck, RefreshCw } from "lucide-react";
+import { AlertCircle, ChartNoAxesCombined, ChevronRight, CircleCheck, CreditCard, GitCompareArrows, Package, PackageCheck, RefreshCw, ShoppingBag, Truck } from "lucide-react";
 import { FilterSelect } from "./filter-bar";
-import { ADMIN_DEFAULT_DATE_FILTER, resolveAdminDateSelection } from "../../lib/admin-date-filter";
+import { ADMIN_DEFAULT_DATE_FILTER, resolveAdminDateSelection, type AdminDateFilter } from "../../lib/admin-date-filter";
 import {
   buildDashboardUrlSearch,
   DASHBOARD_HIDDEN_PRESETS,
@@ -109,12 +110,19 @@ function Delta({ current, previous, kind, invert = false }: { current: number; p
   );
 }
 
+const QUICK_RANGE_PILLS: Array<{ value: AdminDateFilter; label: string }> = [
+  { value: "7d", label: "7H" },
+  { value: "30d", label: "30H" },
+  { value: "this_month", label: "Bulan ini" },
+  { value: "90d", label: "90H" },
+];
+
 function LoadingState() {
   return (
     <div className="space-y-4" aria-label="Memuat dashboard" role="status" aria-busy="true">
       <Skeleton className="h-11 rounded-xl" />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        {Array.from({ length: 6 }).map((_, index) => <Skeleton key={index} className="h-28 rounded-xl" />)}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-24 rounded-xl" />)}
       </div>
       <Skeleton className="h-72 rounded-xl" />
     </div>
@@ -380,15 +388,13 @@ export function AnalyticsDashboard({
       : "";
 
   const deliveredCodRevenue = num(data.delivered_cod_revenue);
+  const revenueHero = {
+    value: currency(data.total_revenue),
+    note: `COD ${compactRupiah(data.cod_revenue)} · Non-COD ${compactRupiah(data.prepaid_revenue)}`,
+    title: `Nilai ${data.live_orders} order aktif. Pembayaran online lunas ${currency(data.collected_revenue)} · COD terkirim ${currency(deliveredCodRevenue)} (nilai produk di luar ongkir & biaya COD; pencairan aktual mengikuti rekening/wallet kurir).`,
+    delta: <Delta current={data.total_revenue} previous={prev?.total_revenue} kind="percent" />,
+  };
   const metrics = [
-    {
-      label: "Revenue",
-      value: currency(data.total_revenue),
-      note: `COD ${compactRupiah(data.cod_revenue)} · Non-COD ${compactRupiah(data.prepaid_revenue)}`,
-      title: `Nilai ${data.live_orders} order aktif. Pembayaran online lunas ${currency(data.collected_revenue)} · COD terkirim ${currency(deliveredCodRevenue)} (nilai produk di luar ongkir & biaya COD; pencairan aktual mengikuti rekening/wallet kurir).`,
-      delta: <Delta current={data.total_revenue} previous={prev?.total_revenue} kind="percent" />,
-      tone: "text-slate-950",
-    },
     {
       label: "Orders",
       value: data.live_orders.toLocaleString("id-ID"),
@@ -408,7 +414,7 @@ export function AnalyticsDashboard({
     {
       label: "Lead conversion",
       value: data.lead_base > 0 ? percentage(data.lead_conversion_rate) : "–",
-      note: `Dari ${data.lead_base} lead + order · lead maks. ${LEAD_RETENTION_DAYS} hari`,
+      note: `Dari ${data.lead_base} lead + order · maks. ${LEAD_RETENTION_DAYS}h`,
       title: `Order dibagi (lead belum checkout + order) menurut tanggal masuk pertama agar cocok dengan atribusi iklan. Lead tertinggal dihapus otomatis setelah ${LEAD_RETENTION_DAYS} hari, sehingga periode lebih panjang dapat membuat rasio tampak lebih tinggi.`,
       delta: <Delta current={data.lead_conversion_rate} previous={prev && prev.lead_base > 0 && data.lead_base > 0 ? prev.lead_conversion_rate : undefined} kind="points" />,
       tone: "text-slate-950",
@@ -416,7 +422,7 @@ export function AnalyticsDashboard({
     {
       label: "Online payment rate",
       value: data.online_orders > 0 ? percentage(data.conversion_rate) : "–",
-      note: `Online lunas dari ${data.online_orders} non-COD`,
+      note: data.online_orders > 0 ? `Lunas dari ${data.online_orders} non-COD` : "Belum ada order online",
       title: "Order online (QRIS/VA/transfer) yang sudah dibayar. COD tidak dihitung.",
       delta: <Delta current={data.conversion_rate} previous={prev && prev.online_orders > 0 && data.online_orders > 0 ? prev.conversion_rate : undefined} kind="points" />,
       tone: "text-slate-950",
@@ -430,6 +436,16 @@ export function AnalyticsDashboard({
       tone: data.rts_rate > 10 ? "text-rose-700" : "text-slate-950",
     },
   ];
+
+  const mobileQuickActions: Array<{ href: string; label: string; icon: typeof ShoppingBag }> = [
+    ...(showAttention ? [{ href: "/admin/orders", label: "Pesanan", icon: ShoppingBag }] : []),
+    ...(!isDigital && showAttention ? [{ href: "/admin/shipping", label: "Kirim", icon: Truck }] : []),
+    ...(showInsights ? [{ href: "/admin/products", label: "Produk", icon: Package }] : []),
+    ...(showPaymentsLink ? [{ href: "/admin/payments", label: "Bayar", icon: CreditCard }] : []),
+    ...(showInsights ? [{ href: "/admin/analytics", label: "Analitik", icon: ChartNoAxesCombined }] : []),
+  ].slice(0, 4);
+
+  const activeQuickRange = QUICK_RANGE_PILLS.some((pill) => pill.value === dateSelection.filter) ? dateSelection.filter : "";
 
   const hourly = data.period.interval === "hour";
   const nowDate = initialNowIso ? new Date(initialNowIso) : new Date();
@@ -641,33 +657,58 @@ export function AnalyticsDashboard({
         </div>
       )}
 
-      <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6" aria-label="KPI">
-        {metrics.map((metric) => (
-          <Card key={metric.label} className="gap-0 overflow-hidden border-slate-200 py-0 shadow-none" title={metric.title}>
-            <CardContent className="p-3 sm:p-3.5">
-              <p className="truncate text-xs font-medium text-slate-500">{metric.label}</p>
-              <p className={`mt-1 whitespace-nowrap font-semibold tabular-nums tracking-tight sm:text-xl ${kpiValueSize(metric.value)} ${metric.tone}`}>{metric.value}</p>
-              <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                {metric.delta}
-                <span className="line-clamp-2 text-xs leading-4 text-slate-500">{metric.note}</span>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </section>
+      {mobileQuickActions.length > 0 && (
+        <nav aria-label="Aksi cepat" data-mobile-quick-actions className="grid grid-cols-4 gap-2 md:hidden">
+          {mobileQuickActions.map((action) => {
+            const Icon = action.icon;
+            return (
+              <a
+                key={action.href}
+                href={action.href}
+                className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs font-medium text-slate-800 transition-colors active:bg-slate-50"
+              >
+                <Icon className="size-4 text-blue-600" aria-hidden="true" />
+                <span className="truncate">{action.label}</span>
+              </a>
+            );
+          })}
+        </nav>
+      )}
 
+      {/* Primary Hero Revenue + Chart + Action Needed (above the fold on both desktop & mobile). */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
         <Card aria-labelledby="trend-heading" className="min-w-0 gap-0 border-slate-200 py-0 shadow-none">
-          <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-4 py-3">
-            <CardTitle as="h3" id="trend-heading" className="text-sm font-semibold text-slate-950 md:text-base">
-              Revenue {hourly ? "(kumulatif per jam · WIB)" : "per hari"}
-            </CardTitle>
-            {prev && (
-              <CardDescription className="flex items-center gap-3 text-xs text-slate-500">
-                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[var(--admin-accent)]" aria-hidden="true" />Periode ini</span>
-                <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-slate-400" aria-hidden="true" />{COMPARE_LABELS[prev.mode].replace(/^vs /, "")}</span>
-              </CardDescription>
-            )}
+          <CardHeader className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0" title={revenueHero.title}>
+              <CardTitle as="h3" id="trend-heading" className="text-xs font-medium text-slate-500">
+                Revenue {hourly ? "(kumulatif per jam · WIB)" : "per hari"}
+              </CardTitle>
+              <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                <p className="text-2xl font-semibold tabular-nums tracking-tight text-slate-950">{revenueHero.value}</p>
+                {revenueHero.delta}
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">{revenueHero.note}</p>
+            </div>
+            <div className="flex flex-col items-start gap-2 sm:items-end">
+              <RadioGroup
+                value={activeQuickRange}
+                onValueChange={(value) => setDateSelection({ filter: value as AdminDateFilter, start: "", end: "" })}
+                aria-label="Rentang waktu cepat"
+                className={`${RADIO_SEGMENT_TRACK} w-full sm:w-auto`}
+              >
+                {QUICK_RANGE_PILLS.map((pill) => (
+                  <RadioGroupOption key={pill.value} value={pill.value} variant="segment" className="px-2.5 py-1 text-xs">
+                    {pill.label}
+                  </RadioGroupOption>
+                ))}
+              </RadioGroup>
+              {prev && (
+                <CardDescription className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[var(--admin-accent)]" aria-hidden="true" />Periode ini</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-slate-400" aria-hidden="true" />{COMPARE_LABELS[prev.mode].replace(/^vs /, "")}</span>
+                </CardDescription>
+              )}
+            </div>
           </CardHeader>
           <CardContent className="px-2 pb-3 pt-4 sm:px-4">
             {chartData.length === 0 ? (
@@ -698,6 +739,22 @@ export function AnalyticsDashboard({
 
         {attentionCard ?? paymentMixCard}
       </div>
+
+      {/* Compact 5-card secondary KPI strip */}
+      <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5" aria-label="KPI">
+        {metrics.map((metric) => (
+          <Card key={metric.label} className="gap-0 overflow-hidden border-slate-200 py-0 shadow-none" title={metric.title}>
+            <CardContent className="p-3 sm:p-3.5">
+              <p className="truncate text-xs font-medium text-slate-500">{metric.label}</p>
+              <p className={`mt-1 whitespace-nowrap font-semibold tabular-nums tracking-tight sm:text-xl ${kpiValueSize(metric.value)} ${metric.tone}`}>{metric.value}</p>
+              <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                {metric.delta}
+                <span className="line-clamp-2 text-xs leading-4 text-slate-500">{metric.note}</span>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {showAttention && paymentMixCard}

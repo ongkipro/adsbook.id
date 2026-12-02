@@ -4,7 +4,6 @@ export type { AdminRole } from "../../lib/auth";
 import {
   Activity,
   ChartNoAxesCombined,
-  Boxes,
   CircleUserRound,
   Download,
   ClipboardCheck,
@@ -20,7 +19,7 @@ import {
   Truck,
   UserX,
 } from "lucide-react";
-import { SETTINGS_GROUPS, SETTINGS_INDEX } from "./settings-sections.ts";
+import { SETTINGS_GROUPS, SETTINGS_INDEX, visibleSettingsGroups } from "./settings-sections.ts";
 import {
   ADS_RAIL_GROUPS,
   ANALYTICS_RAIL_GROUPS,
@@ -52,7 +51,7 @@ export type AdminNavGroup = {
 
 export const adminNavGroups: AdminNavGroup[] = [
   {
-    label: "Penjualan",
+    label: "Operasional",
     items: [
       {
         id: "dashboard",
@@ -80,9 +79,27 @@ export const adminNavGroups: AdminNavGroup[] = [
         id: "shipping",
         href: "/admin/shipping",
         label: "Pengiriman",
-        description: "Kirim, pickup, dan resi",
+        description: "Kirim, pickup, ekspedisi, dan resi",
         icon: Truck,
-        keywords: "shipping pengiriman mengantar pickup resi",
+        keywords: "shipping pengiriman mengantar pickup resi ekspedisi kurir service rule cod provinsi",
+        children: EXPEDITIONS_RAIL_GROUPS.flatMap((group) => group.items).map(({ href, label, icon }) => ({
+          href,
+          label: href === "/admin/expeditions" ? "Ekspedisi" : label,
+          icon,
+        })),
+      },
+      {
+        id: "scoring",
+        href: "/admin/check",
+        label: "Cek WA & ongkir",
+        shortLabel: "Cek",
+        description: "Riwayat pembeli, tarif, dan lacak resi",
+        icon: ClipboardCheck,
+        keywords: "check scoring whatsapp ongkir tarif resi tracking lacak paket awb",
+        children: CHECK_RAIL_GROUPS.flatMap((group) => group.items)
+          .filter((item) => item.href !== "/admin/check")
+          .map(({ href, label, icon }) => ({ href, label, icon })),
+        sectionRail: true,
       },
       {
         id: "products",
@@ -94,36 +111,6 @@ export const adminNavGroups: AdminNavGroup[] = [
         children: [
           { href: "/admin/landing-pages", label: "Landing page", icon: FilePenLine },
         ],
-      },
-    ],
-  },
-  {
-    label: "Operasional",
-    items: [
-      {
-        id: "expeditions",
-        href: "/admin/expeditions",
-        label: "Ekspedisi",
-        description: "Kurir dan layanan aktif",
-        icon: Boxes,
-        keywords: "expedition kurir service rule cod provinsi",
-        children: EXPEDITIONS_RAIL_GROUPS.flatMap((group) => group.items)
-          .filter((item) => item.href !== "/admin/expeditions")
-          .map(({ href, label, icon }) => ({ href, label, icon })),
-        sectionRail: true,
-      },
-      {
-        id: "scoring",
-        href: "/admin/check",
-        label: "Cek WA, Ongkir & Resi",
-        shortLabel: "Cek",
-        description: "Riwayat pembeli, tarif, dan lacak resi",
-        icon: ClipboardCheck,
-        keywords: "check scoring whatsapp ongkir tarif resi tracking lacak paket awb",
-        children: CHECK_RAIL_GROUPS.flatMap((group) => group.items)
-          .filter((item) => item.href !== "/admin/check")
-          .map(({ href, label, icon }) => ({ href, label, icon })),
-        sectionRail: true,
       },
     ],
   },
@@ -155,7 +142,7 @@ export const adminNavGroups: AdminNavGroup[] = [
     ],
   },
   {
-    label: "Keuangan & sistem",
+    label: "Toko & sistem",
     items: [
       {
         id: "payments",
@@ -251,7 +238,7 @@ export function isAdminNavHrefActive(currentPath: string, href: string) {
  * shipping, couriers, rate check or warehouse. Hidden, not removed: the pages
  * still answer, and switching the mode back restores the menu as it was.
  */
-const SHIPPING_ITEM_IDS = new Set(["shipping", "expeditions", "scoring"]);
+const SHIPPING_ITEM_IDS = new Set(["shipping", "scoring"]);
 const SHIPPING_CHILD_HREFS = new Set(["/admin/settings/warehouse"]);
 
 export type CatalogMode = "physical" | "digital" | "hybrid";
@@ -275,16 +262,31 @@ function ordersForCatalog(groups: AdminNavGroup[], catalogMode: CatalogMode): Ad
   }));
 }
 
-function forCatalog(groups: AdminNavGroup[], catalogMode: CatalogMode): AdminNavGroup[] {
-  if (catalogMode !== "digital") return ordersForCatalog(groups, catalogMode);
-  return groups
-    .map((group) => ({
+function forCatalog(groups: AdminNavGroup[], role: AdminRole, catalogMode: CatalogMode): AdminNavGroup[] {
+  const settingsChildren = visibleSettingsGroups(role, catalogMode)
+    .flatMap((group) => group.items)
+    .filter((section) => section.href !== SETTINGS_INDEX)
+    .map(({ href, label, icon }) => ({ href, label, icon }));
+  const syncSettings = (list: AdminNavGroup[]) =>
+    list.map((group) => ({
       ...group,
-      items: group.items
-        .filter((item) => !SHIPPING_ITEM_IDS.has(item.id))
-        .map((item) => item.children ? { ...item, children: item.children.filter((child) => !SHIPPING_CHILD_HREFS.has(child.href)) } : item),
-    }))
-    .filter((group) => group.items.length > 0);
+      items: group.items.map((item) => (item.id === "settings" ? { ...item, children: settingsChildren } : item)),
+    }));
+  if (catalogMode !== "digital") return syncSettings(ordersForCatalog(groups, catalogMode));
+  return syncSettings(
+    groups
+      .map((group) => ({
+        ...group,
+        items: group.items
+          .filter((item) => !SHIPPING_ITEM_IDS.has(item.id))
+          .map((item) =>
+            item.children
+              ? { ...item, children: item.children.filter((child) => !SHIPPING_CHILD_HREFS.has(child.href)) }
+              : item,
+          ),
+      }))
+      .filter((group) => group.items.length > 0),
+  );
 }
 
 /**
@@ -305,7 +307,7 @@ export function mobilePrimaryNavIds(role: AdminRole, catalogMode: CatalogMode = 
 }
 
 export function getVisibleNavGroups(role: AdminRole, catalogMode: CatalogMode = "hybrid") {
-  return forCatalog(navGroupsForRole(role), catalogMode);
+  return forCatalog(navGroupsForRole(role), role, catalogMode);
 }
 
 function navGroupsForRole(role: AdminRole) {
@@ -322,20 +324,43 @@ function navGroupsForRole(role: AdminRole) {
       ...group,
       items: group.items
         .filter((item) => visibleIds.has(item.id))
-        .map((item) => role === "admin" && item.id === "settings"
-          ? {
+        .map((item) => {
+          if (role === "admin" && item.id === "settings") {
+            return {
               ...item,
-              children: item.children?.filter(
-                (child) => child.href !== "/admin/settings/access",
-              ),
-            }
-          : item),
+              children: item.children?.filter((child) => child.href !== "/admin/settings/access"),
+            };
+          }
+          if (role === "customer_service" && item.id === "shipping") {
+            // Operator CS works shipments, never courier/COD policy setup.
+            return { ...item, children: undefined };
+          }
+          return item;
+        }),
     }))
     .filter((group) => group.items.length > 0);
 }
 
 export function getSearchableNavItems(role: AdminRole, catalogMode: CatalogMode = "hybrid") {
   const groups = getVisibleNavGroups(role, catalogMode);
+  const settingsItem = groups.flatMap((group) => group.items).find((item) => item.id === "settings");
+  const settingsSubTabs = settingsItem
+    ? visibleSettingsGroups(role, catalogMode)
+        .flatMap((group) => group.items)
+        .flatMap((section) =>
+          (section.tabs ?? [])
+            .filter((tab) => tab.href !== section.href)
+            .map((tab) => ({
+              ...settingsItem,
+              href: tab.href,
+              label: tab.label,
+              description: `Pengaturan · ${section.label}`,
+              icon: section.icon,
+              keywords: `${settingsItem.keywords} ${tab.keywords ?? ""}`.trim(),
+              group: "Toko & sistem",
+            })),
+        )
+    : [];
   return [
     ...groups.flatMap((group) =>
       group.items.flatMap((item) => [
@@ -350,6 +375,7 @@ export function getSearchableNavItems(role: AdminRole, catalogMode: CatalogMode 
         })),
       ]),
     ),
+    ...settingsSubTabs,
     ...(role === "owner" || role === "admin"
       ? [
           { ...statusNavItem, group: "Akun" },

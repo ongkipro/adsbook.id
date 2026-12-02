@@ -7,7 +7,13 @@ import {
   mobilePrimaryNavIds,
 } from "../components/admin/admin-navigation.ts";
 import { ADMIN_ROLES, canAccessAdminRoute } from "./auth.ts";
-import { SETTINGS_GROUPS, SETTINGS_INDEX, visibleSettingsGroups } from "../components/admin/settings-sections.ts";
+import {
+  SETTINGS_GROUPS,
+  SETTINGS_INDEX,
+  activeSettingsTabs,
+  isSettingsSectionActive,
+  visibleSettingsGroups,
+} from "../components/admin/settings-sections.ts";
 import {
   ADS_RAIL_GROUPS,
   ANALYTICS_RAIL_GROUPS,
@@ -170,6 +176,34 @@ test("Pengaturan's rail lists only sections the role may open, and the sidebar's
     assert.equal(settings?.sectionRail, true);
     assert.deepEqual(settings?.children?.map((child) => child.href), hrefs(role).filter((href) => href !== SETTINGS_INDEX), role);
   }
+
+  // v1.2 Phase 3: compact 6-item rail across 2 groups with grouped sub-tabs and digital CRM promotion.
+  assert.equal(SETTINGS_GROUPS.length, 2);
+  assert.equal(all.length, 6);
+  const ownerGroups = visibleSettingsGroups("owner", "hybrid");
+  assert.deepEqual(
+    activeSettingsTabs(ownerGroups, "/admin/settings/whatsapp").map((tab) => tab.href),
+    ["/admin/settings/store", "/admin/settings/whatsapp", "/admin/settings/privacy"],
+  );
+  assert.deepEqual(
+    activeSettingsTabs(ownerGroups, "/admin/setup").map((tab) => tab.href),
+    ["/admin/settings", "/admin/setup"],
+  );
+  assert.deepEqual(
+    activeSettingsTabs(ownerGroups, "/admin/settings/crm").map((tab) => tab.href),
+    ["/admin/settings/warehouse", "/admin/settings/crm"],
+  );
+  assert.equal(
+    isSettingsSectionActive(ownerGroups[0].items[1], "/admin/settings/privacy"),
+    true,
+    "Toko & kontak lights up on sub-tab routes",
+  );
+  assert.equal(hrefs("owner", "digital").includes("/admin/settings/crm"), true, "digital stores promote Template CRM");
+  assert.deepEqual(activeSettingsTabs(visibleSettingsGroups("owner", "digital"), "/admin/settings/crm"), [], "digital CRM needs no warehouse tab");
+  const searchable = new Set(getSearchableNavItems("owner", "hybrid").map((item) => item.href));
+  for (const subHref of ["/admin/setup", "/admin/settings/whatsapp", "/admin/settings/privacy", "/admin/settings/crm"]) {
+    assert.equal(searchable.has(subHref), true, `Ctrl+K still finds ${subHref}`);
+  }
 });
 
 test("Section rails stay aligned with navigation and role rules, while Pesanan and Katalog keep sidebar tree submenus", () => {
@@ -198,10 +232,23 @@ test("Section rails stay aligned with navigation and role rules, while Pesanan a
     }
   }
 
-  // Pesanan and Katalog intentionally keep desktop tree sub-menus (Paduka, 2026-11-25).
-  const ownerItems = getVisibleNavGroups("owner").flatMap((group) => group.items);
+  // Pesanan, Pengiriman (Ekspedisi + Kebijakan COD for owner/admin), and Katalog keep desktop tree sub-menus.
+  const ownerGroups = getVisibleNavGroups("owner");
+  assert.equal(ownerGroups.length, 3, "sidebar uses 3 clean groups: Operasional, Pemasaran, Toko & sistem");
+  const ownerItems = ownerGroups.flatMap((group) => group.items);
   assert.equal(ownerItems.find((item) => item.id === "orders")?.sectionRail, undefined);
+  assert.equal(ownerItems.find((item) => item.id === "shipping")?.sectionRail, undefined);
   assert.equal(ownerItems.find((item) => item.id === "products")?.sectionRail, undefined);
+  assert.deepEqual(
+    ownerItems.find((item) => item.id === "shipping")?.children?.map((child) => child.href),
+    ["/admin/expeditions", "/admin/expeditions/cod-policy"],
+    "Pengiriman folds Ekspedisi & Kebijakan COD for owner/admin",
+  );
+  assert.equal(
+    getVisibleNavGroups("customer_service").flatMap((group) => group.items).find((item) => item.id === "shipping")?.children,
+    undefined,
+    "Operator CS never sees Ekspedisi sub-items under Pengiriman",
+  );
 });
 
 test("Pesanan's submenu follows the catalog mode: hybrid splits by kind, a single-mode store keeps one list", () => {
