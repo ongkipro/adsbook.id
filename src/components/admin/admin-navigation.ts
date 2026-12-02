@@ -350,7 +350,20 @@ export function getSearchableNavItems(role: AdminRole, catalogMode: CatalogMode 
         })),
       ]),
     ),
-    ...(role === "owner" || role === "admin" ? [{ ...statusNavItem, group: "Akun" }] : []),
+    ...(role === "owner" || role === "admin"
+      ? [
+          { ...statusNavItem, group: "Akun" },
+          {
+            id: "billing",
+            href: "/admin/billing",
+            label: "Langganan & tagihan",
+            description: "Paket, pembayaran, dan riwayat tagihan",
+            icon: CreditCard,
+            keywords: "langganan billing bayar paket perpanjang invoice tagihan pro",
+            group: "Akun",
+          },
+        ]
+      : []),
     { ...profileNavItem, group: "Akun" },
   ];
 }

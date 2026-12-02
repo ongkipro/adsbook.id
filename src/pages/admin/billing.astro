@@ -1,19 +1,69 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import SettingsLayout from '../../components/admin/SettingsLayout.astro';
+import ProfileLayout from '../../components/admin/ProfileLayout.astro';
 import { BillingManager } from '../../components/admin/BillingManager';
+import { getRuntimeEnv } from '../../lib/env.ts';
+import { getAdminCredential } from '../../lib/admin-credentials.ts';
+import { twoStepEnabled, twoStepEnrollmentOpen } from '../../lib/seller-two-step.ts';
+import { tenantDatabase } from '../../lib/tenant-database.ts';
+import { readOwnerProfile } from '../../platform/owner-profile.ts';
+
 export const prerender = false;
 
 // UX-6 / API-9 (T-50, ADR-041): the store's subscription, Option A cycles and
-// the platform's QRIS/VA rail. Reachable for owner and admin in every billing
-// state, Preview and Expired included; state comes from /api/admin/billing.
+// the platform's QRIS/VA rail. Lives inside the Profile workspace so plan
+// status, payment popup, and invoice history sit alongside owner account & API.
+const ROLE_LABELS: Record<string, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  customer_service: 'Operator CS',
+  advertiser: 'Advertiser',
+};
+
+const admin = Astro.locals.admin;
+const isOwner = admin?.role === 'owner';
+const isReadOnlyInspect = Boolean(admin?.readOnly);
+const mustChangePassword = admin?.mustChangePassword ?? false;
+const mayManageIntegrations = !mustChangePassword && (admin?.role === 'owner' || admin?.role === 'admin');
+const runtimeEnv = (getRuntimeEnv(Astro.locals) ?? {}) as Record<string, unknown>;
+const platformDb = runtimeEnv.PLATFORM_DB as D1Database | undefined;
+const database = tenantDatabase(Astro.locals);
+
+const [credential, ownerProfile] = await Promise.all([
+  !isReadOnlyInspect && database && admin?.username
+    ? getAdminCredential(database, admin.username).catch(() => null)
+    : Promise.resolve(null),
+  isOwner && !mustChangePassword
+    ? readOwnerProfile(platformDb, Astro.locals.tenantContext?.tenantId).catch(() => null)
+    : Promise.resolve(null),
+]);
+
+const enrollmentOpen = !mustChangePassword && !isReadOnlyInspect ? twoStepEnrollmentOpen(runtimeEnv) : false;
+const twoStepIsEnabled = !mustChangePassword && !isReadOnlyInspect && database && credential
+  ? await twoStepEnabled(database, credential.id).catch(() => false)
+  : false;
+const showTwoStep = !mustChangePassword && !isReadOnlyInspect && (enrollmentOpen || twoStepIsEnabled);
+
+const initialUsername = credential?.username ?? (isReadOnlyInspect ? ownerProfile?.email : admin?.username) ?? '';
+const displayName = (isOwner && ownerProfile?.full_name) || credential?.displayName || initialUsername || 'Admin';
+const roleLabel = isReadOnlyInspect ? 'Mode Pantau' : (ROLE_LABELS[credential?.role ?? admin?.role ?? ''] ?? 'Operator');
+const avatarInitial = displayName.trim().slice(0, 1).toUpperCase() || 'A';
 ---
 
-<AdminLayout title="Langganan" activeMenu="settings">
-  <SettingsLayout
-    title="Langganan"
-    description="Paket, pembayaran, dan riwayat tagihan toko."
+<AdminLayout title="Langganan & Tagihan" activeMenu="profile">
+  <ProfileLayout
+    title="Langganan & Tagihan"
+    description="Status paket, perpanjangan, dan riwayat transaksi berlangganan toko."
+    activeSection="billing"
+    displayName={displayName}
+    username={initialUsername}
+    roleLabel={roleLabel}
+    avatarInitial={avatarInitial}
+    tenantSlug={Astro.locals.tenant.slug}
+    showTwoStep={showTwoStep}
+    twoStepEnabled={twoStepIsEnabled}
+    mayManageIntegrations={mayManageIntegrations}
   >
     <BillingManager client:load />
-  </SettingsLayout>
+  </ProfileLayout>
 </AdminLayout>

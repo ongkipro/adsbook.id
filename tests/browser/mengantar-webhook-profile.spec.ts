@@ -30,9 +30,13 @@ test("T-9 & Base URL cleanup: owner configures Mengantar webhook on /admin/profi
   await expect(page.locator("#mengantarUrl")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("api-public.mengantar.com");
 
-  // 2. /admin/profile must not display Base URL inputs for Mengantar or AutoLaris
+  // 2. /admin/profile uses zero-scroll tabs: click Mengantar API in left rail, no Base URL inputs
   await page.goto(`${STORE}/admin/profile`);
+  await expect(page.locator("#ownerProfileForm")).toBeVisible();
+  await expect(page.locator("#mengantarKey")).toBeHidden();
+  await page.locator('[data-profile-nav="mengantar"]').click();
   await expect(page.locator("#mengantarKey")).toBeVisible();
+  await expect(page.locator("#ownerProfileForm")).toBeHidden();
   await expect(page.locator("#mengantarUrl")).toHaveCount(0);
   await expect(page.locator("#autolarisUrl")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("api-public.mengantar.com");
@@ -58,8 +62,8 @@ test("T-9 & Base URL cleanup: owner configures Mengantar webhook on /admin/profi
   expect(settingsJson.includes(rawSecret)).toBe(false);
   expect(JSON.parse(settingsJson).data.credentials.mengantar.webhook_secret_configured).toBe(true);
 
-  // 5. Desktop (1366px): clicking left rail section links must scroll #admin-main only
-  //    and keep the sticky rail cleanly below the top header (never clipped/overlapping).
+  // 5. Desktop (1366px): clicking left rail tab switches panel in-place without vertical scroll
+  //    and keeps the sticky rail cleanly below the top header (never clipped/overlapping).
   const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(desktopOverflow).toBeLessThanOrEqual(1);
 
@@ -68,8 +72,11 @@ test("T-9 & Base URL cleanup: owner configures Mengantar webhook on /admin/profi
     await page.screenshot({ path: `${shotsDir}/profile-desktop-top.png` });
   }
 
-  await page.locator('nav[aria-label="Menu profil"] a[href="#integrasi-mengantar"]').click();
-  await page.waitForTimeout(350);
+  await page.locator('[data-profile-nav="autolaris"]').click();
+  await expect(page.locator("#autolarisKey")).toBeVisible();
+  await expect(page.locator("#mengantarKey")).toBeHidden();
+  await page.locator('[data-profile-nav="mengantar"]').click();
+  await expect(page.locator("#mengantarKey")).toBeVisible();
   const stickyMetrics = await page.evaluate(() => {
     const header = document.querySelector("header.admin-topbar");
     const aside = document.querySelector("aside");
@@ -86,7 +93,6 @@ test("T-9 & Base URL cleanup: owner configures Mengantar webhook on /admin/profi
   expect(stickyMetrics.headerTop).toBe(0);
   expect(stickyMetrics.bodyScrollTop).toBe(0);
   expect(stickyMetrics.docScrollTop).toBe(0);
-  expect(stickyMetrics.mainScrollTop).toBeGreaterThan(0);
   expect(stickyMetrics.asideTop).toBeGreaterThanOrEqual(stickyMetrics.headerBottom - 1);
 
   if (shotsDir) {
@@ -106,7 +112,7 @@ test("T-9 & Base URL cleanup: owner configures Mengantar webhook on /admin/profi
   await expect(page.getByText(/Sinkron otomatis aktif/)).toBeVisible({ timeout: 10_000 });
 
   // Clean up test webhook secret so sibling browser specs see clean state
-  await page.goto(`${STORE}/admin/profile`);
+  await page.goto(`${STORE}/admin/profile?tab=mengantar`);
   await page.locator('input[name="mengantar_clear_webhook_secret"]').check();
   await page.locator("#saveIntegrations").click();
   await expect(page.locator("#saveStatus")).toContainText("berhasil disimpan", { timeout: 10_000 });

@@ -1,0 +1,484 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, CheckCircle2, Copy, CreditCard, Download, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { RadioGroup, RadioGroupOption, RADIO_SEGMENT_TRACK } from "@/components/ui/radio-group";
+import { Skeleton } from "@/components/ui/skeleton";
+
+export type BillingState = "preview" | "subscribed" | "grace" | "expired";
+export type BillingCycle = {
+  code: "1m" | "3m" | "6m" | "12m";
+  days: number;
+  amount: number;
+  vat: number;
+  total: number;
+  label: string;
+};
+export type BillingChannel = { code: string; name: string; fee: number; feeType: string };
+export type BillingInvoice = {
+  id: string;
+  number: string;
+  cycle: BillingCycle["code"];
+  days: number;
+  amount: number;
+  vat: number;
+  adminFee: number;
+  total: number;
+  channel: string;
+  qr: string | null;
+  virtualAccount: string | null;
+  paymentUrl: string | null;
+  status: "pending" | "paid" | "expired" | "cancelled";
+  expiresAt: string;
+  paidAt: string | null;
+  createdAt: string;
+};
+export type BillingData = {
+  state: BillingState;
+  subscriptionEndsAt: string | null;
+  graceEndsAt: string | null;
+  configured: boolean;
+  cycles: BillingCycle[];
+  vatLabel: string;
+  invoices: BillingInvoice[];
+  channels?: BillingChannel[];
+  channelError?: string | null;
+  demo?: boolean;
+  readOnly?: boolean;
+};
+
+export type PaymentModalStep = "select" | "pay" | "paid";
+
+export const billingIdr = (value: number) => `Rp${new Intl.NumberFormat("id-ID").format(value)}`;
+export const billingWhen = (iso: string | null) =>
+  iso
+    ? `${new Intl.DateTimeFormat("id-ID", {
+        dateStyle: "long",
+        timeStyle: "short",
+        timeZone: "Asia/Jakarta",
+      }).format(new Date(iso))} WIB`
+    : "";
+export const billingShortDate = (iso: string | null) =>
+  iso
+    ? new Intl.DateTimeFormat("id-ID", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "Asia/Jakarta",
+      }).format(new Date(iso))
+    : "";
+
+export const CHANNEL_NAMES: Record<string, string> = {
+  QRIS: "QRIS (semua e-wallet & m-banking)",
+  VABCA: "Virtual Account BCA",
+  VAMANDIRI: "Virtual Account Mandiri",
+  VABNI: "Virtual Account BNI",
+  VABRI: "Virtual Account BRI",
+  VAPERMATA: "Virtual Account Permata",
+};
+export const billingChannelName = (channel: { code: string; name?: string }) =>
+  CHANNEL_NAMES[channel.code] || channel.name || channel.code;
+
+const CHANNEL_SHORT: Record<string, string> = {
+  QRIS: "QRIS",
+  VABCA: "VA BCA",
+  VAMANDIRI: "VA Mandiri",
+  VABNI: "VA BNI",
+  VABRI: "VA BRI",
+  VAPERMATA: "VA Permata",
+};
+export const billingChannelShort = (code: string) => CHANNEL_SHORT[code] || code;
+
+export const CYCLE_SHORT: Record<BillingCycle["code"], string> = {
+  "1m": "1 Bln",
+  "3m": "3 Bln",
+  "6m": "6 Bln",
+  "12m": "1 Thn",
+};
+
+export async function billingApiCall(url: string, init?: RequestInit) {
+  const response = await fetch(url, {
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    ...init,
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.success) throw new Error(payload.error || "Permintaan gagal.");
+  return payload;
+}
+
+export function useBillingCountdown(until: string | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!until) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [until]);
+  if (!until) return "";
+  const left = Math.max(0, Date.parse(until) - now);
+  const hours = Math.floor(left / 3_600_000);
+  const minutes = Math.floor((left % 3_600_000) / 60_000);
+  const seconds = Math.floor((left % 60_000) / 1000);
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function QrImage({ payload }: { payload: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let live = true;
+    void import("qrcode").then(({ default: QRCode }) => {
+      if (live && canvas.current) void QRCode.toCanvas(canvas.current, payload, { width: 220, margin: 1 });
+    });
+    return () => {
+      live = false;
+    };
+  }, [payload]);
+  return (
+    <canvas
+      ref={canvas}
+      aria-label="Kode QRIS untuk pembayaran langganan"
+      role="img"
+      className="mx-auto rounded-lg border border-slate-200 bg-white p-1"
+    />
+  );
+}
+
+/**
+ * Shared 3-step subscription payment popup modal (select -> QRIS/VA pay -> paid + PDF download).
+ * Used on both /admin/billing and the Dashboard quick-select bar.
+ */
+export function SubscriptionPaymentDialog({
+  open,
+  onOpenChange,
+  step,
+  onStepChange,
+  billing,
+  loading,
+  cycle,
+  onCycleChange,
+  channel,
+  onChannelChange,
+  busy,
+  onCreate,
+  onCheck,
+  openInvoice,
+  countdown,
+  paidInvoice,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  step: PaymentModalStep;
+  onStepChange: (step: PaymentModalStep) => void;
+  billing: BillingData | null;
+  loading?: boolean;
+  cycle: BillingCycle["code"];
+  onCycleChange: (cycle: BillingCycle["code"]) => void;
+  channel: string;
+  onChannelChange: (channel: string) => void;
+  busy: "create" | "check" | null;
+  onCreate: () => void;
+  onCheck: (invoice: BillingInvoice) => void;
+  openInvoice: BillingInvoice | null;
+  countdown: string;
+  paidInvoice: { id: string; number: string } | null;
+}) {
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`Nomor VA disalin: ${text}`);
+    } catch {
+      toast.error("Tidak bisa menyalin otomatis. Salin manual dari teks di atas.");
+    }
+  };
+
+  const channels = billing?.channels ?? [];
+  const chosenCycle = billing?.cycles.find((entry) => entry.code === cycle) ?? null;
+  const activeStep: PaymentModalStep = step === "pay" && !openInvoice ? "select" : step;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        {loading || !billing ? (
+          <div className="space-y-3 py-2" role="status" aria-busy="true" aria-label="Memuat metode pembayaran">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-28 w-full" />
+          </div>
+        ) : (
+          <>
+            {activeStep === "select" && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>Pembayaran langganan</DialogTitle>
+                  <DialogDescription>
+                    Pilih durasi paket dan metode pembayaran. Tagihan langsung aktif begitu pembayaran terkonfirmasi.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <RadioGroup
+                  value={cycle}
+                  onValueChange={(value) => onCycleChange(value as BillingCycle["code"])}
+                  aria-label="Durasi paket"
+                  className={RADIO_SEGMENT_TRACK}
+                >
+                  {billing.cycles.map((entry) => (
+                    <RadioGroupOption key={entry.code} value={entry.code} variant="segment">
+                      {CYCLE_SHORT[entry.code]}
+                    </RadioGroupOption>
+                  ))}
+                </RadioGroup>
+
+                <fieldset className="space-y-2">
+                  <legend className="text-xs font-semibold uppercase tracking-[0.04em] text-slate-500">
+                    Metode pembayaran
+                  </legend>
+                  {billing.readOnly ? (
+                    <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+                      Mode pantau (read-only): metode pembayaran langsung dan pembuatan tagihan dinonaktifkan.
+                    </p>
+                  ) : !billing.configured && !billing.demo ? (
+                    <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+                      Pembayaran langganan belum tersedia. Hubungi admin adsbook.id untuk aktivasi.
+                    </p>
+                  ) : billing.channelError ? (
+                    <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                      {billing.channelError}
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {channels.map((entry) => (
+                        <label
+                          key={entry.code}
+                          className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors focus-within:ring-2 focus-within:ring-blue-600 ${
+                            entry.code === channel
+                              ? "border-blue-600 bg-blue-50/70"
+                              : "border-slate-200 hover:border-slate-300"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="modal_channel"
+                            value={entry.code}
+                            checked={entry.code === channel}
+                            onChange={() => onChannelChange(entry.code)}
+                            className="size-4 accent-blue-600"
+                          />
+                          <span className="leading-snug text-slate-950">{billingChannelName(entry)}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </fieldset>
+
+                {chosenCycle && (
+                  <dl
+                    id="billingSummary"
+                    className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-sm"
+                  >
+                    <dt className="text-slate-600">
+                      Paket {chosenCycle.label} ({chosenCycle.days} hari)
+                    </dt>
+                    <dd className="text-right tabular-nums text-slate-950">{billingIdr(chosenCycle.amount)}</dd>
+                    <dt className="text-slate-600">{billing.vatLabel}</dt>
+                    <dd className="text-right tabular-nums text-slate-950">{billingIdr(chosenCycle.vat)}</dd>
+                    <dt className="text-slate-600">Biaya layanan pembayaran</dt>
+                    <dd className="text-right tabular-nums text-emerald-700">Rp0 (ditanggung adsbook.id)</dd>
+                    <dt className="border-t border-slate-200 pt-2 font-semibold text-slate-950">Total dibayar</dt>
+                    <dd className="border-t border-slate-200 pt-2 text-right font-semibold tabular-nums text-slate-950">
+                      {billingIdr(chosenCycle.total)}
+                    </dd>
+                  </dl>
+                )}
+
+                {billing.demo && (
+                  <p className="text-xs text-slate-500">
+                    Toko contoh: pembuatan tagihan dan pembayaran tidak aktif di mode demo.
+                  </p>
+                )}
+                {openInvoice && !billing.demo && (
+                  <p className="text-xs text-slate-500">
+                    Membuat tagihan baru menggantikan tagihan {openInvoice.number} yang sedang menunggu.
+                  </p>
+                )}
+
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                    Batal
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={onCreate}
+                    disabled={
+                      busy !== null ||
+                      Boolean(billing.demo) ||
+                      Boolean(billing.readOnly) ||
+                      !billing.configured ||
+                      !channels.some((entry) => entry.code === channel)
+                    }
+                  >
+                    <CreditCard className="size-4" aria-hidden="true" />
+                    {busy === "create"
+                      ? "Membuat tagihan…"
+                      : `Bayar ${chosenCycle ? billingIdr(chosenCycle.total) : ""}`}
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+
+            {activeStep === "pay" && openInvoice && (
+              <>
+                <DialogHeader>
+                  <DialogTitle id="openInvoiceTitle">Selesaikan pembayaran</DialogTitle>
+                  <DialogDescription>
+                    {openInvoice.number} ·{" "}
+                    {billing.cycles.find((entry) => entry.code === openInvoice.cycle)?.label} ·{" "}
+                    {billingChannelName({ code: openInvoice.channel })}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-4">
+                  {openInvoice.qr && (
+                    <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                      <QrImage payload={openInvoice.qr} />
+                      <p className="text-xs text-slate-600">Scan QRIS menggunakan m-banking atau e-wallet Anda.</p>
+                    </div>
+                  )}
+
+                  {openInvoice.virtualAccount && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                      <p className="text-xs font-medium text-slate-600">Nomor Virtual Account</p>
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-mono text-lg font-semibold tracking-wide text-slate-950">
+                          {openInvoice.virtualAccount}
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void copy(openInvoice.virtualAccount!)}
+                          aria-label={`Salin nomor VA ${openInvoice.virtualAccount}`}
+                        >
+                          <Copy className="size-3.5" aria-hidden="true" /> Salin VA
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {openInvoice.paymentUrl && !openInvoice.qr && !openInvoice.virtualAccount && (
+                    <a
+                      className={buttonVariants({ className: "w-full" })}
+                      href={openInvoice.paymentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Buka halaman pembayaran
+                    </a>
+                  )}
+
+                  <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg border border-slate-200 p-3 text-sm">
+                    <dt className="text-slate-600">Paket</dt>
+                    <dd className="text-right font-medium tabular-nums text-slate-950">
+                      {billingIdr(openInvoice.amount)}
+                    </dd>
+                    {openInvoice.vat > 0 && (
+                      <>
+                        <dt className="text-slate-600">{billing.vatLabel}</dt>
+                        <dd className="text-right font-medium tabular-nums text-slate-950">
+                          {billingIdr(openInvoice.vat)}
+                        </dd>
+                      </>
+                    )}
+                    {openInvoice.adminFee > 0 && (
+                      <>
+                        <dt className="text-slate-600">Biaya layanan pembayaran</dt>
+                        <dd className="text-right font-medium tabular-nums text-slate-950">
+                          {billingIdr(openInvoice.adminFee)}
+                        </dd>
+                      </>
+                    )}
+                    {openInvoice.total < openInvoice.amount + openInvoice.vat && (
+                      <>
+                        <dt className="text-slate-600">Pembulatan</dt>
+                        <dd className="text-right font-medium tabular-nums text-slate-950">
+                          −{billingIdr(openInvoice.amount + openInvoice.vat - openInvoice.total)}
+                        </dd>
+                      </>
+                    )}
+                    <dt className="border-t border-slate-100 pt-1.5 font-semibold text-slate-950">Total dibayar</dt>
+                    <dd
+                      className="border-t border-slate-100 pt-1.5 text-right font-semibold tabular-nums text-slate-950"
+                      data-invoice-total
+                    >
+                      {billingIdr(openInvoice.total)}
+                    </dd>
+                  </dl>
+
+                  <p className="text-xs text-slate-600" aria-live="polite">
+                    Bayar sebelum <span className="font-medium text-slate-950">{billingWhen(openInvoice.expiresAt)}</span>{" "}
+                    · sisa waktu <span className="font-mono font-medium text-slate-950">{countdown}</span>
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Status dicek otomatis setiap 15 detik selama popup ini terbuka. Langganan aktif begitu pembayaran
+                    terkonfirmasi.
+                  </p>
+                </div>
+
+                <DialogFooter className="sm:justify-between">
+                  <Button type="button" variant="ghost" onClick={() => onStepChange("select")}>
+                    <ArrowLeft className="size-3.5" aria-hidden="true" /> Ganti metode
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => onCheck(openInvoice)}
+                    disabled={busy !== null || Boolean(billing.readOnly)}
+                  >
+                    <RefreshCw className={`size-3.5 ${busy === "check" ? "animate-spin" : ""}`} aria-hidden="true" />
+                    {busy === "check" ? "Mengecek…" : "Cek Status Pembayaran"}
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+
+            {activeStep === "paid" && (
+              <>
+                <div className="flex flex-col items-center gap-3 py-4 text-center">
+                  <span className="grid size-12 place-items-center rounded-full bg-emerald-100 text-emerald-700">
+                    <CheckCircle2 className="size-6" aria-hidden="true" />
+                  </span>
+                  <DialogHeader className="items-center text-center">
+                    <DialogTitle>Pembayaran diterima</DialogTitle>
+                    <DialogDescription>
+                      Langganan Pro aktif
+                      {billing.subscriptionEndsAt ? ` sampai ${billingWhen(billing.subscriptionEndsAt)}` : ""}.
+                      {paidInvoice ? ` Nomor invoice: ${paidInvoice.number}.` : ""}
+                    </DialogDescription>
+                  </DialogHeader>
+                </div>
+                <DialogFooter>
+                  {paidInvoice && (
+                    <a
+                      href={`/api/admin/billing/${encodeURIComponent(paidInvoice.id)}/invoice.pdf`}
+                      download
+                      className={buttonVariants({ variant: "outline" })}
+                    >
+                      <Download className="size-4" aria-hidden="true" /> Unduh Invoice PDF
+                    </a>
+                  )}
+                  <Button type="button" onClick={() => onOpenChange(false)}>
+                    Selesai
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

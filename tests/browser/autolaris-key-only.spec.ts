@@ -20,7 +20,7 @@ test("an API key alone opens QRIS/VA; the Lanjutan fields stay closed and empty"
   await page.getByRole("button", { name: "Masuk" }).click();
   await page.waitForURL(/\/admin\//);
 
-  await page.goto(`${STORE}/admin/profile`);
+  await page.goto(`${STORE}/admin/profile?tab=autolaris`);
   await expect(page.locator("#autolarisKey")).toBeVisible();
   await expect(page.locator("#autolarisAdvanced")).not.toHaveAttribute("open", "");
   await expect(page.locator("#autolarisOrigin")).toBeHidden();
