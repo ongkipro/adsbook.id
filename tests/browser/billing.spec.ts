@@ -94,6 +94,11 @@ for (const width of [390, 1280]) {
     await page.getByRole("button", { name: "Lanjutkan pembayaran" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
+    if (width === 390) {
+      const box = await dialog.boundingBox();
+      expect(box, "mobile bottom-sheet bounding box").toBeTruthy();
+      expect(box!.y + box!.height, "mobile payment dialog docks flush to the bottom edge").toBeGreaterThanOrEqual(896);
+    }
     const summary = dialog.locator("#billingSummary");
     await expect(summary).toContainText("Rp1.490.000");
     await expect(summary).toContainText("PPN 11%");
@@ -134,6 +139,11 @@ for (const width of [390, 1280]) {
     await expect(page.locator("#billingNotice")).toHaveCount(0);
     await expect(page.locator("#headerPlanBadge")).toContainText("PRO");
     await expect(page.getByRole("link", { name: /Unduh Invoice PDF/ }).first()).toBeVisible();
+    if (width === 390) {
+      await expect(page.locator("[data-mobile-billing-history]")).toBeVisible();
+    } else {
+      await expect(page.locator("[data-mobile-billing-history]")).toHaveCount(0);
+    }
 
     // Dashboard Quick-Select Plan bar: select 3 Bln and open Payment Popup directly on /admin/dashboard.
     await page.goto(`${base}/admin/dashboard`);
@@ -180,6 +190,9 @@ for (const width of [390, 1280]) {
     await ownerPage.reload();
     await expect(ownerPage.getByText("Aktif", { exact: true }).first()).toBeVisible();
     await expect(ownerPage.getByText("Lunas").first()).toBeVisible();
+    if (width === 390) {
+      await ownerPage.locator("[data-mobile-billing-history]").scrollIntoViewIfNeeded();
+    }
     await ownerPage.screenshot({ path: `test-results/billing-${width}-renewed.png`, fullPage: true });
 
     // Demo store parity (1:1 like live PRO): shows PRO header pill, Profile Langganan card,

@@ -203,7 +203,11 @@ export function SubscriptionPaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="inset-x-0 top-auto bottom-0 mx-0 my-0 max-h-[90dvh] max-w-none rounded-t-2xl rounded-b-none sm:inset-0 sm:m-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:rounded-xl">
+        <div
+          className="mx-auto -mt-1 mb-0.5 h-1 w-10 rounded-full bg-slate-200 sm:hidden"
+          aria-hidden="true"
+        />
         {loading || !billing ? (
           <div className="space-y-3 py-2" role="status" aria-busy="true" aria-label="Memuat metode pembayaran">
             <Skeleton className="h-6 w-48" />
@@ -251,11 +255,11 @@ export function SubscriptionPaymentDialog({
                       {billing.channelError}
                     </p>
                   ) : (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:gap-2">
                       {channels.map((entry) => (
                         <label
                           key={entry.code}
-                          className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors focus-within:ring-2 focus-within:ring-blue-600 ${
+                          className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-1.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-blue-600 sm:min-h-11 sm:py-2 ${
                             entry.code === channel
                               ? "border-blue-600 bg-blue-50/70"
                               : "border-slate-200 hover:border-slate-300"
@@ -307,7 +311,7 @@ export function SubscriptionPaymentDialog({
                   </p>
                 )}
 
-                <DialogFooter>
+                <DialogFooter className="rounded-b-none pb-[calc(1rem+env(safe-area-inset-bottom))] sm:rounded-b-xl sm:pb-4">
                   <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                     Batal
                   </Button>
@@ -429,7 +433,7 @@ export function SubscriptionPaymentDialog({
                   </p>
                 </div>
 
-                <DialogFooter className="sm:justify-between">
+                <DialogFooter className="rounded-b-none pb-[calc(1rem+env(safe-area-inset-bottom))] sm:justify-between sm:rounded-b-xl sm:pb-4">
                   <Button type="button" variant="ghost" onClick={() => onStepChange("select")}>
                     <ArrowLeft className="size-3.5" aria-hidden="true" /> Ganti metode
                   </Button>
@@ -460,7 +464,7 @@ export function SubscriptionPaymentDialog({
                     </DialogDescription>
                   </DialogHeader>
                 </div>
-                <DialogFooter>
+                <DialogFooter className="rounded-b-none pb-[calc(1rem+env(safe-area-inset-bottom))] sm:rounded-b-xl sm:pb-4">
                   {paidInvoice && (
                     <a
                       href={`/api/admin/billing/${encodeURIComponent(paidInvoice.id)}/invoice.pdf`}

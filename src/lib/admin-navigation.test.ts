@@ -124,23 +124,35 @@ test("Plugin is its own workspace right before Pengaturan for owner and admin, a
     assert.equal(getSearchableNavItems(role).some((item) => item.href.startsWith(PLUGINS)), false, `${role}: no Plugin link anywhere`);
     assert.equal(canAccessAdminRoute(role, PLUGINS), false, `${role}: and no access to the page`);
   }
-  // Operator CS keeps exactly its workspace, Cek WA & Ongkir included.
-  assert.deepEqual(getVisibleNavGroups("customer_service").flatMap((group) => group.items.map((item) => item.id)), ["dashboard", "orders", "shipping", "scoring"]);
+  // Operator CS keeps its focused operational workspace: Dashboard, Pesanan, Pengiriman (with Cek WA & ongkir inside).
+  assert.deepEqual(getVisibleNavGroups("customer_service").flatMap((group) => group.items.map((item) => item.id)), ["dashboard", "orders", "shipping"]);
+  assert.deepEqual(
+    getVisibleNavGroups("customer_service").flatMap((group) => group.items).find((item) => item.id === "shipping")?.children?.map((child) => child.href),
+    ["/admin/check"],
+    "Operator CS keeps Cek WA & ongkir under Pengiriman without Ekspedisi/COD setup",
+  );
   // Every plugin page, the list and each plugin's own page, lights the Plugin link.
   assert.equal(isAdminNavHrefActive("/admin/settings/plugins", PLUGINS), true);
   assert.equal(isAdminNavHrefActive("/admin/settings/plugins/kelola", PLUGINS), true);
 });
 
-test("Tema sits right above Plugin for owner and admin, opens its beranda page, and is closed to the scoped roles", () => {
+test("Tema & tampilan lives under Katalog for owner and admin, opens its beranda page, and is closed to scoped roles", () => {
   const THEME = "/admin/settings/theme";
   for (const role of ["owner", "admin"] as const) {
-    const system = getVisibleNavGroups(role).find((group) => group.items.some((item) => item.id === "plugins"));
-    const ids = system?.items.map((item) => item.id) ?? [];
-    assert.equal(ids.indexOf("theme"), ids.indexOf("plugins") - 1, `${role}: Tema immediately above Plugin`);
+    const katalog = getVisibleNavGroups(role).flatMap((group) => group.items).find((item) => item.id === "products");
+    assert.deepEqual(
+      katalog?.children?.map((child) => child.href),
+      ["/admin/landing-pages", THEME],
+      `${role}: Katalog holds Landing page and Tema & tampilan`,
+    );
     assert.equal(canAccessAdminRoute(role, THEME), true, `${role}: page`);
     assert.equal(canAccessAdminRoute(role, `${THEME}/beranda`), true, `${role}: beranda`);
     assert.equal(canAccessAdminRoute(role, "/api/admin/settings/theme"), true, `${role}: API`);
-    assert.equal(getVisibleNavGroups(role, "digital").some((group) => group.items.some((item) => item.id === "theme")), true, `${role}: a digital store keeps Tema`);
+    const digitalKatalog = getVisibleNavGroups(role, "digital").flatMap((group) => group.items).find((item) => item.id === "products");
+    assert.equal(digitalKatalog?.children?.some((child) => child.href === THEME), true, `${role}: a digital store keeps Tema under Katalog`);
+    // Sistem group is Pembayaran -> Plugin -> Pengaturan (9 top-level items total).
+    const system = getVisibleNavGroups(role).find((group) => group.items.some((item) => item.id === "plugins"));
+    assert.deepEqual(system?.items.map((item) => item.id), ["payments", "plugins", "settings"]);
   }
   for (const role of ["advertiser", "customer_service"] as const) {
     assert.equal(getSearchableNavItems(role).some((item) => item.href.startsWith(THEME)), false, `${role}: no Tema link`);
@@ -148,6 +160,8 @@ test("Tema sits right above Plugin for owner and admin, opens its beranda page, 
     assert.equal(canAccessAdminRoute(role, "/api/admin/settings/theme"), false, `${role}: no API`);
   }
   assert.equal(isAdminNavHrefActive(`${THEME}/beranda`, THEME), true, "the beranda page lights Tema");
+  assert.equal(isAdminNavHrefActive("/admin/check/ongkir", "/admin/check"), true, "Cek ongkir lights Cek WA & ongkir");
+  assert.equal(isAdminNavHrefActive("/admin/check/resi", "/admin/check"), true, "Cek resi lights Cek WA & ongkir");
   // "Tampilan toko" left Katalog: the banner lives under Tema now.
   const katalog = getVisibleNavGroups("owner").flatMap((group) => group.items).find((item) => item.id === "products");
   assert.equal(katalog?.children?.some((child) => child.href === "/admin/content/tampilan"), false);
@@ -232,23 +246,30 @@ test("Section rails stay aligned with navigation and role rules, while Pesanan a
     }
   }
 
-  // Pesanan, Pengiriman (Ekspedisi + Kebijakan COD for owner/admin), and Katalog keep desktop tree sub-menus.
+  // Pesanan, Pengiriman (Cek WA & ongkir + Ekspedisi + Kebijakan provinsi), and Katalog (Landing page + Tema & tampilan) keep desktop tree sub-menus.
   const ownerGroups = getVisibleNavGroups("owner");
-  assert.equal(ownerGroups.length, 3, "sidebar uses 3 clean groups: Operasional, Pemasaran, Toko & sistem");
+  assert.equal(ownerGroups.length, 3, "sidebar uses 3 clean groups: Operasional, Pemasaran, Sistem");
   const ownerItems = ownerGroups.flatMap((group) => group.items);
+  assert.equal(ownerItems.length, 9, "v1.2.1 sidebar consolidates cleanly to 9 top-level items");
   assert.equal(ownerItems.find((item) => item.id === "orders")?.sectionRail, undefined);
   assert.equal(ownerItems.find((item) => item.id === "shipping")?.sectionRail, undefined);
   assert.equal(ownerItems.find((item) => item.id === "products")?.sectionRail, undefined);
   assert.deepEqual(
     ownerItems.find((item) => item.id === "shipping")?.children?.map((child) => child.href),
-    ["/admin/expeditions", "/admin/expeditions/cod-policy"],
-    "Pengiriman folds Ekspedisi & Kebijakan COD for owner/admin",
+    ["/admin/check", "/admin/expeditions", "/admin/expeditions/cod-policy"],
+    "Pengiriman folds Cek WA & ongkir, Ekspedisi & Kebijakan provinsi for owner/admin",
   );
-  assert.equal(
-    getVisibleNavGroups("customer_service").flatMap((group) => group.items).find((item) => item.id === "shipping")?.children,
-    undefined,
-    "Operator CS never sees Ekspedisi sub-items under Pengiriman",
+  assert.deepEqual(
+    getVisibleNavGroups("customer_service").flatMap((group) => group.items).find((item) => item.id === "shipping")?.children?.map((child) => child.href),
+    ["/admin/check"],
+    "Operator CS sees Cek WA & ongkir under Pengiriman, never Ekspedisi/COD setup",
   );
+  // Ctrl+K keeps Cek ongkir and Cek resi searchable for physical/hybrid stores and hides them for digital stores.
+  for (const href of ["/admin/check", "/admin/check/ongkir", "/admin/check/resi"]) {
+    assert.equal(getSearchableNavItems("owner", "hybrid").some((item) => item.href === href), true, `Ctrl+K finds ${href}`);
+    assert.equal(getSearchableNavItems("customer_service", "hybrid").some((item) => item.href === href), true, `CS Ctrl+K finds ${href}`);
+    assert.equal(getSearchableNavItems("owner", "digital").some((item) => item.href === href), false, `digital hides ${href}`);
+  }
 });
 
 test("Pesanan's submenu follows the catalog mode: hybrid splits by kind, a single-mode store keeps one list", () => {
@@ -292,8 +313,10 @@ test("the top bar names where a page sits instead of repeating its title", async
   assert.deepEqual(adminBreadcrumb(groups, "products", "/admin/landing-pages", "Landing page"), [{ label: "Katalog", href: "/admin/products" }, { label: "Landing page" }]);
   assert.deepEqual(adminBreadcrumb(groups, "profile", "/admin/profile", "Profil"), [{ label: "Profil & integrasi" }]);
   assert.deepEqual(adminBreadcrumb(groups, "profile", "/admin/billing", "Langganan & Tagihan"), [{ label: "Profil & integrasi", href: "/admin/profile" }, { label: "Langganan & Tagihan" }]);
-  assert.deepEqual(adminBreadcrumb(groups, "theme", "/admin/settings/theme/beranda", "Atur beranda"), [{ label: "Tema", href: "/admin/settings/theme" }, { label: "Atur beranda" }]);
-  assert.deepEqual(adminBreadcrumb(groups, "theme", "/admin/settings/theme", "Tema"), [{ label: "Tema" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "products", "/admin/settings/theme/beranda", "Atur beranda"), [{ label: "Katalog", href: "/admin/products" }, { label: "Tema & tampilan", href: "/admin/settings/theme" }, { label: "Atur beranda" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "products", "/admin/settings/theme", "Tema"), [{ label: "Katalog", href: "/admin/products" }, { label: "Tema & tampilan" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "shipping", "/admin/check", "Cek WA (RTS)"), [{ label: "Pengiriman", href: "/admin/shipping" }, { label: "Cek WA & ongkir" }]);
+  assert.deepEqual(adminBreadcrumb(groups, "shipping", "/admin/check/ongkir", "Cek ongkir"), [{ label: "Pengiriman", href: "/admin/shipping" }, { label: "Cek WA & ongkir", href: "/admin/check" }, { label: "Cek ongkir" }]);
   assert.deepEqual(adminBreadcrumb(groups, "products", "/admin/landing-pages/7/edit", "Edit landing page"), [{ label: "Katalog", href: "/admin/products" }, { label: "Landing page", href: "/admin/landing-pages" }, { label: "Edit landing page" }]);
   assert.deepEqual(adminBreadcrumb(groups, "orders", "/admin/orders/INV-20001", "Order INV-20001"), [{ label: "Pesanan", href: "/admin/orders" }, { label: "Order INV-20001" }], "an order is not filed under Produk fisik: it may be digital");
   assert.deepEqual(adminBreadcrumb(groups, "nowhere", "/admin/x", "Halaman X"), [{ label: "Halaman X" }]);

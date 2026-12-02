@@ -52,11 +52,11 @@ test("owner: Plugin is its own workspace right before Pengaturan, lit on the lis
   await signInAtMasuk(page, owner(TENANTS[0].slug).username, owner(TENANTS[0].slug).password);
   await page.waitForURL(`${store}/admin/dashboard`, { timeout: 30_000 });
 
-  // Order: Pembayaran, Tema, Plugin, Pengaturan (Tema since 2026-11-23).
+  // Order in Sistem group (v1.2.1 9-item sidebar): Pembayaran, Plugin, Pengaturan.
   const links = await workspaceLinks(page);
+  expect(links.length, `9-item sidebar: ${links.join(" ")}`).toBe(9);
   expect(links.indexOf(PLUGINS), `order: ${links.join(" ")}`).toBe(links.indexOf("/admin/settings") - 1);
-  expect(links[links.indexOf(PLUGINS) - 1]).toBe("/admin/settings/theme");
-  expect(links[links.indexOf(PLUGINS) - 2]).toBe("/admin/payments");
+  expect(links[links.indexOf(PLUGINS) - 1]).toBe("/admin/payments");
   expect(await page.locator(`[data-sidebar="content"] a[href="${PLUGINS}"]`).count(), "one Plugin link, not also a Pengaturan child").toBe(1);
 
   // The list page lights Plugin, not Pengaturan; Pengaturan's sub-list stays closed.
@@ -82,10 +82,10 @@ test("owner: Plugin is its own workspace right before Pengaturan, lit on the lis
   await expect(page.locator('[data-sidebar="content"] a[href="/admin/settings"]')).not.toHaveAttribute("data-active");
   await page.screenshot({ path: `${SHOTS}/plugins-owner-kelola-1366.png` });
 
-  // Keyboard: from Tema (between Pembayaran and Plugin since 2026-11-23), Tab reaches Plugin, then Pengaturan; the focus is visible; Enter opens Plugin.
+  // Keyboard: from Pembayaran, Tab reaches Plugin, then Pengaturan; the focus is visible; Enter opens Plugin.
   await page.goto(`${store}/admin/dashboard`);
   await hydrated(page);
-  await page.locator('[data-sidebar="content"] a[href="/admin/settings/theme"]').focus();
+  await page.locator('[data-sidebar="content"] a[href="/admin/payments"]').focus();
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe(PLUGINS);
   const focusVisible = await page.evaluate(() => {
@@ -165,25 +165,20 @@ test("admin sees Plugin but cannot manage; Operator CS and Operator Ads never se
   await admin.screenshot({ path: `${SHOTS}/plugins-admin-list-1366.png` });
   await adminContext.close();
 
-  // Operator CS: no Plugin anywhere; Cek WA & Ongkir in the sidebar and the phone's bottom bar.
+  // Operator CS: no Plugin anywhere; Cek WA & Ongkir lives under Pengiriman in desktop sidebar and phone menu sheet.
   const csContext = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const cs = await staffPage(ownerPage, await csContext.newPage(), "customer_service");
-  expect(await workspaceLinks(cs)).toEqual(["/admin/dashboard", "/admin/orders", "/admin/shipping", "/admin/check"]);
+  expect(await workspaceLinks(cs)).toEqual(["/admin/dashboard", "/admin/orders", "/admin/shipping"]);
   await cs.goto(`${store}${PLUGINS}`);
   await expect(cs, "the page is refused").toHaveURL(`${store}/admin/dashboard`);
   expect((await json(cs, "/api/admin/plugins")).status).toBe(403);
   await cs.setViewportSize({ width: 390, height: 844 });
   await cs.goto(`${store}/admin/check`);
   await hydrated(cs);
-  const bottom = cs.getByRole("navigation", { name: "Navigasi utama mobile" });
-  const check = bottom.locator('a[href="/admin/check"]');
-  await expect(check).toHaveAttribute("aria-current", "page");
-  // Legibility of the existing label, observed only (the optional shortLabel is out of scope).
-  const label = await check.locator("span").last().evaluate((el) => ({ text: el.textContent, truncated: el.scrollWidth > el.clientWidth }));
-  test.info().annotations.push({ type: "cs-bottom-label", description: JSON.stringify(label) });
-  await cs.screenshot({ path: `${SHOTS}/plugins-cs-check-390.png` });
   await cs.getByRole("button", { name: "Buka semua menu" }).click();
   await expect(cs.locator(`[data-slot="sheet-content"] a[href="${PLUGINS}"]`)).toHaveCount(0);
+  await expect(cs.locator('[data-slot="sheet-content"] a[href="/admin/check"]')).toHaveAttribute("aria-current", "page");
+  await cs.screenshot({ path: `${SHOTS}/plugins-cs-check-390.png` });
   await csContext.close();
 
   // Operator Ads: no Plugin either.

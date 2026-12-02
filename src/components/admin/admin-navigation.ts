@@ -79,37 +79,28 @@ export const adminNavGroups: AdminNavGroup[] = [
         id: "shipping",
         href: "/admin/shipping",
         label: "Pengiriman",
-        description: "Kirim, pickup, ekspedisi, dan resi",
+        description: "Kirim, pickup, cek WA/ongkir, dan ekspedisi",
         icon: Truck,
-        keywords: "shipping pengiriman mengantar pickup resi ekspedisi kurir service rule cod provinsi",
-        children: EXPEDITIONS_RAIL_GROUPS.flatMap((group) => group.items).map(({ href, label, icon }) => ({
-          href,
-          label: href === "/admin/expeditions" ? "Ekspedisi" : label,
-          icon,
-        })),
-      },
-      {
-        id: "scoring",
-        href: "/admin/check",
-        label: "Cek WA & ongkir",
-        shortLabel: "Cek",
-        description: "Riwayat pembeli, tarif, dan lacak resi",
-        icon: ClipboardCheck,
-        keywords: "check scoring whatsapp ongkir tarif resi tracking lacak paket awb",
-        children: CHECK_RAIL_GROUPS.flatMap((group) => group.items)
-          .filter((item) => item.href !== "/admin/check")
-          .map(({ href, label, icon }) => ({ href, label, icon })),
-        sectionRail: true,
+        keywords: "shipping pengiriman mengantar pickup resi ekspedisi kurir service rule cod provinsi check scoring whatsapp ongkir tarif tracking lacak paket awb",
+        children: [
+          { href: "/admin/check", label: "Cek WA & ongkir", icon: ClipboardCheck },
+          ...EXPEDITIONS_RAIL_GROUPS.flatMap((group) => group.items).map(({ href, label, icon }) => ({
+            href,
+            label: href === "/admin/expeditions" ? "Ekspedisi" : label,
+            icon,
+          })),
+        ],
       },
       {
         id: "products",
         href: "/admin/products",
         label: "Katalog",
-        description: "Produk, varian, dan landing page",
+        description: "Produk, landing page, dan tema toko",
         icon: Package,
-        keywords: "products produk katalog varian stock landing pages tampilan toko banner beranda",
+        keywords: "products produk katalog varian stock landing pages tema theme tampilan toko beranda homepage banner warna aksen pasar rapi klasik",
         children: [
           { href: "/admin/landing-pages", label: "Landing page", icon: FilePenLine },
+          { href: "/admin/settings/theme", label: "Tema & tampilan", icon: Palette },
         ],
       },
     ],
@@ -142,7 +133,7 @@ export const adminNavGroups: AdminNavGroup[] = [
     ],
   },
   {
-    label: "Toko & sistem",
+    label: "Sistem",
     items: [
       {
         id: "payments",
@@ -161,16 +152,6 @@ export const adminNavGroups: AdminNavGroup[] = [
       // below Pengaturan, so this link never moves when that list opens or closes.
       // Its pages (/admin/settings/plugins and each plugin's page beneath it)
       // pass activeMenu="plugins"; management stays owner-only on the page and API.
-      // Admin › Tema (2026-11-23): right above Plugin. The theme cards, and
-      // under the active one its homepage (banner, sections, heading, accent).
-      {
-        id: "theme",
-        href: "/admin/settings/theme",
-        label: "Tema",
-        description: "Tampilan toko dan beranda",
-        icon: Palette,
-        keywords: "tema theme tampilan toko beranda homepage banner warna aksen katalog pasar rapi klasik",
-      },
       {
         id: "plugins",
         href: "/admin/settings/plugins",
@@ -218,8 +199,9 @@ export const statusNavItem: AdminNavItem = {
 };
 
 /** Menu items whose sub-pages are the item itself: each plugin's settings page
- *  lives under the plugin list (ADR-028). Every other item matches exactly. */
-const NESTED_NAV_HREFS = new Set(["/admin/settings/plugins", "/admin/settings/theme"]);
+ *  lives under the plugin list (ADR-028), Atur beranda lives under Tema, and
+ *  Cek ongkir / Cek resi live under Cek WA & ongkir. Every other item matches exactly. */
+const NESTED_NAV_HREFS = new Set(["/admin/settings/plugins", "/admin/settings/theme", "/admin/check"]);
 
 export function isAdminNavHrefActive(currentPath: string, href: string) {
   const base = "https://admin.local";
@@ -238,7 +220,7 @@ export function isAdminNavHrefActive(currentPath: string, href: string) {
  * shipping, couriers, rate check or warehouse. Hidden, not removed: the pages
  * still answer, and switching the mode back restores the menu as it was.
  */
-const SHIPPING_ITEM_IDS = new Set(["shipping", "scoring"]);
+const SHIPPING_ITEM_IDS = new Set(["shipping"]);
 const SHIPPING_CHILD_HREFS = new Set(["/admin/settings/warehouse"]);
 
 export type CatalogMode = "physical" | "digital" | "hybrid";
@@ -300,7 +282,7 @@ export function mobilePrimaryNavIds(role: AdminRole, catalogMode: CatalogMode = 
   // takes the next useful item instead of leaving a gap.
   const wanted =
     role === "advertiser" ? ["dashboard", "products", "analytics", "ads"]
-    : role === "customer_service" ? ["dashboard", "orders", "shipping", "scoring", "products"]
+    : role === "customer_service" ? ["dashboard", "orders", "shipping", "products"]
     : ["dashboard", "orders", "shipping", "products", "payments"];
   const visible = new Set(getVisibleNavGroups(role, catalogMode).flatMap((group) => group.items.map((item) => item.id)));
   return wanted.filter((id) => visible.has(id)).slice(0, 4);
@@ -318,7 +300,7 @@ function navGroupsForRole(role: AdminRole) {
       // "content" was here too, but no group defines that id any more - the page is
       // deliberately off the menu and reached from Pengaturan > Toko.
       ? new Set(["dashboard", "products", "analytics", "ads"])
-      : new Set(["dashboard", "orders", "shipping", "scoring"]);
+      : new Set(["dashboard", "orders", "shipping"]);
   return adminNavGroups
     .map((group) => ({
       ...group,
@@ -331,9 +313,19 @@ function navGroupsForRole(role: AdminRole) {
               children: item.children?.filter((child) => child.href !== "/admin/settings/access"),
             };
           }
+          if (role === "advertiser" && item.id === "products") {
+            // Advertiser manages products and landing pages, never store theme settings.
+            return {
+              ...item,
+              children: item.children?.filter((child) => child.href !== "/admin/settings/theme"),
+            };
+          }
           if (role === "customer_service" && item.id === "shipping") {
-            // Operator CS works shipments, never courier/COD policy setup.
-            return { ...item, children: undefined };
+            // Operator CS works shipments and Cek WA/ongkir/resi, never courier/COD policy setup.
+            return {
+              ...item,
+              children: item.children?.filter((child) => child.href === "/admin/check"),
+            };
           }
           return item;
         }),
@@ -343,7 +335,22 @@ function navGroupsForRole(role: AdminRole) {
 
 export function getSearchableNavItems(role: AdminRole, catalogMode: CatalogMode = "hybrid") {
   const groups = getVisibleNavGroups(role, catalogMode);
-  const settingsItem = groups.flatMap((group) => group.items).find((item) => item.id === "settings");
+  const allVisible = groups.flatMap((group) => group.items);
+  const shippingItem = allVisible.find((item) => item.id === "shipping");
+  const checkSubTabs = shippingItem
+    ? CHECK_RAIL_GROUPS.flatMap((group) => group.items)
+        .filter((tab) => tab.href !== "/admin/check")
+        .map((tab) => ({
+          ...shippingItem,
+          href: tab.href,
+          label: tab.label,
+          description: "Pengiriman · Cek WA & ongkir",
+          icon: tab.icon,
+          keywords: `${shippingItem.keywords} ${tab.hint}`.trim(),
+          group: "Operasional",
+        }))
+    : [];
+  const settingsItem = allVisible.find((item) => item.id === "settings");
   const settingsSubTabs = settingsItem
     ? visibleSettingsGroups(role, catalogMode)
         .flatMap((group) => group.items)
@@ -357,7 +364,7 @@ export function getSearchableNavItems(role: AdminRole, catalogMode: CatalogMode 
               description: `Pengaturan · ${section.label}`,
               icon: section.icon,
               keywords: `${settingsItem.keywords} ${tab.keywords ?? ""}`.trim(),
-              group: "Toko & sistem",
+              group: "Sistem",
             })),
         )
     : [];
@@ -375,6 +382,7 @@ export function getSearchableNavItems(role: AdminRole, catalogMode: CatalogMode 
         })),
       ]),
     ),
+    ...checkSubTabs,
     ...settingsSubTabs,
     ...(role === "owner" || role === "admin"
       ? [
@@ -410,19 +418,28 @@ export function adminBreadcrumb(
     groups.flatMap((group) => group.items).find((candidate) => candidate.id === activeMenu) ??
     [profileNavItem, statusNavItem].find((candidate) => candidate.id === activeMenu);
   if (!item) return [{ label: title }];
-  const pathname = new URL(currentPath, "https://admin.local").pathname;
+  const current = new URL(currentPath, "https://admin.local");
+  const pathname = current.pathname;
   const ownPage = pathname === new URL(item.href, "https://admin.local").pathname;
-  const child = item.children?.find((candidate) => isAdminNavHrefActive(currentPath, candidate.href));
+  const exactChild = item.children?.find((candidate) => {
+    const target = new URL(candidate.href, "https://admin.local");
+    if (pathname !== target.pathname) return false;
+    for (const [key, value] of target.searchParams) {
+      if (current.searchParams.get(key) !== value) return false;
+    }
+    return true;
+  });
   // A child may share the item's own href (Produk fisik is /admin/orders on a
   // hybrid store, Ringkasan is /admin/analytics): the parent is then a label,
   // never a link to the page already open.
-  if (child) return [ownPage ? { label: item.label } : { label: item.label, href: item.href }, { label: child.label }];
-  // A page below a child (Edit landing page under Landing page) keeps the child
+  if (exactChild) return [ownPage ? { label: item.label } : { label: item.label, href: item.href }, { label: exactChild.label }];
+  // A page below a child (Edit landing page under Landing page, Atur beranda
+  // under Tema & tampilan, Cek ongkir under Cek WA & ongkir) keeps the child
   // as its middle step. A child that is the item's own href never claims the
   // item's sub-pages: a digital order is not under Produk fisik.
   const section = item.children?.find((candidate) => candidate.href !== item.href && pathname.startsWith(`${new URL(candidate.href, "https://admin.local").pathname}/`));
   if (section) return [{ label: item.label, href: item.href }, { label: section.label, href: section.href }, { label: title }];
   // On the item's own page, or a page below it the menu does not list (an order,
-  // a product, Atur beranda under Tema: lit by NESTED_NAV_HREFS, not its own page).
+  // a product, a plugin's settings page).
   return ownPage ? [{ label: item.label }] : [{ label: item.label, href: item.href }, { label: title }];
 }

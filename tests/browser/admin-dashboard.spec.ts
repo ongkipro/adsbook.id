@@ -112,7 +112,21 @@ test("dashboard SSR renders KPIs with low CLS, single-fetch rankings, and URL-pe
   await mPage.waitForLoadState("networkidle");
   await mPage.waitForTimeout(300);
 
-  await expect(mPage.locator("[data-mobile-quick-actions] a")).toHaveCount(4);
+  if (process.env.DASHBOARD_SHOT_DIR) {
+    await mPage.screenshot({ path: `${process.env.DASHBOARD_SHOT_DIR}/admin-dashboard-390-top.png` });
+  }
+
+  await expect(mPage.locator("[data-mobile-quick-actions] > *")).toHaveCount(4);
+  await expect(mPage.locator('[data-mobile-quick-actions] a[href="/admin/check/ongkir"]')).toBeVisible();
+  await expect(mPage.locator("[data-mobile-quick-actions]").getByRole("button", { name: "Bagikan link toko" })).toBeVisible();
+  // Tap-friendly (i) Popover on KPI metric opens and closes cleanly on phone.
+  await mPage.getByRole("button", { name: "Penjelasan RTS rate" }).click();
+  await expect(mPage.locator('[data-slot="popover-content"]')).toContainText("Retur dibagi kiriman yang sudah selesai");
+  if (process.env.DASHBOARD_SHOT_DIR) {
+    await mPage.screenshot({ path: `${process.env.DASHBOARD_SHOT_DIR}/admin-dashboard-390-popover.png` });
+  }
+  await mPage.keyboard.press("Escape");
+  await expect(mPage.locator('[data-slot="popover-content"]')).toHaveCount(0);
   const mobileOverflow = await mPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(mobileOverflow, "no horizontal overflow at 390px").toBeLessThanOrEqual(0);
 
@@ -142,9 +156,9 @@ test("section rails, split pages, resi tracking, and sidebar tree menus work acr
   const railChecks = [
     { path: "/admin/expeditions", rail: "expeditions", ssrToken: "Daftar ekspedisi", shot: "v2-expeditions-1366.png", expectedSubMenus: 1 },
     { path: "/admin/expeditions/cod-policy", rail: "expeditions", ssrToken: "Kebijakan COD per provinsi", shot: "v2-expeditions-cod-1366.png", expectedSubMenus: 1 },
-    { path: "/admin/check", rail: "check", ssrToken: "Riwayat penerima (RTS)", shot: "v2-check-wa-1366.png", expectedSubMenus: 0 },
-    { path: "/admin/check/ongkir", rail: "check", ssrToken: "Cek ongkir", shot: "v2-check-ongkir-1366.png", expectedSubMenus: 0 },
-    { path: "/admin/check/resi", rail: "check", ssrToken: "Lacak pengiriman", shot: "v2-check-resi-1366.png", expectedSubMenus: 0 },
+    { path: "/admin/check", rail: "check", ssrToken: "Riwayat penerima (RTS)", shot: "v2-check-wa-1366.png", expectedSubMenus: 1 },
+    { path: "/admin/check/ongkir", rail: "check", ssrToken: "Cek ongkir", shot: "v2-check-ongkir-1366.png", expectedSubMenus: 1 },
+    { path: "/admin/check/resi", rail: "check", ssrToken: "Lacak pengiriman", shot: "v2-check-resi-1366.png", expectedSubMenus: 1 },
     { path: "/admin/payments", rail: "payments", ssrToken: "Konfigurasi checkout AutoLaris", shot: "v2-payments-methods-1366.png", expectedSubMenus: 0 },
     { path: "/admin/payments/channels", rail: "payments", ssrToken: "Channel AutoLaris", shot: "v2-payments-channels-1366.png", expectedSubMenus: 0 },
     { path: "/admin/payments/fees", rail: "payments", ssrToken: "Kebijakan biaya transaksi", shot: "v2-payments-fees-1366.png", expectedSubMenus: 0 },
@@ -205,8 +219,8 @@ test("section rails, split pages, resi tracking, and sidebar tree menus work acr
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   if (process.env.DASHBOARD_SHOT_DIR) {
     await page.screenshot({ path: `${process.env.DASHBOARD_SHOT_DIR}/profile-1366.png`, fullPage: true });
-    await page.locator("#integrasi-mengantar").scrollIntoViewIfNeeded();
-    await page.waitForTimeout(150);
+    await page.goto(`${STORE}/admin/profile?tab=mengantar`);
+    await page.waitForFunction(() => [...document.querySelectorAll("astro-island")].every((el) => !el.hasAttribute("ssr")));
     await page.screenshot({ path: `${process.env.DASHBOARD_SHOT_DIR}/profile-1366-lower.png`, fullPage: true });
   }
 

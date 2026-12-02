@@ -29,7 +29,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
         <tbody>
           <tr><td class={td}>Owner</td><td class={td}>Semua menu. Hanya owner yang mengelola Akses pengguna dan API key Operations.</td></tr>
           <tr><td class={td}>Admin</td><td class={td}>Semua menu kecuali Akses pengguna.</td></tr>
-          <tr><td class={td}>Customer service (CS)</td><td class={td}>Dashboard, Pesanan (termasuk Pesanan tertinggal), Pengiriman, Cek WA &amp; Ongkir, dan Profil.</td></tr>
+          <tr><td class={td}>Customer service (CS)</td><td class={td}>Dashboard, Pesanan (termasuk Pesanan tertinggal), Pengiriman (termasuk Cek WA &amp; ongkir), dan Profil.</td></tr>
           <tr><td class={td}>Advertiser</td><td class={td}>Dashboard (tanpa panel tindakan), Analitik, Katalog, Landing page, Konten, Iklan &amp; tracking, dan Profil.</td></tr>
         </tbody>
       </table>
@@ -46,19 +46,19 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
 
     <h3>Dashboard</h3>
     <ul>
-      <li>Enam angka utama: Revenue (nilai pesanan aktif; tooltip memisahkan <em>Pembayaran online lunas</em> dan <em>COD terkirim</em> di luar ongkir &amp; biaya COD), Orders, AOV, Lead conversion (lead tertinggal disimpan {LEAD_RETENTION_DAYS} hari), Online payment rate (tanpa COD), dan RTS rate (retur ÷ terkirim dan retur).</li>
+      <li><strong>Hero Revenue</strong> menyatu dengan grafik tren dan tombol rentang cepat (<code>7H</code>, <code>30H</code>, <code>Bulan ini</code>, <code>90H</code>), didampingi 5 metrik sekunder: Orders, AOV, Lead conversion (lead tertinggal disimpan {LEAD_RETENTION_DAYS} hari), Online payment rate (tanpa COD), dan RTS rate (retur ÷ terkirim dan retur). Ketuk ikon <strong>(i)</strong> di tiap kartu untuk melihat rincian perhitungannya (termasuk pemisahan <em>Pembayaran online lunas</em> dan <em>COD terkirim</em> di Revenue).</li>
       <li>Rentang tanggal maksimal 31 hari (berdasarkan tanggal masuk pertama, zona waktu WIB), dengan pembanding "vs same day last week", "vs same dates last month", atau "vs previous period".</li>
       <li>Panel <strong>Action needed</strong> memperbarui diri tiap menit dan hanya menampilkan pekerjaan yang ada: Menunggu konfirmasi, Siap push ke Mengantar, Push Mengantar bermasalah, Menunggu pembayaran online, Lead belum dihubungi, Perlu dibuatkan resi, Perlu jadwal pickup, Perlu drop-off. Lencana merah "&gt;24j" berarti sudah menunggu lebih dari sehari. Angkanya selalu sama dengan daftar yang dibukanya.</li>
       <li>Owner dan admin melihat kartu "Siapkan toko untuk jualan" selama masih ada langkah wajib yang belum selesai; "Lihat semua langkah" membuka <a href="/admin/setup">Siapkan toko</a>. Setelah toko siap, kartu menjadi satu baris "Toko siap jualan", dan hilang setelah langkah opsional juga selesai.</li>
     </ul>
     <DocsFigure
       src="/images/guide/dashboard.webp"
-      alt="Tampilan Dashboard Seller Admin adsbook.id dengan kartu KPI, panel Action needed, tombol status paket PRO di header, dan navigasi Panduan serta New Update di kaki sidebar"
-      caption="Dashboard Seller Admin: enam metrik utama, panel Action needed di sisi kanan, pencarian cepat ⌘K dan tombol paket (Preview/PRO) di header atas, serta Panduan dan New Update di bawah sidebar."
+      alt="Tampilan Dashboard Seller Admin adsbook.id dengan Hero Revenue, rentang cepat 7H sampai 90H, panel Action needed, quick-select Langganan, dan sidebar 9 menu"
+      caption="Dashboard Seller Admin: pemilih paket langganan cepat, Hero Revenue dengan tombol 7H/30H/Bulan ini/90H di samping Action needed, 5 metrik sekunder dengan info (i), dan sidebar 9 menu dalam 3 grup."
     />
 
     <h3>Kapan pembeli bisa memesan</h3>
-    <p>Dua syarat harus terpenuhi bersamaan: toko <strong>siap</strong>, yaitu semua langkah wajib di <a href="/admin/setup">Siapkan toko</a> selesai, dan <strong>langganan aktif atau masih dalam masa tenggang 48 jam</strong> (bab <a href="/admin/docs/pengaturan">Pengaturan</a>, bagian Langganan). Sebelum toko siap, pembeli melihat halaman "Toko belum siap". Status tiap langkah dihitung dari data toko, bukan dari klik. Langkah wajib tergantung mode katalog di Pengaturan › Toko &amp; CS:</p>
+    <p>Dua syarat harus terpenuhi bersamaan: toko <strong>siap</strong>, yaitu semua langkah wajib di <a href="/admin/setup">Siapkan toko</a> selesai, dan <strong>langganan aktif atau masih dalam masa tenggang 48 jam</strong> (bab <a href="/admin/docs/pengaturan">Pengaturan</a>, bagian Langganan). Sebelum toko siap, pembeli melihat halaman "Toko belum siap". Status tiap langkah dihitung dari data toko, bukan dari klik. Langkah wajib tergantung mode katalog di Pengaturan › Toko &amp; kontak:</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th class={th}>Mode katalog</th><th class={th}>Langkah wajib</th></tr></thead>
@@ -164,7 +164,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
 
 {slug === 'pengiriman' && (
   <>
-    <p class="lead">Menu <strong>Pengiriman</strong> berisi pesanan jalur Mengantar maupun pengiriman di luar Mengantar. <strong>Ekspedisi</strong> mengatur kurir yang tampil di checkout, dan <strong>Cek WA, Ongkir &amp; Resi</strong> membantu CS menjawab pembeli.</p>
+    <p class="lead">Menu <strong>Pengiriman</strong> berisi antrean kirim jalur Mengantar maupun pengiriman di luar Mengantar, serta submenu <strong>Cek WA &amp; ongkir</strong>, <strong>Ekspedisi</strong>, dan <strong>Kebijakan provinsi</strong>.</p>
 
     <h3>Antrean pengiriman</h3>
     <div class="table-wrap">
@@ -179,7 +179,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
       </table>
     </div>
     <ul>
-      <li>Status pengiriman jalur <strong>Mengantar</strong> tersinkron otomatis setiap jam (hingga 25 order per siklus) dan real-time bila <strong>Webhook Mengantar</strong> dipasang di <a href="/admin/profile#integrasi-mengantar">Profil &amp; Integrasi</a>. Tombol "Sinkronkan status" tetap tersedia untuk pengecekan langsung (1–50 pesanan).</li>
+      <li>Status pengiriman jalur <strong>Mengantar</strong> tersinkron otomatis setiap jam (hingga 25 order per siklus) dan real-time bila <strong>Webhook Mengantar</strong> dipasang di <a href="/admin/profile?tab=mengantar">Profil › Mengantar API</a>. Tombol "Sinkronkan status" tetap tersedia untuk pengecekan langsung (1–50 pesanan).</li>
       <li>"Jadwalkan pickup" memilih gudang pickup dan catatan kurir (khusus jalur Mengantar). Pickup hanya untuk paket yang sudah punya resi, pukul 09.00–18.00 WIB, minimal 90 menit dari sekarang.</li>
       <li>Resi jalur Mengantar selalu datang dari Mengantar dan tidak bisa diketik manual. Untuk order yang dikirim lewat agregator lain atau langsung ke kurir, pilih <strong>Kirim di luar Mengantar</strong> di detail pesanan lalu isi kurir dan nomor resi manual.</li>
     </ul>
@@ -191,7 +191,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
 
     <h3>Memasang Webhook Mengantar (update real-time)</h3>
     <ol>
-      <li>Buka <a href="/admin/profile#integrasi-mengantar">Profil &amp; Integrasi</a> (owner atau admin), lalu gulir ke kartu <strong>Webhook Mengantar</strong>.</li>
+      <li>Buka <a href="/admin/profile?tab=mengantar">Profil › Mengantar API</a> (owner atau admin), lalu buka bagian <strong>Webhook Mengantar</strong>.</li>
       <li>Klik <strong>"Buat URL webhook baru"</strong> lalu klik <strong>"Salin URL"</strong>. URL unik ini hanya tampil sekali saat dibuat.</li>
       <li>Buka dashboard Mengantar → <strong>Settings → Account → Integrasi Public API</strong>, tempel URL webhook tersebut, lalu simpan.</li>
       <li>Salin <strong>Webhook Secret</strong> dari Mengantar, tempel di kolom <strong>"Webhook Secret Mengantar"</strong> di adsbook.id, lalu simpan.</li>
@@ -287,7 +287,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
 
     <h3>Integrasi</h3>
     <ul>
-      <li>API key Mengantar, <strong>Webhook Mengantar</strong> (URL sekali tampil + Webhook Secret terenkripsi), dan API key AutoLaris (cukup API key, tanpa perlu webhook) diisi di <a href="/admin/profile#integrasi-mengantar">Profil &amp; Integrasi</a> oleh owner atau admin. Endpoint resmi provider dipakai otomatis tanpa perlu mengisi Base URL. Mengosongkan kolom saat menyimpan berarti kredensial lama tetap dipakai dan tidak pernah ditampilkan utuh.</li>
+      <li>API key Mengantar, <strong>Webhook Mengantar</strong> (URL sekali tampil + Webhook Secret terenkripsi), dan API key AutoLaris (cukup API key, tanpa perlu webhook) diisi di tab <a href="/admin/profile?tab=mengantar">Mengantar API</a> dan <a href="/admin/profile?tab=autolaris">AutoLaris API</a> pada halaman Profil oleh owner atau admin. Endpoint resmi provider dipakai otomatis tanpa perlu mengisi Base URL. Mengosongkan kolom saat menyimpan berarti kredensial lama tetap dipakai dan tidak pernah ditampilkan utuh.</li>
       <li>Di Pengaturan, "Tes koneksi" Mengantar mengecek ongkir dari gudang (butuh key dan gudang). "Periksa konfigurasi" AutoLaris hanya memeriksa pengaturan, bukan membuktikan dana masuk.</li>
     </ul>
 
@@ -324,19 +324,19 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
     <p>Storefront toko Anda otomatis menyediakan halaman kebijakan privasi yang menyesuaikan identitas toko, alamat usaha, serta integrasi pembayaran dan iklan yang aktif. Tambahan ketentuan khusus milik toko dapat ditulis di <a href="/admin/settings/privacy">Pengaturan › Kebijakan privasi</a>.</p>
 
     <h3>Profil &amp; keamanan</h3>
-    <p>Ganti username atau password (minimal 10 karakter, tidak sama dengan username) serta aktifkan verifikasi 2 langkah (2FA) opsional. Menyimpan perubahan username atau password mengakhiri semua sesi login; masuk lagi dengan data baru. Sesi login berlaku 24 jam. Khusus owner, tersedia kartu <strong>Profil pemilik</strong> untuk melengkapi nama pemilik, WhatsApp, kota, jenis kelamin, dan tempat/tanggal lahir tanpa mengeluarkan sesi login yang aktif.</p>
+    <p>Ganti username atau password (minimal 10 karakter, tidak sama dengan username) serta aktifkan verifikasi 2 langkah (2FA) opsional. Menyimpan perubahan username atau password mengakhiri semua sesi login; masuk lagi dengan data baru. Sesi login berlaku 72 jam dan membuka <code>/hello</code> saat sesi masih aktif otomatis membawa Anda ke Dashboard. Khusus owner, tersedia kartu <strong>Profil pemilik</strong> untuk melengkapi nama pemilik, WhatsApp, kota, jenis kelamin, dan tempat/tanggal lahir tanpa mengeluarkan sesi login yang aktif.</p>
     <DocsFigure
       src="/images/guide/profile.webp"
-      alt="Halaman Profil di Seller Admin adsbook.id dengan menu navigasi kiri Akun, Integrasi, dan Langganan serta kartu Profil pemilik"
-      caption="Halaman Profil: satu tempat untuk Profil pemilik (owner), keamanan akun & 2FA, kredensial integrasi Mengantar & AutoLaris, serta ringkasan status Langganan toko."
+      alt="Halaman Profil di Seller Admin adsbook.id dengan navigasi tab Profil, Keamanan, Langganan, Mengantar API, dan AutoLaris API"
+      caption="Halaman Profil: workspace ringkas tanpa scroll panjang untuk Profil pemilik (owner), keamanan & 2FA, Langganan & tagihan, serta kredensial integrasi Mengantar & AutoLaris."
     />
 
     <h3>Langganan</h3>
-    <p>Halaman <a href="/admin/billing">Profil › Langganan &amp; tagihan</a> selalu terbuka bagi owner dan admin di status apa pun, termasuk Mode Preview dan Berakhir. Anda bisa membukanya lewat tombol status paket (<code>Preview</code> / <code>PRO</code>) di header atas, menu akun kanan atas, atau langsung dari menu kiri halaman <a href="/admin/profile">Profil</a>. Pilih durasi paket (1 bulan sampai 1 tahun), lalu klik <strong>Lanjutkan pembayaran</strong> untuk membuka popup metode QRIS atau Virtual Account; harga paket belum termasuk PPN 11% dan biaya payment gateway ditanggung adsbook.id sehingga total bayar sama di semua metode. Hari langganan bertambah begitu pembayaran terkonfirmasi (dicek otomatis setiap 15 detik atau lewat tombol "Cek Status Pembayaran"). Tagihan ini memakai jalur pembayaran adsbook.id, bukan AutoLaris toko Anda.</p>
+    <p>Halaman <a href="/admin/billing">Profil › Langganan &amp; tagihan</a> selalu terbuka bagi owner dan admin di status apa pun, termasuk Mode Preview dan Berakhir. Anda bisa membukanya lewat tombol status paket (<code>Preview</code> / <code>PRO</code>) di header atas, menu akun kanan atas, kartu quick-select di Dashboard, atau langsung dari menu kiri halaman <a href="/admin/profile">Profil</a>. Pilih durasi paket (1 bulan sampai 1 tahun), lalu klik <strong>Lanjutkan pembayaran</strong> untuk membuka popup metode QRIS atau Virtual Account; harga paket belum termasuk PPN 11% dan biaya payment gateway ditanggung adsbook.id sehingga total bayar sama di semua metode. Hari langganan bertambah begitu pembayaran terkonfirmasi (dicek otomatis setiap 15 detik atau lewat tombol "Cek Status Pembayaran"), dan setiap tagihan lunas menyediakan tombol <strong>Unduh PDF</strong> invoice resmi. Tagihan ini memakai jalur pembayaran adsbook.id, bukan AutoLaris toko Anda.</p>
     <DocsFigure
       src="/images/guide/billing.webp"
-      alt="Halaman Pengaturan Langganan di Seller Admin adsbook.id yang menampilkan status paket aktif, pilihan paket 30 hari sampai 360 hari, dan metode bayar QRIS atau Virtual Account"
-      caption="Pengaturan › Langganan: status masa aktif toko, pilihan durasi paket dengan harga sebelum PPN 11% (biaya payment gateway ditanggung adsbook.id), serta daftar metode QRIS dan Virtual Account."
+      alt="Halaman Profil Langganan dan Tagihan di Seller Admin adsbook.id yang menampilkan status paket aktif, 4 pilihan durasi paket, tombol popup pembayaran, dan riwayat transaksi berlangganan"
+      caption="Profil › Langganan & tagihan: status masa aktif toko, pemilih durasi 1 bulan sampai 1 tahun dengan popup pembayaran QRIS/VA, serta riwayat transaksi lengkap dengan tombol unduh Invoice PDF."
     />
     <div class="table-wrap">
       <table>
@@ -457,7 +457,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
 
     <h3>Tema, Atur beranda &amp; konten toko</h3>
     <ul>
-      <li>Tampilan beranda storefront (banner hero, urutan bagian, warna tema, dan gaya etalase) dikelola owner dan admin di <a href="/admin/settings/theme">Tema</a> › <strong>Atur beranda</strong> (<code>/admin/settings/theme/beranda</code>).</li>
+      <li>Tampilan beranda storefront (banner hero, urutan bagian, warna tema, dan gaya etalase) dikelola owner dan admin di <a href="/admin/settings/theme">Katalog › Tema &amp; tampilan</a> › <strong>Atur beranda</strong> (<code>/admin/settings/theme/beranda</code>).</li>
       <li>Teks dan media tiap produk dikelola di "Konten &amp; media", dibuka dari Pengaturan › Toko lewat "Buka pengaturan konten". Draft bisa dibuat dengan AI, tetapi baru tayang setelah "Publish Draft". AI hanya mengubah teks dan referensi media; harga, SKU, dan varian tetap dari database.</li>
     </ul>
   </>
