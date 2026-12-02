@@ -67,6 +67,23 @@ test("/hello: the wordmark replays the drawing on a loop, the password toggle ke
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();
   await page.waitForURL(/\/admin\//);
+
+  // Session cookie persists for 72 hours and /hello auto-redirects while signed in.
+  const cookies = await page.context().cookies(origin(SLUG));
+  const sessionCookie = cookies.find((c) => c.name === "__Host-adsbook_session");
+  expect(sessionCookie, "persistent session cookie set").toBeTruthy();
+  const ttlSec = (sessionCookie?.expires ?? 0) - Date.now() / 1000;
+  expect(ttlSec, "session cookie lasts ~72 hours").toBeGreaterThan(71 * 3600);
+  expect(ttlSec, "session cookie capped at 72 hours").toBeLessThanOrEqual(73 * 3600);
+
+  await page.goto(`${origin(SLUG)}/hello`);
+  await page.waitForURL(`${origin(SLUG)}/admin/dashboard`, { timeout: 10_000 });
+
+  // After signing out, /hello renders the sign-in form again.
+  await page.evaluate(() => fetch("/api/admin/logout", { method: "POST", headers: { Accept: "application/json" } }));
+  await page.goto(`${origin(SLUG)}/hello`);
+  await expect(page).toHaveURL(`${origin(SLUG)}/hello`);
+  await expect(page.getByRole("button", { name: "Masuk" })).toBeVisible();
 });
 
 test("/hello under reduced motion: the still wordmark and a drawn, motionless sheet", async ({ browser }) => {

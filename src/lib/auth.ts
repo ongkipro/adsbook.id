@@ -6,6 +6,9 @@
  */
 export const SESSION_COOKIE_NAME = '__Host-adsbook_session';
 
+/** Persistent seller admin session lifetime: 72 hours (3 days). */
+export const SESSION_TTL_SECONDS = 72 * 60 * 60;
+
 /**
  * The attributes every set AND every delete of the session cookie carries. A
  * delete without `Secure` is ignored by the browser for a `__Host-` cookie,
@@ -240,7 +243,7 @@ export async function signJwt(payload: { username: string; role: AdminRole }, se
     ...payload,
     jti: crypto.randomUUID(),
     iat: now,
-    exp: now + 24 * 60 * 60,
+    exp: now + SESSION_TTL_SECONDS,
   };
   const header = encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const body = encodeBase64Url(JSON.stringify(session));
@@ -284,7 +287,7 @@ export async function verifyJwt(rawToken: string, secret: string): Promise<Admin
       payload.iat > now + 60 ||
       payload.exp <= now ||
       payload.exp <= payload.iat ||
-      payload.exp - payload.iat > 24 * 60 * 60
+      payload.exp - payload.iat > SESSION_TTL_SECONDS
     ) return null;
 
     return payload as AdminSession;

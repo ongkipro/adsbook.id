@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getAdminCredentialById, isDefaultAdminCredential } from "../../lib/admin-credentials.ts";
 import { storeAdminSession } from "../../lib/admin-session.ts";
-import { SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS, signJwt } from "../../lib/auth.ts";
+import { SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS, SESSION_TTL_SECONDS, signJwt } from "../../lib/auth.ts";
 import { resolveAuthSecret } from "../../lib/auth-secret.ts";
 import { getRuntimeEnv } from "../../lib/env.ts";
 import { tenantDatabase } from "../../lib/tenant-database.ts";
@@ -113,7 +113,7 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
   const { token, session } = await signJwt({ username: credential.username, role: credential.role }, secret);
   await storeAdminSession(database, session, credential);
   cookies.delete?.(INSPECT_COOKIE_NAME, INSPECT_COOKIE_OPTIONS);
-  cookies.set(SESSION_COOKIE_NAME, token, { ...SESSION_COOKIE_OPTIONS, maxAge: 60 * 60 * 24 });
+  cookies.set(SESSION_COOKIE_NAME, token, { ...SESSION_COOKIE_OPTIONS, maxAge: SESSION_TTL_SECONDS });
   // As /hello: a user who must change the password goes there first.
   return redirect(credential.mustChangePassword ? "/admin/profile" : resolveHandoffTarget(form?.get("next")), 303);
 };
