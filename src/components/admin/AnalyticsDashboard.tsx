@@ -414,7 +414,7 @@ export function AnalyticsDashboard({
     {
       label: "Lead conversion",
       value: data.lead_base > 0 ? percentage(data.lead_conversion_rate) : "–",
-      note: `Dari ${data.lead_base} lead + order · maks. ${LEAD_RETENTION_DAYS}h`,
+      note: `Dari ${data.lead_base} lead + order · lead maks. ${LEAD_RETENTION_DAYS} hari`,
       title: `Order dibagi (lead belum checkout + order) menurut tanggal masuk pertama agar cocok dengan atribusi iklan. Lead tertinggal dihapus otomatis setelah ${LEAD_RETENTION_DAYS} hari, sehingga periode lebih panjang dapat membuat rasio tampak lebih tinggi.`,
       delta: <Delta current={data.lead_conversion_rate} previous={prev && prev.lead_base > 0 && data.lead_base > 0 ? prev.lead_conversion_rate : undefined} kind="points" />,
       tone: "text-slate-950",
