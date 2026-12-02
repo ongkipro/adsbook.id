@@ -94,7 +94,7 @@ const subTabs = activeSettingsTabs(groups, path);
       <nav
         aria-label="Sub-bagian pengaturan"
         data-settings-tabs
-        class="-mt-2 flex items-center gap-1 overflow-x-auto border-b border-slate-200"
+        class="-mt-2 flex items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200"
       >
         {subTabs.map((tab) => {
           const active = path === tab.href;

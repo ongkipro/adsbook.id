@@ -67,3 +67,31 @@ test("header actions act on the page: at most one primary, never a shortcut to a
   }
   assert.deepEqual(offenders, []);
 });
+
+test("a row that scrolls sideways never scrolls up and down", () => {
+  // `overflow-x: auto` alone computes the other axis to `auto` as well, so a row
+  // whose content is a pixel taller than it (an underline, a focus ring) can be
+  // dragged vertically. Every single-row scroller pins that axis shut.
+  const sources = [...globSync("src/components/admin/**/*.{astro,tsx}"), ...globSync("src/pages/admin/**/*.astro"), ...globSync("src/components/platform/**/*.{astro,tsx}")];
+  const loose: string[] = [];
+  for (const file of sources) {
+    for (const match of readFileSync(file, "utf8").matchAll(/class(?:Name)?="([^"]*\boverflow-x-auto\b[^"]*)"/g)) {
+      const classes = match[1].split(/\s+/);
+      // A flex row is one line of chips or tabs; a table wrapper grows with its rows and is not one.
+      if (classes.includes("flex") && !classes.includes("overflow-y-hidden")) loose.push(`${file}: ${match[1].slice(0, 80)}`);
+    }
+  }
+  assert.deepEqual(loose, []);
+
+  // The status tabs band of a list card: pinned shut, and its tabs take the
+  // shared geometry (a 44px tab in shadcn's 32px line list is what overflowed).
+  const shell = readFileSync("src/components/admin/DataTableShell.tsx", "utf8");
+  assert.match(shell, /data-slot="data-table-tabs" className="[^"]*\boverflow-x-auto\b[^"]*\boverflow-y-hidden\b/);
+  const withTabs = globSync("src/components/admin/*.tsx").filter((file) => /<DataTableShell\b[\s\S]*?\btabs=\{/.test(readFileSync(file, "utf8")));
+  assert.ok(withTabs.length >= 2, "Pesanan and Pesanan tertinggal");
+  for (const file of withTabs) {
+    const source = readFileSync(file, "utf8");
+    assert.match(source, /<TabsList variant="line"[^>]*className=\{DATA_TABLE_TABS\.list\}/, `${file}: the tab list takes the shared height`);
+    assert.match(source, /<TabsTrigger[^>]*className=\{DATA_TABLE_TABS\.trigger\}/, `${file}: each tab takes the shared height`);
+  }
+});

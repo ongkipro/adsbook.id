@@ -67,7 +67,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DistrictCombobox, type DistrictOption } from "@/components/admin/DistrictCombobox";
 import { AdminRequestError, isSubscriptionError, SubscriptionLink } from "@/components/admin/subscription-error";
 import { RadioGroup, RadioGroupOption } from "@/components/ui/radio-group";
-import { DataTableShell } from "@/components/admin/DataTableShell";
+import { DATA_TABLE_TABS, DataTableShell } from "@/components/admin/DataTableShell";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type FollowUpStatus = "new" | "contacted" | "qualified" | "not_interested";
@@ -849,9 +849,9 @@ export function AbandonedOrders({ initialQuery = "", operator = "", splitByKind 
         // The queue by follow-up status. Counts are the whole queue (the API
         // ignores search, source and date for them).
         <Tabs value={status} onValueChange={(value) => { setStatus(value as FollowUpStatus | "all"); setPage(1); }}>
-          <TabsList variant="line" aria-label="Status follow-up" className="h-11 gap-0" data-lead-status-chips>
+          <TabsList variant="line" aria-label="Status follow-up" className={DATA_TABLE_TABS.list} data-lead-status-chips>
             {(["all", ...LEAD_FOLLOW_UP_STATUSES] as const).map((value) => (
-              <TabsTrigger key={value} value={value} className="h-11 flex-none px-3">
+              <TabsTrigger key={value} value={value} className={DATA_TABLE_TABS.trigger}>
                 {value !== "all" && <span className={`size-2 shrink-0 rounded-full ${LEAD_FOLLOW_UP_TONE[value].dot}`} aria-hidden="true" />}
                 {value === "all" ? "Semua" : followUpLabels[value]}
                 {statusCounts?.[value] !== undefined && <span className="tabular-nums text-xs text-slate-500">{statusCounts[value]}</span>}

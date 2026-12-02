@@ -205,7 +205,7 @@ const hasActions = Astro.slots.has('actions');
     </AdminPageHeader>
 
     {flatItems.length > 1 && (
-      <nav aria-label="Menu profil" class="-mt-2 flex items-center gap-1.5 overflow-x-auto pb-1 xl:hidden">
+      <nav aria-label="Menu profil" class="-mt-2 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden pb-1 xl:hidden">
         {flatItems.map((item) => {
           const active = activeSection === item.section;
           return (

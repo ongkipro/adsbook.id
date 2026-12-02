@@ -24,7 +24,7 @@ import {
   type AdminDateSelection,
 } from "./AdminDateRangeFilter";
 import { Button, buttonVariants } from "../ui/button";
-import { DataTableShell } from "./DataTableShell";
+import { DATA_TABLE_TABS, DataTableShell } from "./DataTableShell";
 import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
 import { ExportCsvButton } from "./ExportCsvButton";
 import { SHIPPING_STATUS_LABELS } from "@/lib/shipping-status";
@@ -1421,9 +1421,9 @@ export function OrdersTable({
               setPage(1);
             }}
           >
-            <TabsList variant="line" aria-label="Status pesanan" className="h-11 gap-0">
+            <TabsList variant="line" aria-label="Status pesanan" className={DATA_TABLE_TABS.list}>
               {statusFilters.map((filter) => (
-                <TabsTrigger key={filter.value} value={filter.value} className="h-11 flex-none px-3">
+                <TabsTrigger key={filter.value} value={filter.value} className={DATA_TABLE_TABS.trigger}>
                   {filter.value !== "all" && (
                     <span className={`size-2 shrink-0 rounded-full ${shippingStatusStyles[filter.value] || "bg-slate-400"}`} aria-hidden="true" />
                   )}

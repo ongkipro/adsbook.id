@@ -103,7 +103,7 @@ const hasActions = Astro.slots.has('actions');
     {flatItems.length > 1 && (
       <nav
         aria-label={railLabel}
-        class="-mt-2 flex items-center gap-1.5 overflow-x-auto pb-1 xl:hidden"
+        class="-mt-2 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden pb-1 xl:hidden"
       >
         {flatItems.map((item) => {
           const active = path === item.href;
