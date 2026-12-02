@@ -104,6 +104,7 @@ const billingCycles = (Object.entries(BILLING_CYCLES) as Array<[keyof typeof BIL
       showAttention={mayManageOrders}
       showInsights={mayReadInsights}
       isDigital={Astro.locals.tenant.catalogMode === 'digital'}
+      storeUrl={setupStoreUrl ?? undefined}
       initialData={initialAnalytics}
       initialAttention={initialAttention}
       initialSelection={initialSelection}

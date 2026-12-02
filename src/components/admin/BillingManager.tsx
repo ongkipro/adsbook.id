@@ -41,6 +41,37 @@ const STATUS_LABELS: Record<BillingInvoice["status"], string> = {
   cancelled: "Diganti",
 };
 
+const billingDateGroup = (iso: string | null) =>
+  iso
+    ? new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "Asia/Jakarta",
+      }).format(new Date(iso))
+    : "Tanggal lain";
+
+const billingTimeWib = (iso: string | null) =>
+  iso
+    ? `${new Intl.DateTimeFormat("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: "Asia/Jakarta",
+      }).format(new Date(iso))} WIB`
+    : "";
+
+function groupInvoicesByDate(invoices: BillingInvoice[]) {
+  const groups: Array<{ dateLabel: string; items: BillingInvoice[] }> = [];
+  for (const invoice of invoices) {
+    const label = billingDateGroup(invoice.paidAt ?? invoice.createdAt);
+    const last = groups.at(-1);
+    if (last && last.dateLabel === label) last.items.push(invoice);
+    else groups.push({ dateLabel: label, items: [invoice] });
+  }
+  return groups;
+}
+
 function stateSummary(billing: BillingData): {
   label: string;
   detail: string;
@@ -102,6 +133,15 @@ export function BillingManager() {
   });
   const [modalStep, setModalStep] = useState<PaymentModalStep>("select");
   const [paidInvoice, setPaidInvoice] = useState<{ id: string; number: string } | null>(null);
+  const [isDesktop, setIsDesktop] = useState(true);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px)");
+    const sync = () => setIsDesktop(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -369,7 +409,7 @@ export function BillingManager() {
           <div className="px-4 py-8 text-center text-sm text-slate-500">
             Belum ada transaksi berlangganan. Pilih paket di atas untuk memulai.
           </div>
-        ) : (
+        ) : isDesktop ? (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -436,6 +476,62 @@ export function BillingManager() {
                 })}
               </TableBody>
             </Table>
+          </div>
+        ) : (
+          <div data-mobile-billing-history className="divide-y divide-slate-100">
+            {groupInvoicesByDate(billing.invoices).map((group) => (
+              <div key={group.dateLabel}>
+                <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-1.5 text-xs font-semibold text-slate-500">
+                  {group.dateLabel}
+                </div>
+                <ul className="divide-y divide-slate-100">
+                  {group.items.map((invoice) => {
+                    const isOpenPending = invoice.id === open?.id;
+                    const cycleLabel = billing.cycles.find((entry) => entry.code === invoice.cycle)?.label ?? invoice.cycle;
+                    const badgeVariant =
+                      invoice.status === "paid"
+                        ? "default"
+                        : invoice.status === "pending"
+                          ? "secondary"
+                          : "outline";
+                    return (
+                      <li key={invoice.id} className="space-y-2.5 px-4 py-3.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-slate-950">
+                              Paket {cycleLabel} · {billingChannelShort(invoice.channel)}
+                            </p>
+                            <p className="mt-0.5 font-mono text-xs text-slate-500">
+                              {invoice.number} · {billingTimeWib(invoice.paidAt ?? invoice.createdAt)}
+                            </p>
+                          </div>
+                          <p className="shrink-0 text-right text-sm font-semibold tabular-nums text-slate-950">
+                            {billingIdr(invoice.total)}
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant={badgeVariant}>{STATUS_LABELS[invoice.status]}</Badge>
+                          {invoice.status === "paid" ? (
+                            <a
+                              href={`/api/admin/billing/${encodeURIComponent(invoice.id)}/invoice.pdf`}
+                              download
+                              className={buttonVariants({ variant: "outline", size: "sm" })}
+                              aria-label={`Unduh Invoice PDF ${invoice.number}`}
+                            >
+                              <Download className="size-3.5" aria-hidden="true" /> Unduh PDF
+                            </a>
+                          ) : isOpenPending ? (
+                            <Button type="button" size="sm" variant="outline" onClick={() => openPaymentModal("pay")}>
+                              Lanjutkan bayar
+                            </Button>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
           </div>
         )}
       </DataTableShell>

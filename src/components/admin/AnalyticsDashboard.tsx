@@ -1,10 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { LEAD_RETENTION_DAYS } from "../../lib/lead-follow-up";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { RadioGroup, RadioGroupOption, RADIO_SEGMENT_TRACK } from "../ui/radio-group";
 import { Skeleton } from "../ui/skeleton";
-import { AlertCircle, ChartNoAxesCombined, ChevronRight, CircleCheck, CreditCard, GitCompareArrows, Package, PackageCheck, RefreshCw, ShoppingBag, Truck } from "lucide-react";
+import { AlertCircle, ChartNoAxesCombined, ChevronRight, CircleCheck, CreditCard, GitCompareArrows, Info, Megaphone, Package, PackageCheck, RefreshCw, Share2, ShoppingBag, Truck } from "lucide-react";
 import { FilterSelect } from "./filter-bar";
 import { ADMIN_DEFAULT_DATE_FILTER, resolveAdminDateSelection, type AdminDateFilter } from "../../lib/admin-date-filter";
 import {
@@ -134,6 +136,7 @@ export function AnalyticsDashboard({
   showAttention = false,
   showInsights = false,
   isDigital = false,
+  storeUrl,
   initialData = null,
   initialAttention = null,
   initialSelection,
@@ -147,6 +150,8 @@ export function AnalyticsDashboard({
   showInsights?: boolean;
   /** DIGITAL-PRODUCTS-SPEC §4.1: a digital store ships nothing, so never link to /admin/shipping. */
   isDigital?: boolean;
+  /** Public storefront URL used by the mobile "Bagikan toko" quick action. */
+  storeUrl?: string;
   initialData?: DashboardAnalyticsData | null;
   initialAttention?: DashboardAttentionState | null;
   initialSelection?: AdminDateSelection;
@@ -437,12 +442,43 @@ export function AnalyticsDashboard({
     },
   ];
 
-  const mobileQuickActions: Array<{ href: string; label: string; icon: typeof ShoppingBag }> = [
-    ...(showAttention ? [{ href: "/admin/orders", label: "Pesanan", icon: ShoppingBag }] : []),
-    ...(!isDigital && showAttention ? [{ href: "/admin/shipping", label: "Kirim", icon: Truck }] : []),
-    ...(showInsights ? [{ href: "/admin/products", label: "Produk", icon: Package }] : []),
-    ...(showPaymentsLink ? [{ href: "/admin/payments", label: "Bayar", icon: CreditCard }] : []),
-    ...(showInsights ? [{ href: "/admin/analytics", label: "Analitik", icon: ChartNoAxesCombined }] : []),
+  type QuickAction =
+    | { key: string; kind: "link"; href: string; label: string; icon: typeof ShoppingBag }
+    | { key: string; kind: "share"; label: string; icon: typeof Share2 };
+
+  const shareStore = async () => {
+    const url = storeUrl || (typeof window !== "undefined" ? `${window.location.origin}/` : "");
+    if (!url) return;
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({ title: "Link toko", url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast.success(`Link toko disalin: ${url}`);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success(`Link toko disalin: ${url}`);
+      } catch {
+        toast.error("Gagal menyalin link toko.");
+      }
+    }
+  };
+
+  const quickActionPool: QuickAction[] = [
+    ...(showAttention ? [{ key: "orders", kind: "link" as const, href: "/admin/orders", label: "Pesanan", icon: ShoppingBag }] : []),
+    ...(!isDigital && showAttention ? [{ key: "ongkir", kind: "link" as const, href: "/admin/check/ongkir", label: "Cek Ongkir", icon: Truck }] : []),
+    ...(showInsights ? [{ key: "products", kind: "link" as const, href: "/admin/products", label: "Produk", icon: Package }] : []),
+    ...(showInsights && !showAttention ? [{ key: "analytics", kind: "link" as const, href: "/admin/analytics", label: "Analitik", icon: ChartNoAxesCombined }] : []),
+    ...(showInsights && !showAttention ? [{ key: "ads", kind: "link" as const, href: "/admin/ads", label: "Iklan", icon: Megaphone }] : []),
+    ...(!isDigital && showAttention && !showInsights ? [{ key: "shipping", kind: "link" as const, href: "/admin/shipping", label: "Kirim", icon: Truck }] : []),
+    ...(isDigital && showPaymentsLink ? [{ key: "payments", kind: "link" as const, href: "/admin/payments", label: "Bayar", icon: CreditCard }] : []),
+  ];
+  const mobileQuickActions: QuickAction[] = [
+    ...quickActionPool.slice(0, 3),
+    { key: "share", kind: "share" as const, label: "Bagikan", icon: Share2 },
   ].slice(0, 4);
 
   const activeQuickRange = QUICK_RANGE_PILLS.some((pill) => pill.value === dateSelection.filter) ? dateSelection.filter : "";
@@ -661,14 +697,30 @@ export function AnalyticsDashboard({
         <nav aria-label="Aksi cepat" data-mobile-quick-actions className="grid grid-cols-4 gap-2 md:hidden">
           {mobileQuickActions.map((action) => {
             const Icon = action.icon;
+            const tileClass =
+              "flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-1.5 py-2 text-xs font-medium text-slate-800 transition-colors active:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600";
+            if (action.kind === "share") {
+              return (
+                <button
+                  key={action.key}
+                  type="button"
+                  aria-label="Bagikan link toko"
+                  onClick={() => void shareStore()}
+                  className={tileClass}
+                >
+                  <Icon className="size-4 text-blue-600" aria-hidden="true" />
+                  <span className="max-w-full truncate">{action.label}</span>
+                </button>
+              );
+            }
             return (
               <a
-                key={action.href}
+                key={action.key}
                 href={action.href}
-                className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs font-medium text-slate-800 transition-colors active:bg-slate-50"
+                className={tileClass}
               >
                 <Icon className="size-4 text-blue-600" aria-hidden="true" />
-                <span className="truncate">{action.label}</span>
+                <span className="max-w-full truncate">{action.label}</span>
               </a>
             );
           })}
@@ -680,9 +732,24 @@ export function AnalyticsDashboard({
         <Card aria-labelledby="trend-heading" className="min-w-0 gap-0 border-slate-200 py-0 shadow-none">
           <CardHeader className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0" title={revenueHero.title}>
-              <CardTitle as="h3" id="trend-heading" className="text-xs font-medium text-slate-500">
-                Revenue {hourly ? "(kumulatif per jam · WIB)" : "per hari"}
-              </CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle as="h3" id="trend-heading" className="text-xs font-medium text-slate-500">
+                  Revenue {hourly ? "(kumulatif per jam · WIB)" : "per hari"}
+                </CardTitle>
+                <Popover>
+                  <PopoverTrigger
+                    data-inline-info=""
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    aria-label="Penjelasan Revenue"
+                  >
+                    <Info className="size-3.5" aria-hidden="true" />
+                  </PopoverTrigger>
+                  <PopoverContent align="start" side="bottom" className="w-64 p-3 text-xs leading-5 text-slate-700">
+                    <p className="font-semibold text-slate-950">Revenue</p>
+                    <p className="mt-1 text-slate-600">{revenueHero.title}</p>
+                  </PopoverContent>
+                </Popover>
+              </div>
               <div className="mt-1 flex flex-wrap items-baseline gap-2">
                 <p className="text-2xl font-semibold tabular-nums tracking-tight text-slate-950">{revenueHero.value}</p>
                 {revenueHero.delta}
@@ -745,7 +812,22 @@ export function AnalyticsDashboard({
         {metrics.map((metric) => (
           <Card key={metric.label} className="gap-0 overflow-hidden border-slate-200 py-0 shadow-none" title={metric.title}>
             <CardContent className="p-3 sm:p-3.5">
-              <p className="truncate text-xs font-medium text-slate-500">{metric.label}</p>
+              <div className="flex items-center justify-between gap-1">
+                <p className="truncate text-xs font-medium text-slate-500">{metric.label}</p>
+                <Popover>
+                  <PopoverTrigger
+                    data-inline-info=""
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    aria-label={`Penjelasan ${metric.label}`}
+                  >
+                    <Info className="size-3.5" aria-hidden="true" />
+                  </PopoverTrigger>
+                  <PopoverContent align="end" side="bottom" className="w-64 p-3 text-xs leading-5 text-slate-700">
+                    <p className="font-semibold text-slate-950">{metric.label}</p>
+                    <p className="mt-1 text-slate-600">{metric.title}</p>
+                  </PopoverContent>
+                </Popover>
+              </div>
               <p className={`mt-1 whitespace-nowrap font-semibold tabular-nums tracking-tight sm:text-xl ${kpiValueSize(metric.value)} ${metric.tone}`}>{metric.value}</p>
               <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 {metric.delta}
