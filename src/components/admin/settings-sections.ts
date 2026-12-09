@@ -92,7 +92,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       {
         href: "/admin/settings/developer",
         label: "Developer API",
-        hint: "API key & headless",
+        hint: "API key & MCP",
         icon: CodeXml,
       },
     ],

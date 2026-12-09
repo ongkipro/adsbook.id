@@ -2,14 +2,26 @@
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import SettingsLayout from '../../../components/admin/SettingsLayout.astro';
 import { HeadlessApiManagement } from '../../../components/admin/HeadlessApiManagement';
+import { McpSettings } from '../../../components/admin/McpSettings';
 export const prerender = false;
+// Line tabs API key · MCP (PR-42); a link per tab keeps it working without JS and shareable.
+const tab = Astro.url.searchParams.get('tab') === 'mcp' ? 'mcp' : 'api';
 ---
 
-<AdminLayout title="Headless API & domain" activeMenu="settings">
+<AdminLayout title="Developer API" activeMenu="settings">
   <SettingsLayout
-    title="Headless API & domain"
-    description="API key dan domain yang boleh memanggil REST API."
+    title="Developer API"
+    description="API key untuk skrip Anda, MCP untuk asisten AI seperti Claude dan Codex."
   >
+    <nav aria-label="Developer API" class="flex gap-5 overflow-x-auto overflow-y-hidden border-b border-slate-200">
+      <a href="/admin/settings/developer" aria-current={tab === 'api' ? 'page' : undefined} class:list={['-mb-px whitespace-nowrap border-b-2 px-0.5 pb-2 text-sm font-semibold', tab === 'api' ? 'border-blue-600 text-slate-950' : 'border-transparent text-slate-500 hover:text-slate-800']}>API key</a>
+      <a href="/admin/settings/developer?tab=mcp" aria-current={tab === 'mcp' ? 'page' : undefined} class:list={['-mb-px whitespace-nowrap border-b-2 px-0.5 pb-2 text-sm font-semibold', tab === 'mcp' ? 'border-blue-600 text-slate-950' : 'border-transparent text-slate-500 hover:text-slate-800']}>MCP</a>
+    </nav>
+
+    {tab === 'mcp' ? (
+      <McpSettings client:load />
+    ) : (
+    <>
 
     <!-- Allowlist Form -->
     <div id="devLoading" class="sr-only" role="status" aria-live="polite" aria-busy="true" aria-atomic="true">
@@ -74,10 +86,14 @@ export const prerender = false;
       </span>
       <span class="text-sm font-medium text-slate-700" aria-hidden="true">Buka →</span>
     </a>
+    </>
+    )}
   </SettingsLayout>
 
   <script>
     const loading = document.getElementById('devLoading');
+    // The MCP tab has no allowlist form: nothing below runs there.
+    if (document.getElementById('headlessOriginsForm')) {
     const form = document.getElementById('headlessOriginsForm') as HTMLFormElement | null;
     const origins = document.getElementById('headlessAllowedOrigins') as HTMLTextAreaElement | null;
     const saveButton = document.getElementById('saveHeadlessOrigins') as HTMLButtonElement | null;
@@ -157,5 +173,6 @@ export const prerender = false;
         setPending(false);
       }
     });
+    }
   </script>
 </AdminLayout>

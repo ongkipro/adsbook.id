@@ -841,10 +841,10 @@ export function parseShortcodes(
  * top-level route this list does not name.
  */
 export const RESERVED_LANDING_SLUGS: ReadonlySet<string> = new Set([
-  "404", "admin", "api", "assets", "disclaimer", "embed",
+  "404", ".well-known", "admin", "api", "assets", "disclaimer", "embed",
   "feed", "form-full", "form-hybrid", "form-middle", "full-form", "geoipform",
   "hello", "hybrid-form", "install", "kebijakan-cookie", "kebijakan-privasi",
-  "kontak", "landing", "landing-page", "llms", "media", "middle-form", "payment", "platform",
+  "kontak", "landing", "landing-page", "llms", "media", "middle-form", "oauth", "payment", "platform",
   "pemulihan", "pengiriman", "produk", "robots", "sitemap", "solusi-terbaru",
   "syarat-ketentuan", "tentang", "testimoni", "thanks",
 ]);
