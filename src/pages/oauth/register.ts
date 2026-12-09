@@ -8,7 +8,7 @@ export const prerender = false;
 export const POST: APIRoute = async ({ locals, request }) => {
   const db = locals.tenantDb;
   if (!locals.tenantContext || !db) return new Response("Not Found", { status: 404 });
-  if (!(await readMcpSettings(db)).enabled) return oauthError("access_denied", "MCP is turned off for this store.", 403);
+  if (!(await readMcpSettings(db, locals.tenantContext.isDemo === true)).enabled) return oauthError("access_denied", "MCP is turned off for this store.", 403);
   const limit = await checkRateLimit(db, `mcp-register:${getClientIp(request.headers)}`, 20, 60 * 60 * 1000);
   if (!limit.allowed) return oauthError("slow_down", "Too many registrations from this address.", 429);
   let body: unknown;

@@ -13,7 +13,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const db = tenantDatabase(locals);
   if (!locals.admin || !db) return jsonError("Unauthorized", 401);
   const now = Date.now();
-  const [settings, grants, audit, used] = await Promise.all([readMcpSettings(db), listLiveGrants(db), listMcpAudit(db, 50), monthlyMcpCalls(db, now)]);
+  const [settings, grants, audit, used] = await Promise.all([readMcpSettings(db, locals.tenantContext?.isDemo === true), listLiveGrants(db), listMcpAudit(db, 50), monthlyMcpCalls(db, now)]);
   const roles = new Map(
     ((await db.prepare("SELECT username, role FROM admin_credentials").all<{ username: string; role: string }>()).results ?? []).map((row) => [row.username, row.role]),
   );
@@ -23,7 +23,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       offered: settings.offered,
       permissions: MCP_PERMISSIONS,
       server_url: `${url.origin}${MCP_ROUTE}`,
-      can_manage: locals.admin.role === "owner" && !locals.admin.readOnly,
+      can_manage: locals.admin.role === "owner" && !locals.admin.readOnly && locals.tenantContext?.isDemo !== true,
       usage: { used, limit: MCP_CALLS_PER_MONTH, resets_at: new Date(wibMonthBounds(now).next).toISOString() },
       grants: grants.map((grant) => ({
         id: grant.id,
