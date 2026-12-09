@@ -70,6 +70,7 @@ export async function connect(
   username: string,
   role: AdminRole,
   permissions: string[],
+  demo = false,
 ): Promise<{ clientId: string; access: string; refresh: string }> {
   const origin = hostOf(slug);
   const registered = await registerClient(db, { client_name: "Claude Code", redirect_uris: [REDIRECT] }, NOW);
@@ -93,7 +94,7 @@ export async function connect(
       body: form,
     }),
     session: { username, role, mustChangePassword: false },
-    settings: await readMcpSettings(db),
+    settings: await readMcpSettings(db, demo),
     storeName: slug,
     nowMs: NOW,
   });

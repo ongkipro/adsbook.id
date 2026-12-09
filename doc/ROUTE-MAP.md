@@ -330,7 +330,7 @@ under both headings wherever they are named; which database a statement meant is
 
 ## Modules
 
-219 modules under `src/lib` and `src/platform`; 10 that no test imports.
+219 modules under `src/lib` and `src/platform`; 9 that no test imports.
 `tests` counts a module's sibling test and every test file importing it directly.
 `used by` lists routes importing the module directly — a module used by nothing
 is either transitive (imported by another lib) or dead, and only reading tells which.
@@ -517,7 +517,7 @@ is either transitive (imported by another lib) or dead, and only reading tells w
 | `platform/bundled-migrations` | 1 | — | — | **none** | — |
 | `platform/control-plane` | 12 | — | `tenant_hosts` `tenants` | 20 | `/api/admin/settings` `/api/platform/slug` `/api/platform/webhooks/autolaris/[token]` |
 | `platform/cron` | 3 | — | `tenants` | 1 | — |
-| `platform/demo` | 2 | — | — | **none** | — |
+| `platform/demo` | 2 | — | — | 1 | — |
 | `platform/domain-poll` | 6 | — | `tenant_hosts` `tenants` | 1 | `/api/admin/domains/[host]/recheck` |
 | `platform/gate` | 4 | — | — | 2 | — |
 | `platform/handoff` | 16 | — | `handoff_tokens` | 3 | `/api/handoff` |

@@ -37,6 +37,8 @@ const textResult = (value: unknown, isError = false): ToolResult => ({
   ...(isError ? { isError: true } : {}),
 });
 
+const isDemo = (locals: App.Locals) => locals.tenantContext?.isDemo === true;
+
 /** One tool call: limits → authorization → run → one audit row. A limit refusal writes nothing. */
 export async function runTool(tool: McpTool, ctx: McpToolContext & { grantId: string }, args: unknown): Promise<ToolResult> {
   const limit = await checkMcpLimits(ctx.db, ctx.grantId, ctx.nowMs);
@@ -50,7 +52,7 @@ export async function runTool(tool: McpTool, ctx: McpToolContext & { grantId: st
   }
   const audit = (outcome: McpAuditOutcome) =>
     writeMcpAudit(ctx.db, { grantId: ctx.grantId, username: ctx.username, tool: tool.name, outcome, nowMs: ctx.nowMs });
-  const auth = await authorizeMcpCall(ctx.db, ctx.grantId, tool.permission);
+  const auth = await authorizeMcpCall(ctx.db, ctx.grantId, tool.permission, isDemo(ctx.locals));
   if (!auth.ok) {
     await audit("denied");
     return textResult(PERMISSION_MESSAGES[auth.reason]!.replace("{permission}", tool.permission), true);
@@ -106,11 +108,11 @@ export async function handleMcpRequest(input: {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   const origin = request.headers.get("origin");
   if (origin !== null && origin !== url.origin) return jsonResponse({ error: "forbidden_origin" }, 403);
-  if (!(await readMcpSettings(db)).enabled) return jsonResponse({ error: "mcp_disabled", error_description: "MCP is turned off for this store." }, 403);
+  if (!(await readMcpSettings(db, isDemo(input.locals))).enabled) return jsonResponse({ error: "mcp_disabled", error_description: "MCP is turned off for this store." }, 403);
   const grantId = await verifyAccessToken(db, request, url.origin, input.nowMs);
   if (!grantId) return unauthorizedResponse(url.origin, request.headers.has("authorization") ? "invalid_token" : undefined);
   // The grant may be revoked or the user removed since the token was issued: 401 so the client signs in again.
-  const auth = await authorizeMcpCall(db, grantId, "mcp:read");
+  const auth = await authorizeMcpCall(db, grantId, "mcp:read", isDemo(input.locals));
   if (!auth.ok && auth.reason === "unauthorized") return unauthorizedResponse(url.origin, "invalid_token");
 
   const ctx = {

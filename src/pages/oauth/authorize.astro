@@ -11,7 +11,7 @@ const tenant = Astro.locals.tenantContext;
 if (!tenant || !db) return new Response("Not Found", { status: 404 });
 const [session, settings] = await Promise.all([
   resolveAdminSession(db, Astro.request, await resolveAuthSecret(db, tenant.tenantId)),
-  readMcpSettings(db),
+  readMcpSettings(db, tenant.isDemo === true),
 ]);
 const result = await handleAuthorize({ db, request: Astro.request, session, settings, storeName: Astro.locals.tenant?.name ?? tenant.slug, nowMs: Date.now() });
 if (result instanceof Response) return result;

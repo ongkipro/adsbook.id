@@ -12,7 +12,19 @@
  */
 
 /** Unsafe requests the demo still answers: the owner's way in and out. */
-const DEMO_UNSAFE_ALLOWED = new Set(["/hello", "/api/admin/logout", "/api/handoff"]);
+const DEMO_UNSAFE_ALLOWED = new Set([
+  "/hello",
+  "/api/admin/logout",
+  "/api/handoff",
+  // MCP, read-only on the demo (Paduka 2026-12-09, "B"): sign-in for AI clients and
+  // read tools. These write only OAuth and audit rows; no provider is reached and
+  // `DEMO_MCP_SETTINGS` keeps every write tool refused.
+  "/oauth/register",
+  "/oauth/authorize",
+  "/oauth/token",
+  "/oauth/revoke",
+  "/api/mcp",
+]);
 
 /** Read-only routes that would reach a provider (PR-26's list, GET side). */
 const DEMO_PROVIDER_READS = [

@@ -140,6 +140,7 @@ export async function authorizeMcpCall(
   db: D1Database,
   grantId: string,
   permission: McpPermission,
+  demo = false,
 ): Promise<McpAuthorization> {
   const row = await db
     .prepare(
@@ -157,11 +158,11 @@ export async function authorizeMcpCall(
       mcp_enabled: number | null;
       mcp_permissions: string | null;
     }>();
-  if (!row || row.mcp_enabled !== 1) return { ok: false, reason: "mcp_disabled" };
+  if (!row || (!demo && row.mcp_enabled !== 1)) return { ok: false, reason: "mcp_disabled" };
   if (!row.id || !row.username || !isAdminRole(row.role)) return { ok: false, reason: "unauthorized" };
   const role = row.role;
   if (!roleAllows(role, permission)) return { ok: false, reason: "role_forbids" };
-  const offered = parseMcpPermissions(row.mcp_permissions ?? "");
+  const offered = demo ? DEMO_MCP_SETTINGS.offered : parseMcpPermissions(row.mcp_permissions ?? "");
   const granted = parseMcpPermissions(row.permissions).filter(
     (item) => offered.includes(item) && roleAllows(role, item),
   );
@@ -172,7 +173,15 @@ export async function authorizeMcpCall(
 export type McpStoreSettings = { enabled: boolean; offered: McpPermission[] };
 
 /** The owner's switch and the permissions the store offers. */
-export async function readMcpSettings(db: D1Database): Promise<McpStoreSettings> {
+/**
+ * The demo store (PR-26, display-only) serves MCP read-only whatever its row says:
+ * on, offering mcp:read alone, so nothing an AI client does can change it.
+ * Paduka 2026-12-09 ("B"). Its stores row cannot be switched (every admin PUT is refused there).
+ */
+export const DEMO_MCP_SETTINGS: McpStoreSettings = Object.freeze({ enabled: true, offered: ["mcp:read"] as McpPermission[] });
+
+export async function readMcpSettings(db: D1Database, demo = false): Promise<McpStoreSettings> {
+  if (demo) return DEMO_MCP_SETTINGS;
   const row = await db
     .prepare("SELECT mcp_enabled, mcp_permissions FROM stores ORDER BY id LIMIT 1")
     .first<{ mcp_enabled: number; mcp_permissions: string }>();
