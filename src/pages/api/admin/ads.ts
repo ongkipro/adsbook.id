@@ -1,8 +1,8 @@
 import { CREDENTIAL_KEY_UNAVAILABLE_MESSAGE, CredentialKeyUnavailableError, openCredential, sealCredential } from '../../../lib/credential-crypto';
 import type { APIRoute } from 'astro';
 import { maskSecretValue } from '../../../lib/env';
-import { sendMetaCapiEvent, verifyMetaPixelIdentity } from '../../../lib/meta-capi';
-import { countRecoverableEvents, drainCapiOutbox, requeueRecoverableEvents } from '../../../lib/capi-outbox';
+import { checkMetaPixelForSave, metaRequestContext, requeueMetaCapi, sendMetaTestEvent } from '../../../lib/meta-ads-actions';
+import { countRecoverableEvents } from '../../../lib/capi-outbox';
 import {
   GOOGLE_ADS_CONVERSION_ID_PATTERN,
   GOOGLE_ADS_CONVERSION_LABEL_PATTERN,
@@ -33,9 +33,7 @@ import { tenantDatabase } from '../../../lib/tenant-database.ts';
 export const prerender = false;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
-const PIXEL_ID_PATTERN = /^\d{5,25}$/;
 const GTM_ID_PATTERN = /^GTM-[A-Z0-9]{4,20}$/;
-const META_TEST_CODE_PATTERN = /^TEST\d{3,20}$/;
 
 type AdsConfigPayload = {
   action?: 'save-meta' | 'save-google' | 'save-google-offline' | 'test-google-offline' | 'test-capi' | 'requeue-capi' | 'save-tiktok' | 'test-tiktok' | 'requeue-tiktok';
@@ -230,97 +228,39 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     }
 
     if (body.action === 'requeue-capi') {
-      const pixelId = submittedPixelId || current.meta_pixel_id || '';
-      if (!PIXEL_ID_PATTERN.test(pixelId) || !storedToken) {
-        return json({ success: false, error: 'Simpan Pixel ID dan Access Token yang valid sebelum mengirim ulang.' }, 400);
-      }
-      // Proven live before anything is moved: requeueing against a token that
-      // is still dead would re-terminate every row and spend the operator's
-      // one recovery on nothing.
-      const probe = await sendMetaCapiEvent(
-        'PageView',
-        `requeue_probe_${Date.now()}`,
-        new URL(request.url).origin,
-        {
-          clientIp: request.headers.get('cf-connecting-ip') || '127.0.0.1',
-          userAgent: request.headers.get('user-agent') || 'adsbook.id-CAPI-Tester/1.0',
-        },
-        {},
-        pixelId,
-        storedToken,
-      ).catch(() => ({ success: false, reason: 'Koneksi ke Meta CAPI gagal.' }));
-      if (!probe.success) {
-        return json({ success: false, error: probe.reason || 'Meta menolak token saat ini; tidak ada event yang dikirim ulang.' }, 400);
-      }
-      const requeued = await requeueRecoverableEvents(database);
-      const delivered = requeued ? await drainCapiOutbox(database, pixelId, storedToken) : 0;
-      return json({
-        success: true,
-        message: requeued
-          ? `${requeued} event dikirim ulang, ${delivered} sudah diterima Meta. Sisanya menunggu antrean.`
-          : 'Tidak ada event gagal yang bisa dikirim ulang.',
-        data: { requeued, delivered },
+      const result = await requeueMetaCapi({
+        database,
+        pixelId: submittedPixelId || current.meta_pixel_id || '',
+        token: storedToken,
+        context: metaRequestContext(request),
       });
+      return json(
+        result.success
+          ? { success: true, message: result.message, data: result.data }
+          : { success: false, error: result.message },
+        result.success ? 200 : 400,
+      );
     }
 
     if (body.action === 'test-capi') {
-      const pixelId = submittedPixelId || current.meta_pixel_id || '';
-      if (!PIXEL_ID_PATTERN.test(pixelId)) return json({ success: false, error: 'Meta Pixel ID hanya boleh berisi 5–25 digit.' }, 400);
-      if (!storedToken) return json({ success: false, error: 'Meta CAPI Access Token belum dikonfigurasi.' }, 400);
-      if (!META_TEST_CODE_PATTERN.test(testEventCode)) return json({ success: false, error: 'Meta Test Event Code harus berformat TEST diikuti 3–20 digit.' }, 400);
-
-      const result = await sendMetaCapiEvent(
-        'PageView',
-        `settings_test_${Date.now()}`,
-        new URL(request.url).origin,
-        {
-          clientIp: request.headers.get('cf-connecting-ip') || '127.0.0.1',
-          userAgent: request.headers.get('user-agent') || 'adsbook.id-CAPI-Tester/1.0',
-        },
-        { contentName: 'adsbook.id Meta CAPI connection test' },
-        pixelId,
-        storedToken,
+      const result = await sendMetaTestEvent({
+        pixelId: submittedPixelId || current.meta_pixel_id || '',
+        token: storedToken,
         testEventCode,
-      ).catch(() => ({ success: false, reason: 'Koneksi ke Meta CAPI gagal.' }));
-
+        context: metaRequestContext(request),
+      });
+      // A refused input answers `error`, Meta's verdict answers `message` (unchanged contract).
       return json(
-        {
-          success: result.success,
-          message: result.success ? 'Test event diterima Meta Conversions API.' : result.reason || 'Test event ditolak Meta Conversions API.',
-        },
+        result.refused ? { success: false, error: result.message } : { success: result.success, message: result.message },
         result.success ? 200 : 400,
       );
     }
 
     let identityWarning: string | undefined;
     if (body.action === 'save-meta') {
-      if (submittedPixelId && !PIXEL_ID_PATTERN.test(submittedPixelId)) return json({ success: false, error: 'Meta Pixel ID hanya boleh berisi 5–25 digit.' }, 400);
-      // A digit check cannot tell a pixel from a Business Manager ID, and
-      // saving the wrong one kills the browser Pixel and the Conversions API
-      // together, silently, until someone reads Graph API error codes. Ask Meta
-      // what the ID actually is while the operator is still on the screen.
-      if (submittedPixelId && submittedPixelId !== current.meta_pixel_id && storedToken) {
-        const identity = await verifyMetaPixelIdentity(submittedPixelId, storedToken);
-        if (identity.state === 'not-a-pixel') {
-          return json(
-            {
-              success: false,
-              error:
-                `ID ${submittedPixelId} ada di Meta${identity.name ? ` dengan nama "${identity.name}"` : ''}, ` +
-                'tetapi bukan Pixel/Dataset — kemungkinan ID Business Manager, Page, atau Ad Account. ' +
-                'Ambil Dataset ID dari Events Manager → Data Sources → Settings.',
-            },
-            400,
-          );
-        }
-        if (identity.state === 'unknown') {
-          // Never block on an inconclusive answer: a permission gap or a
-          // network blip must not stop an operator saving a correct ID.
-          identityWarning =
-            `ID tersimpan, tetapi belum dapat dipastikan sebagai Pixel/Dataset (${identity.reason}). ` +
-            'Jalankan "Kirim test event" untuk memastikan.';
-        }
-      }
+      const pixelCheck = await checkMetaPixelForSave(submittedPixelId, current.meta_pixel_id, storedToken);
+      if (!pixelCheck.ok) return json({ success: false, error: pixelCheck.error }, 400);
+      identityWarning = pixelCheck.warning;
       await database.prepare(`
         UPDATE stores
         SET meta_pixel_id = ?,

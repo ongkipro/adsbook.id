@@ -114,6 +114,8 @@ const ADMIN_API_ROUTES = [
   '/api/admin/expeditions',
   '/api/admin/rules',
   '/api/admin/settings/developer',
+  // T-66: the MCP tab of Developer API (owner and admin; the route itself limits writes to the owner).
+  '/api/admin/settings/mcp',
   '/api/admin/settings/theme',
   '/api/admin/settings/privacy',
   '/api/admin/ads',

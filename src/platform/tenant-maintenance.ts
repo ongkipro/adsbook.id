@@ -1,3 +1,4 @@
+import { purgeMcpRecords } from "../lib/mcp/audit.ts";
 import { syncTenantIdentities } from "./identities.ts";
 import { encryptStoredCredentials } from "../lib/credential-crypto.ts";
 import { sealTwoStepSecrets } from "../lib/seller-two-step.ts";
@@ -94,6 +95,8 @@ export async function runTenantMaintenance(
     "scheduled-rate-limit-purge-failed",
     () => purgeExpiredRateLimits(database, new Date(scheduledTime)),
   );
+  // T-69 (PR-43): MCP audit rows past 90 days, expired tokens, unused client registrations.
+  await housekeeping("scheduled-mcp-purge-failed", () => purgeMcpRecords(database, new Date(scheduledTime)));
   const expiredPaymentInstructions = await housekeeping(
     "scheduled-payment-expiry-failed",
     () => expirePendingPaymentTransactions(database, new Date(scheduledTime)),

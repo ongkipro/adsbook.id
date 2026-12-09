@@ -1,0 +1,70 @@
+---
+// OAuth authorize + consent on the seller session (T-61). Logic: src/lib/mcp/consent.ts.
+import { resolveAdminSession } from "../../lib/admin-session";
+import { resolveAuthSecret } from "../../lib/auth-secret";
+import { CONSENT_STYLE, handleAuthorize } from "../../lib/mcp/consent";
+import { readMcpSettings } from "../../lib/mcp/grants";
+export const prerender = false;
+
+const db = Astro.locals.tenantDb;
+const tenant = Astro.locals.tenantContext;
+if (!tenant || !db) return new Response("Not Found", { status: 404 });
+const [session, settings] = await Promise.all([
+  resolveAdminSession(db, Astro.request, await resolveAuthSecret(db, tenant.tenantId)),
+  readMcpSettings(db),
+]);
+const result = await handleAuthorize({ db, request: Astro.request, session, settings, storeName: Astro.locals.tenant?.name ?? tenant.slug, nowMs: Date.now() });
+if (result instanceof Response) return result;
+const view = result;
+Astro.response.headers.set("cache-control", "no-store");
+// same-origin, never a policy that withholds the referrer: then Chrome sends `Origin: null` on the
+// consent POST and the IAM-5 check refuses it (found in the browser check, T-61).
+Astro.response.headers.set("referrer-policy", "same-origin");
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="same-origin" />
+    <title>Hubungkan {view.clientName}</title>
+    <style set:html={CONSENT_STYLE}></style>
+  </head>
+  <body>
+    <main>
+      <div class="card">
+        <h1>Hubungkan {view.clientName} ke toko Anda?</h1>
+        <p class="muted">Aplikasi ini akan bekerja atas nama Anda di toko ini.</p>
+        <div class="who"><span><b>{view.storeName}</b></span><span>{view.host}</span><span>{view.username} ({view.role})</span></div>
+        <form method="post">
+          {view.hidden.map(([name, value]) => <input type="hidden" name={name} value={value} />)}
+          <fieldset>
+            <legend>Izin yang diberikan</legend>
+            {view.options.map((option) => (
+              <label>
+                {option.locked ? (
+                  <><input type="checkbox" checked disabled /><input type="hidden" name="permission" value={option.permission} /></>
+                ) : (
+                  <input type="checkbox" name="permission" value={option.permission} checked={option.checked} />
+                )}
+                <span>{option.label}{option.locked ? " (selalu)" : ""}<br /><code>{option.permission}</code></span>
+              </label>
+            ))}
+          </fieldset>
+          <p class="muted">Aplikasi tidak bisa melihat data pembeli, kunci API, atau token Meta. Izin bisa dicabut kapan saja di Pengaturan › Developer API › MCP.</p>
+          <p class="redirect">Setelah ini Anda kembali ke {view.redirectHost}</p>
+          <div class="actions">
+            <button type="submit" name="decision" value="deny">Tolak</button>
+            <button type="submit" name="decision" value="approve" class="primary">Izinkan</button>
+          </div>
+        </form>
+      </div>
+    </main>
+    <script>
+      // Constraint validation speaks Indonesian on every page, whatever the browser's language.
+      import { installIndonesianValidation } from "../../lib/form-validation-id.ts";
+      installIndonesianValidation();
+    </script>
+  </body>
+</html>
