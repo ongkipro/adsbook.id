@@ -125,8 +125,10 @@ export async function handleAuthorize(input: {
     : url.searchParams;
 
   const check = await checkAuthorizeRequest(db, params, url.origin);
+  // Never Response.redirect(): its headers are immutable, the middleware's security headers then throw
+  // and the error redirect became a 500 rendered as 404 (found on demo prod, 2026-12-09).
   if (!check.ok) {
-    if (check.redirect) return request.method === "POST" ? continuePage(check.redirect, false) : Response.redirect(check.redirect, 302);
+    if (check.redirect) return request.method === "POST" ? continuePage(check.redirect, false) : new Response(null, { status: 302, headers: { location: check.redirect } });
     return errorPage(check.description);
   }
   const authRequest = check.request;

@@ -63,6 +63,11 @@ test("authorize: PKCE S256 required, redirect URI must match, consent needs a se
   const noPkce = await authorize(db, { ...base, code_challenge_method: "plain" });
   assert.equal(noPkce.status, 302);
   assert.match(noPkce.headers.get("location") ?? "", /error=invalid_request/);
+  noPkce.headers.set("x-content-type-options", "nosniff"); // the middleware adds headers: must not throw
+
+  const badScope = await authorize(db, { ...base, scope: "mcp:read mcp:nope" });
+  assert.equal(badScope.status, 302);
+  assert.match(badScope.headers.get("location") ?? "", /error=invalid_scope/);
 
   const wrongRedirect = await authorize(db, { ...base, redirect_uri: "http://127.0.0.1:1/other" });
   assert.equal(wrongRedirect.status, 400, "an unregistered redirect is shown, never followed");
