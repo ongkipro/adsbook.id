@@ -21,6 +21,7 @@ import {
   DISPATCH_UNKNOWN_PREFIX,
   isDispatchOutcomeUnknown,
   MENGANTAR_DISPATCH_CLAIM_TTL_MS,
+  MENGANTAR_KEY_REQUIRED,
 } from "./payment-dispatch-policy.ts";
 
 export type MengantarDispatchOutcome = {
@@ -387,8 +388,12 @@ export async function dispatchOrderToMengantar(
   const destinationAreaId = order.destination_area_id?.trim() || "";
   const courierCode = order.courier_code?.trim() || "";
   const config = (await getProviderConfig(database, locals)).mengantar;
+  if (!config.apiKey) {
+    // ADR-045: a precondition, like payment above: refused without marking the
+    // order a failed push, so it never lands in "Push Mengantar bermasalah".
+    return { status: "failed", error: MENGANTAR_KEY_REQUIRED };
+  }
   if (
-    !config.apiKey ||
     !pickupAddressId ||
     !destinationAreaId ||
     !courierCode

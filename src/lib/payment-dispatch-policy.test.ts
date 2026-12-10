@@ -14,6 +14,7 @@ const completeOrder = {
   destinationAreaId: "destination-1",
   courierCode: "JNE",
   pickupAddressId: "pickup-1",
+  mengantarKeySaved: true,
 };
 
 test("only pending orders can be explicitly dispatched", () => {
@@ -105,7 +106,7 @@ test("an operator reads dispatch markers as words, and an accepted shipment is n
 });
 
 test("DIGITAL-PRODUCTS-SPEC §4.3: a digital order is never offered to Mengantar, and the claim refuses it too", async () => {
-  const paidDigital = { paymentMethod: "qris", paymentStatus: "paid", shippingStatus: "pending", destinationAreaId: "a", courierCode: "jne", pickupAddressId: "p" };
+  const paidDigital = { paymentMethod: "qris", paymentStatus: "paid", shippingStatus: "pending", destinationAreaId: "a", courierCode: "jne", pickupAddressId: "p", mengantarKeySaved: true };
   assert.equal(getMengantarDispatchEligibility({ ...paidDigital, fulfillmentType: "digital" }).eligible, false);
   assert.match(getMengantarDispatchEligibility({ ...paidDigital, fulfillmentType: "digital" }).reason, /digital/);
   // The claim is the last gate before the provider call: a paid digital order whose
@@ -122,4 +123,14 @@ test("MENGANTAR-WEBHOOK-AUTOSYNC-SPEC §5A X-4: an external-channel order is nev
   const { readFileSync } = await import("node:fs");
   const dispatch = readFileSync(new URL("./mengantar-dispatch.ts", import.meta.url), "utf8");
   assert.match(dispatch, /SET provider_dispatch_error = 'DISPATCHING'[\s\S]*?COALESCE\(shipping_channel, 'mengantar'\) = 'mengantar'/);
+});
+
+test("ADR-045: a pickup id left from a key the store removed does not make an order pushable", () => {
+  const removed = getMengantarDispatchEligibility({ ...completeOrder, mengantarKeySaved: false });
+  assert.equal(removed.eligible, false);
+  assert.match(removed.reason, /API key Mengantar belum disimpan/);
+  // Without a key and without a pickup, the key is named: saving it registers the pickup.
+  assert.match(getMengantarDispatchEligibility({ ...completeOrder, mengantarKeySaved: false, pickupAddressId: "" }).reason, /API key Mengantar/);
+  // An order shipped outside Mengantar never needs the key.
+  assert.match(getMengantarDispatchEligibility({ ...completeOrder, mengantarKeySaved: false, shippingChannel: "external" }).reason, /di luar Mengantar/);
 });

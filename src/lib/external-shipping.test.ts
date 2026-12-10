@@ -425,3 +425,42 @@ test("Audit consistency: GET /api/admin/orders, /api/admin/orders/[id], and read
   assert.equal(readyPush, 1);
   assert.equal(pushProblem, 0, "external order should not appear in Mengantar push_problem");
 });
+
+test("ADR-045: a pickup id left from a removed Mengantar key: list, detail and Perlu tindakan agree nothing is pushable", async () => {
+  const { GET: ordersGet } = await import("../pages/api/admin/orders/index.ts");
+  const { GET: orderDetailGet } = await import("../pages/api/admin/orders/[id].ts");
+  const { readOrderAttention } = await import("./order-attention.ts");
+
+  const sqlite = migratedSqlite();
+  seedStoreAndOrders(sqlite, "mengantar-key");
+  sqlite.exec(`
+    INSERT INTO warehouses (id, store_id, name, origin_area_id, pickup_address_id, address, city, province)
+    VALUES (1, 1, 'Gudang Utama', 'ORIGIN-1', 'PICKUP-1', 'Jl. Gudang No. 1', 'Bandung', 'Jawa Barat');
+    INSERT INTO orders (id, order_number, store_id, warehouse_id, customer_name, customer_phone, address, province, city, district, destination_area_id, total_amount, payment_method, payment_status, shipping_status, courier_code, shipping_channel, provider_dispatch_error, receiver_performance_checked_at, created_at)
+    VALUES (1, 'INV-10001', 1, 1, 'Budi', '6281234567890', 'Jl. Merdeka No. 10', 'Jawa Barat', 'Bandung', 'Coblong', 'AREA-1', 100000, 'cod', 'unpaid', 'pending', 'JNE', 'mengantar', NULL, '2026-11-20T01:00:00.000Z', '2026-11-20T01:00:00.000Z');
+    UPDATE stores SET mengantar_api_key = NULL;
+  `);
+  const db = d1(sqlite);
+
+  const listResp = await ordersGet({
+    url: new URL("https://toko.test/api/admin/orders"),
+    request: new Request("https://toko.test/api/admin/orders", { headers: { "X-Order-List-Prefetch": "1" } }),
+    locals: { tenantDb: db, runtimeEnv: {} },
+  } as unknown as Parameters<typeof ordersGet>[0]);
+  const row = ((await listResp.json()) as { data: Array<{ id: number; dispatch_eligible: boolean; dispatch_reason: string }> }).data.find((item) => item.id === 1);
+  assert.equal(row?.dispatch_eligible, false);
+  assert.match(row?.dispatch_reason ?? "", /API key Mengantar belum disimpan/);
+
+  const detailResp = await orderDetailGet({
+    params: { id: "1" },
+    url: new URL("https://toko.test/api/admin/orders/1"),
+    locals: { tenantDb: db, runtimeEnv: {} },
+  } as unknown as Parameters<typeof orderDetailGet>[0]);
+  const detail = ((await detailResp.json()) as { data: { dispatchEligible: boolean; dispatchReason: string } }).data;
+  assert.equal(detail.dispatchEligible, false);
+  assert.match(detail.dispatchReason, /API key Mengantar belum disimpan/);
+
+  const attention = await readOrderAttention(db, { now: Date.parse("2026-11-20T05:00:00.000Z") });
+  assert.equal(attention.items.find((item) => item.key === "ready_push")?.count, 0);
+  assert.equal(attention.items.find((item) => item.key === "confirm")?.count, 1, "the order still waits for confirmation");
+});

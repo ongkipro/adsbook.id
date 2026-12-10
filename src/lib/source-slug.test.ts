@@ -8,6 +8,7 @@ import {
   sourcePathFromReferer,
   sourceSlugFromPath,
 } from "./source-slug.ts";
+import { withTestCredentials } from "../platform/testing/credentials.ts";
 import { recordAbandonedOrder } from "./order-persistence.ts";
 
 type SqlValue = null | number | string;
@@ -63,7 +64,8 @@ class Statement {
 }
 
 function d1(sqlite: DatabaseSync) {
-  return {
+  // Bound to a test credential key, so a stored provider key opens (ADR-040).
+  return withTestCredentials({
     prepare: (sql: string) => new Statement(sqlite, sql),
     async batch(statements: Statement[]) {
       sqlite.exec("BEGIN");
@@ -76,7 +78,7 @@ function d1(sqlite: DatabaseSync) {
         throw error;
       }
     },
-  } as unknown as D1Database;
+  }) as unknown as D1Database;
 }
 
 const LONG_SEGMENT = "a".repeat(497);
@@ -394,7 +396,9 @@ test("Perlu tindakan counts what the linked lists show, under the Mengantar push
   const { GET: listLeads } = await import("../pages/api/admin/abandoned-orders.ts");
   const sqlite = migratedSqlite();
   seedLeadStore(sqlite);
+  // ADR-045: a push runs only on the store's own key; this store has saved one.
   sqlite.exec(`
+    UPDATE stores SET mengantar_api_key = 'own-mengantar-key';
     INSERT INTO warehouses (id, store_id, name, origin_area_id, pickup_address_id, address, city, province)
       VALUES (1, 1, 'Gudang', 'AREA-0', 'PICK-1', 'Jl', 'Bandung', 'Jawa Barat'), (2, 1, 'Tanpa pickup', 'AREA-0', '', 'Jl', 'Bandung', 'Jawa Barat');
   `);

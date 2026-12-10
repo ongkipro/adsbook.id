@@ -131,7 +131,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
       <li>Di dialog "Cara serah paket", pilih <strong>Drop-off</strong> (antar sendiri ke counter kurir) atau <strong>Pickup</strong> (kurir menjemput ke gudang; isi tanggal, jam, dan kendaraan).</li>
       <li>Hasilnya: Terkirim, Sudah terkirim, Draft (saldo wallet Mengantar kurang), atau Belum pasti (cek di Mengantar).</li>
     </ol>
-    <p>Pesanan baru bisa di-push bila: belum ada di Mengantar, statusnya Menunggu konfirmasi, COD atau sudah lunas, kecamatan tujuan dan kurir terisi, dan gudang punya alamat pickup. Bila belum memenuhi, menu aksi menampilkan alasannya.</p>
+    <p>Pesanan baru bisa di-push bila: belum ada di Mengantar, statusnya Menunggu konfirmasi, COD atau sudah lunas, kecamatan tujuan dan kurir terisi, API key Mengantar toko sudah disimpan di Profil, dan gudang punya alamat pickup (terdaftar otomatis saat API key disimpan). Bila belum memenuhi, menu aksi menampilkan alasannya.</p>
     <p>Bila hasil push "Belum pasti", cek di dashboard Mengantar dulu: "Tautkan paket Mengantar" bila paketnya ada, atau "Sudah dicek, izinkan push ulang" (owner dan admin) bila tidak ada.</p>
 
     <h3>Detail pesanan</h3>
