@@ -483,3 +483,79 @@ export async function deleteCatalogProduct(
     ? { status: "deleted" }
     : { status: "referenced" };
 }
+
+/** The store's catalog mode, which decides the product types it may save (§4.2). */
+export async function catalogMode(database: D1Database): Promise<string> {
+  const row = await database.prepare("SELECT catalog_mode FROM stores ORDER BY id LIMIT 1").first<{ catalog_mode: string | null }>();
+  return row?.catalog_mode ?? "hybrid";
+}
+
+export const TYPE_REFUSED = "Jenis produk ini tidak tersedia di mode katalog toko. Ubah mode di Pengaturan › Toko & CS.";
+
+async function generateProductId(database: D1Database) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const candidate = createCatalogProductId();
+    const existing = await database.prepare("SELECT id FROM products WHERE id = ? LIMIT 1").bind(candidate).first();
+    if (!existing) return candidate;
+  }
+  throw new Error("Gagal membuat ID produk unik.");
+}
+
+export type ProductCreateResult = { ok: true; id: number } | { ok: false; status: number; error: string };
+
+/**
+ * Saves a parsed new product with its variants in one batch. The one create path for
+ * `POST /api/admin/products` and the MCP `products_create` tool (PR-46).
+ */
+export async function createProduct(db: D1Database, value: ParsedProduct): Promise<ProductCreateResult> {
+  const storeRow = await db.prepare("SELECT id FROM stores ORDER BY id LIMIT 1").first<{ id: number }>();
+  if (!storeRow) return { ok: false, status: 404, error: "Store belum tersedia." };
+  if (!productTypeAllowed(await catalogMode(db), value.product_type)) return { ok: false, status: 400, error: TYPE_REFUSED };
+  if (await db.prepare("SELECT id FROM products WHERE slug = ? LIMIT 1").bind(value.slug).first()) {
+    return { ok: false, status: 409, error: "Slug produk sudah dipakai." };
+  }
+  const skuConflict = await db
+    .prepare(`SELECT sku FROM product_variants WHERE sku IN (${value.variants.map(() => "?").join(", ")}) LIMIT 1`)
+    .bind(...value.variants.map((variant) => variant.sku))
+    .first<{ sku: string }>();
+  if (skuConflict) return { ok: false, status: 409, error: `SKU ${skuConflict.sku} sudah dipakai.` };
+
+  const productId = await generateProductId(db);
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO products (
+          id, store_id, title, slug, category, brand, description,
+          google_category_id, google_category_path, is_active, image_url, created_at,
+          product_type, digital_access_url, digital_access_note
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        productId,
+        storeRow.id,
+        value.title,
+        value.slug,
+        value.category,
+        value.brand ?? null,
+        value.description ?? null,
+        value.google_category_id ?? null,
+        value.google_category_path ?? null,
+        value.is_active ? 1 : 0,
+        value.image_url,
+        new Date().toISOString(),
+        value.product_type,
+        value.digital_access_url,
+        value.digital_access_note,
+      ),
+    ...value.variants.map((variant) =>
+      db
+        .prepare(
+          `INSERT INTO product_variants (product_id, sku, title, price, compare_price, weight_grams, stock)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(productId, variant.sku, variant.title, variant.price, variant.compare_price, variant.weight_grams, variant.stock),
+    ),
+  ]);
+  return { ok: true, id: productId };
+}
+

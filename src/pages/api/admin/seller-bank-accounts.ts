@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { jsonError, jsonOk } from "../../../lib/api";
-import { parseSellerBankAccountInput } from "../../../lib/seller-bank-account";
+import { addSellerBankAccount, parseSellerBankAccountInput, SellerBankAccountError } from "../../../lib/seller-bank-account";
 import { tenantDatabase } from "../../../lib/tenant-database.ts";
 
 export const prerender = false;
@@ -39,42 +39,10 @@ export const GET: APIRoute = async ({ locals }) => {
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
     const { database, store } = await databaseAndStore(locals);
-    const count = await database
-      .prepare("SELECT COUNT(*) AS total FROM seller_bank_accounts WHERE store_id = ?")
-      .bind(store.id)
-      .first<{ total: number }>();
-    if (Number(count?.total || 0) >= 20) {
-      return jsonError("Maksimal 20 rekening bank per store.", 409);
-    }
-    const input = parseSellerBankAccountInput(await request.json());
-    const duplicate = await database
-      .prepare("SELECT id FROM seller_bank_accounts WHERE store_id = ? AND bank_code = ? AND account_number = ? LIMIT 1")
-      .bind(store.id, input.bankCode, input.accountNumber)
-      .first();
-    if (duplicate) return jsonError("Rekening bank tersebut sudah tersimpan.", 409);
-    const order = await database
-      .prepare("SELECT COALESCE(MAX(display_order), -1) + 1 AS next_order FROM seller_bank_accounts WHERE store_id = ?")
-      .bind(store.id)
-      .first<{ next_order: number }>();
-    const now = new Date().toISOString();
-    await database
-      .prepare(`INSERT INTO seller_bank_accounts (
-        store_id, bank_code, account_holder, account_number, is_active,
-        display_order, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`) 
-      .bind(
-        store.id,
-        input.bankCode,
-        input.accountHolder,
-        input.accountNumber,
-        input.isActive ? 1 : 0,
-        Number(order?.next_order || 0),
-        now,
-        now,
-      )
-      .run();
+    await addSellerBankAccount(database, store.id, parseSellerBankAccountInput(await request.json()));
     return jsonOk({ data: await listAccounts(database, store.id) }, 201);
   } catch (error) {
+    if (error instanceof SellerBankAccountError) return jsonError(error.message, error.status);
     return jsonError(error instanceof Error ? error.message : "Rekening bank gagal disimpan.", 400);
   }
 };

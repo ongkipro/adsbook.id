@@ -2,11 +2,13 @@ import type { APIRoute } from "astro";
 import { jsonError, jsonOk } from "../../../lib/api";
 import { getPublicProductValidationError } from "../../../lib/catalog-data";
 import {
-  createCatalogProductId,
+  catalogMode,
+  createProduct,
   deleteCatalogProduct,
   parseProductMutationPayload,
   parseProductStatusTogglePayload,
   productTypeAllowed,
+  TYPE_REFUSED,
   updateProductActiveStatus,
   type ProductMutationPayload,
 } from "../../../lib/product-mutation";
@@ -131,25 +133,6 @@ async function loadProducts(
   }));
 }
 
-/** The store's catalog mode, which decides the product types it may save (§4.2). */
-async function catalogMode(database: D1Database): Promise<string> {
-  const row = await database.prepare("SELECT catalog_mode FROM stores ORDER BY id LIMIT 1").first<{ catalog_mode: string | null }>();
-  return row?.catalog_mode ?? "hybrid";
-}
-
-const TYPE_REFUSED = "Jenis produk ini tidak tersedia di mode katalog toko. Ubah mode di Pengaturan › Toko & CS.";
-
-async function generateProductId(database: D1Database) {
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    const candidate = createCatalogProductId();
-    const existing = await database
-      .prepare("SELECT id FROM products WHERE id = ? LIMIT 1")
-      .bind(candidate)
-      .first();
-    if (!existing) return candidate;
-  }
-  throw new Error("Gagal membuat ID produk unik.");
-}
 
 export const GET: APIRoute = async ({ locals, url }) => {
   const database = tenantDatabase(locals);
@@ -197,88 +180,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if ("error" in parsed) return jsonError(parsed.error, parsed.status ?? 400);
   try {
     const db = database as D1Database;
-    const storeRow = (await db
-      .prepare("SELECT id FROM stores ORDER BY id LIMIT 1")
-      .first()) as { id: number } | null;
-    if (!storeRow) return jsonError("Store belum tersedia.", 404);
-    if (!productTypeAllowed(await catalogMode(db), parsed.value.product_type)) return jsonError(TYPE_REFUSED, 400);
-
-    const slugConflict = (await db
-      .prepare("SELECT id FROM products WHERE slug = ? LIMIT 1")
-      .bind(parsed.value.slug)
-      .first()) as { id: number } | null;
-    if (slugConflict) {
-      return jsonError("Slug produk sudah dipakai.", 409);
-    }
-
-    const skuPlaceholders = parsed.value.variants.map(() => "?").join(", ");
-    const skuConflict = (await db
-      .prepare(
-        `
-      SELECT sku FROM product_variants WHERE sku IN (${skuPlaceholders}) LIMIT 1
-    `,
-      )
-      .bind(...parsed.value.variants.map((variant) => variant.sku))
-      .first()) as { sku: string } | null;
-    if (skuConflict) {
-      return jsonError(`SKU ${skuConflict.sku} sudah dipakai.`, 409);
-    }
-
-    const productId = await generateProductId(db);
-    const createdAt = new Date().toISOString();
-    const statements = [
-      db
-        .prepare(
-          `
-        INSERT INTO products (
-          id, store_id, title, slug, category, brand, description,
-          google_category_id, google_category_path, is_active, image_url, created_at,
-          product_type, digital_access_url, digital_access_note
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `,
-        )
-        .bind(
-          productId,
-          storeRow.id,
-          parsed.value.title,
-          parsed.value.slug,
-          parsed.value.category,
-          parsed.value.brand ?? null,
-          parsed.value.description ?? null,
-          parsed.value.google_category_id ?? null,
-          parsed.value.google_category_path ?? null,
-          parsed.value.is_active ? 1 : 0,
-          parsed.value.image_url,
-          createdAt,
-          parsed.value.product_type,
-          parsed.value.digital_access_url,
-          parsed.value.digital_access_note,
-        ),
-      ...parsed.value.variants.map((variant) =>
-        db
-          .prepare(
-            `
-        INSERT INTO product_variants (
-          product_id, sku, title, price, compare_price, weight_grams, stock
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `,
-          )
-          .bind(
-            productId,
-            variant.sku,
-            variant.title,
-            variant.price,
-            variant.compare_price,
-            variant.weight_grams,
-            variant.stock,
-          ),
-      ),
-    ];
-
-    await db.batch(statements);
-    const products = await loadProducts(db, productId);
+    const created = await createProduct(db, parsed.value);
+    if (!created.ok) return jsonError(created.error, created.status);
+    const products = await loadProducts(db, created.id);
     return jsonOk(
       {
         message: "Produk berhasil disimpan",
