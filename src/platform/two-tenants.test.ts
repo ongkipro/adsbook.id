@@ -2355,6 +2355,12 @@ test("T-38: a new store says 'toko belum siap' (no checkout) until the ready pre
   assert.equal((await store.open("/api/locations")).reached, true, "the warehouse step's area lookup");
   assert.equal((await store.open("/api/ops/v1/orders")).reached, true, "read-only ops");
   assert.equal((await store.open("/api/ops/v1/orders", "POST")).status, 503, "an ops write stays gated");
+  // ADR-044: the seller's MCP door answers its own gates (401 without a token), never the not-ready page.
+  for (const [path, method] of [["/api/mcp", "POST"], ["/oauth/register", "POST"], ["/oauth/token", "POST"], ["/oauth/authorize", "GET"], ["/.well-known/oauth-protected-resource/api/mcp", "GET"], ["/.well-known/oauth-authorization-server", "GET"]] as const) {
+    const response = await store.open(path, method);
+    assert.equal(response.reached, true, `${method} ${path} reached its route on an unready store`);
+    assert.doesNotMatch(response.body, /belum siap|STORE_NOT_READY/, path);
+  }
   // `/api/admin/payment-methods` too: the Pembayaran page reads its list there,
   // because the public `/api/payment-methods` is (rightly) closed until ready.
   for (const path of ["/admin", "/admin/setup", "/admin/payments", "/api/admin/products", "/api/admin/payment-methods"]) {
