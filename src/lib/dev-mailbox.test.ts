@@ -210,10 +210,24 @@ test("only a synthetic recipient is read: a real-looking address is refused befo
   assert.equal(e.seen.length, 0, "no request was made for a refused recipient");
 });
 
-test("a capture that is not there (Explorer off, wrong port) is an error that says so; a server that answers late is waited for", async (context) => {
+test("a capture that is not there (Explorer off, wrong port) is an error that says so; a capture or a mail that answers late is waited for", async (context) => {
   const down = explorer([], { listStatus: 404 });
   context.after(() => down.server.close());
   await assert.rejects(sentVerificationIds(await down.origin(), "a@b.test"), /HTTP 404 \(is the dev server running on this port, and X_LOCAL_EXPLORER not disabled\?\)/);
+
+  // The dev server prints "Ready on" before its Local Explorer answers: the first read waits for it.
+  let early = 0;
+  const starting = createServer((_request, response) => {
+    early += 1;
+    if (early < 3) return void response.writeHead(503).end();
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ success: true, result: [{ messageId: "<old@adsbook.id>", to: ["owner@mulai.local.test"], subject: SUBJECT, sentAt: "2026-11-21T10:00:00.000Z" }] }));
+  });
+  await new Promise<void>((resolve) => starting.listen(0, "127.0.0.1", resolve));
+  context.after(() => starting.close());
+  const ids = await sentVerificationIds(`http://127.0.0.1:${(starting.address() as AddressInfo).port}`, "owner@mulai.local.test", undefined, 5_000);
+  assert.deepEqual([...ids], ["<old@adsbook.id>"]);
+  assert.equal(early, 3, "asked until the capture answered");
 
   // The mail shows up only on the third poll: the reader keeps asking until it does.
   const owner = "owner@lambat.local.test";
