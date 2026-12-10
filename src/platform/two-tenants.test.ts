@@ -3577,3 +3577,31 @@ test("T-30: a backup still failing from 06:00 UTC reaches the operator once that
   assert.equal(sent.length, 1, "one notice that day");
   assert.match(sent[0], /Backup harian PLATFORM_DB gagal \(platform-db\/2026-11-16\.sql\)/);
 });
+
+test("ADR-045: with adsbook.id's Mengantar key a store opens on its warehouse origin alone; its own key still needs the pickup address", async () => {
+  const store = await readinessHarness("tarif-standar");
+  store.product();
+  store.bank();
+  // Saved while on the platform's rates: the primary warehouse has an origin and no pickup address.
+  store.warehouse(1, 1, "area-tarif-1", "");
+  assert.equal(isStoreReady(await readReadiness(store.database)), false, "no key at all: nothing quotes");
+  const onPlatform = await readReadiness(store.database, { platformMengantar: true });
+  assert.equal(onPlatform.mengantar, true);
+  assert.equal(onPlatform.mengantarOwnKey, false);
+  assert.equal(onPlatform.primaryWarehouse, true, "the origin is enough on the platform's rates");
+  assert.equal(isStoreReady(onPlatform), true);
+
+  // Through the real middleware: the storefront opens only when the Worker holds the platform key.
+  assert.equal((await store.open("/")).status, 503);
+  store.env.PLATFORM_MENGANTAR_API_KEY = "platform-key-adsbook";
+  const page = await store.open("/");
+  assert.equal(page.reached, true, "the storefront opens on adsbook.id's rates");
+
+  // The store's own key: a pickup address in that account is required again before it ships.
+  store.mengantar();
+  const own = await readReadiness(store.database, { platformMengantar: true });
+  assert.equal(own.mengantarOwnKey, true);
+  assert.equal(own.primaryWarehouse, false, "own key, no pickup address registered in that account");
+  assert.equal(isStoreReady(own), false);
+  delete store.env.PLATFORM_MENGANTAR_API_KEY;
+});

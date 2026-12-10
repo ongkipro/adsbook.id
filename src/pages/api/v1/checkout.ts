@@ -1,3 +1,5 @@
+import { getRuntimeEnv } from "../../../lib/env.ts";
+import { platformMengantarAvailable } from "../../../platform/platform-mengantar.ts";
 import type { APIRoute } from 'astro';
 import { captureMetaOrderContext, serializeMetaOrderContext } from '../../../lib/meta-order-context';
 import { handleOptions, headlessError, headlessOk, validateHeadlessRequest } from '../../../lib/headless-api';
@@ -137,7 +139,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       adClickIds: storedClickIds,
       metaRequestContext,
       sourcePagePath: String(body.source_page_path || "").slice(0, 500) || undefined,
-    });
+    }, { platformMengantar: platformMengantarAvailable(getRuntimeEnv(locals)) });
     scheduleOrderCreated(database, order.id, locals);
     scheduleCodPurchase(database, locals, order.id, data.payment_method);
 

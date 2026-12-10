@@ -7,7 +7,7 @@ import {
   type CourierAvailabilityRule,
 } from "./courier-rules.ts";
 import { MengantarClient, type CourierRateResult } from "./mengantar-client.ts";
-import { getProviderConfig } from "./provider-config.ts";
+import { metered, PlatformMengantarLimitError, quoteMengantarConfig } from "../platform/platform-mengantar.ts";
 import { normalizeProvinceCode } from "./province.ts";
 import { buildCityAverageFallbackRate } from "./shipping-fallback.ts";
 import {
@@ -225,7 +225,8 @@ export async function resolveEligibleShippingRates(
 
   let originId =
     input.originId?.trim() || warehouse?.origin_area_id?.trim() || "";
-  const config = (await getProviderConfig(database, locals)).mengantar;
+  // ADR-045: the seller's own key, else adsbook.id's for quotes only (metered per store).
+  const config = await quoteMengantarConfig(database, getRuntimeEnv(locals));
   if (!originId || !config.apiKey) {
     throw new ShippingQuoteError(
       "Mengantar API atau origin gudang belum dikonfigurasi.",
@@ -240,7 +241,7 @@ export async function resolveEligibleShippingRates(
   // same route. The A-415 probes keep the raw client.
   const cfContext = (locals as { cfContext?: { waitUntil(task: Promise<unknown>): void } }).cfContext;
   const estimateRates = cachedEstimator(
-    (estimateInput) => client.estimateRates(estimateInput),
+    metered(database, config, (estimateInput: Parameters<MengantarClient["estimateRates"]>[0]) => client.estimateRates(estimateInput)),
     scopeFromLocals(locals),
     undefined,
     cfContext ? (task) => cfContext.waitUntil(task) : undefined,
@@ -294,8 +295,10 @@ export async function resolveEligibleShippingRates(
   // A-415 (T-47): a refusal may mean a stale cached destination area. The
   // check runs beside the rest of the quote (never before it) and never
   // changes its outcome; it is awaited before this quote answers.
-  const areaCheck = firstEstimate.error
-    ? dropRefusedDestination(database, client, { originId, destinationId }, firstEstimate.error, quoteStartedAt, sharedAreaDropper(getRuntimeEnv(locals))).catch((error) =>
+  // ADR-045: the probe spends the same platform allowance, and a refusal that is the allowance itself probes nothing.
+  const probeClient = { estimateRates: metered(database, config, (probe: Parameters<MengantarClient["estimateRates"]>[0]) => client.estimateRates(probe)) };
+  const areaCheck = firstEstimate.error && !(firstEstimate.error instanceof PlatformMengantarLimitError)
+    ? dropRefusedDestination(database, probeClient, { originId, destinationId }, firstEstimate.error, quoteStartedAt, sharedAreaDropper(getRuntimeEnv(locals))).catch((error) =>
         console.error("mengantar-area-drop-failed", { error: error instanceof Error ? error.message : String(error) }),
       )
     : null;
@@ -349,6 +352,10 @@ export async function resolveEligibleShippingRates(
   // the city-average fallback below exists for exactly that buyer. Prepaid
   // still fails loudly: it has no fallback (see ICO below).
   if (areaCheck) await areaCheck;
+  // The store spent its hourly allowance on the platform key: a plain "unavailable", never the provider's words.
+  if (rateError instanceof PlatformMengantarLimitError) {
+    throw new ShippingQuoteError(rateError.message, "SHIPPING_UNAVAILABLE", 503);
+  }
   if (rateError && !hasCityFallback) throw rateError;
   const fallbackFrom = primaryFallbackFrom ? { primaryFallbackFrom } : {};
   const eligibleRates = eligible(rates);
@@ -368,7 +375,10 @@ export async function resolveEligibleShippingRates(
   }
 
   const cityKey = normalizeCity(destinationCity);
-  const candidates = (await client.searchAddress(destinationCity))
+  const candidates = (await metered(database, config, (keyword: string) => client.searchAddress(keyword))(destinationCity).catch((error: unknown) => {
+    if (error instanceof PlatformMengantarLimitError) throw new ShippingQuoteError(error.message, "SHIPPING_UNAVAILABLE", 503);
+    throw error;
+  }))
     .filter(
       (item) =>
         item._id &&

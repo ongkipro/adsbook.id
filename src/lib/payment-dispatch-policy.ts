@@ -155,7 +155,8 @@ export function getMengantarDispatchEligibility(
   if (!input.pickupAddressId?.trim()) {
     return {
       eligible: false,
-      reason: "Pickup gudang belum dikonfigurasi.",
+      // ADR-045: on adsbook.id's rates a warehouse has no pickup address until the store saves its own key.
+      reason: "Alamat pickup gudang belum terdaftar di Mengantar. Simpan API key Mengantar Anda di Profil, atau kirim di luar Mengantar.",
     };
   }
   return { eligible: true, reason: "Siap dikirim ke Mengantar." };

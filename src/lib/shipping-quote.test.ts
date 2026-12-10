@@ -148,3 +148,96 @@ test("a failed district estimate falls back to the city average for COD, never f
 function createQuoteDatabase(...args: Parameters<typeof createQuoteDatabase__raw>): ReturnType<typeof createQuoteDatabase__raw> {
   return bindTestCredentialsIn(createQuoteDatabase__raw(...args));
 }
+
+/**
+ * ADR-045 fixtures: a store with (`ownKey`) or without its own Mengantar key, and
+ * a `rate_limits` window that already holds `spent` platform calls this hour.
+ */
+function platformQuoteDatabase(options: { ownKey: string | null; spent?: number }) {
+  const writes: string[] = [];
+  let spent = options.spent ?? 0;
+  const database = {
+    writes,
+    prepare(sql: string) {
+      return {
+        bind() {
+          return this;
+        },
+        async first() {
+          if (sql.includes("FROM warehouses")) {
+            // On the platform's rates the warehouse has its origin and no pickup address yet.
+            return { id: 1, origin_area_id: "5fc62f63f8f44b34aa4c0e0a", pickup_address_id: "" };
+          }
+          if (sql.includes("SELECT mengantar_api_key")) {
+            return { mengantar_api_key: options.ownKey, mengantar_base_url: null, autolaris_api_key: null, autolaris_base_url: null };
+          }
+          if (sql.includes("SELECT count FROM rate_limits")) return spent ? { count: spent } : null;
+          if (sql.includes("INSERT INTO rate_limits")) {
+            writes.push(sql);
+            spent += 1;
+            return { count: spent };
+          }
+          throw new Error(`Unexpected first query: ${sql}`);
+        },
+        async all() {
+          if (sql.includes("FROM courier_rules")) {
+            return { success: true, meta: {}, results: [{ courier_code: "SiCepat", is_enabled: 1, is_cod_enabled: 1 }] };
+          }
+          throw new Error(`Unexpected all query: ${sql}`);
+        },
+      };
+    },
+  };
+  return bindTestCredentialsIn(database as unknown as D1Database & { writes: string[] });
+}
+
+const PLATFORM_LOCALS = { runtimeEnv: { PLATFORM_MENGANTAR_API_KEY: "platform-key-adsbook" } } as unknown as App.Locals;
+
+test("ADR-045: a store without its own Mengantar key is quoted on the platform key, and each real call spends its hourly allowance", async (context) => {
+  const originalFetch = globalThis.fetch;
+  context.after(() => { globalThis.fetch = originalFetch; });
+  const urls: string[] = [];
+  globalThis.fetch = async (input) => {
+    urls.push(String(input));
+    return Response.json({ success: true, data: { SiCepat: { price: 9_000, estimate_delivery: "2" } } });
+  };
+  const database = platformQuoteDatabase({ ownKey: null });
+  const quote = await resolveEligibleShippingRates(database, PLATFORM_LOCALS, { destinationId: "5fc62f63f8f44b34aa4c0e0b", paymentMethod: "cod" });
+  assert.equal(quote.rates[0].price, 9_000);
+  assert.ok(urls.length > 0 && urls.every((url) => url.includes("/api/public/platform-key-adsbook")), "priced on the platform key");
+  assert.equal(database.writes.length, urls.length, "one allowance spend per real call");
+});
+
+test("ADR-045: past the store's hourly platform allowance the quote is a plain 503, and Mengantar is not called", async (context) => {
+  const originalFetch = globalThis.fetch;
+  context.after(() => { globalThis.fetch = originalFetch; });
+  let called = 0;
+  globalThis.fetch = async () => { called += 1; return Response.json({ success: true, data: {} }); };
+  const { PLATFORM_MENGANTAR_CALLS_PER_HOUR, PLATFORM_MENGANTAR_UNAVAILABLE } = await import("../platform/platform-mengantar.ts");
+  const database = platformQuoteDatabase({ ownKey: null, spent: PLATFORM_MENGANTAR_CALLS_PER_HOUR });
+  await assert.rejects(
+    resolveEligibleShippingRates(database, PLATFORM_LOCALS, { destinationId: "5fc62f63f8f44b34aa4c0e0b", paymentMethod: "manual_transfer" }),
+    (error: { status?: number; code?: string; message?: string }) =>
+      error.status === 503 && error.code === "SHIPPING_UNAVAILABLE" && error.message === PLATFORM_MENGANTAR_UNAVAILABLE,
+  );
+  assert.equal(called, 0);
+});
+
+test("ADR-045: the store's own key always wins and never spends the platform allowance; with neither key there is no quote", async (context) => {
+  const originalFetch = globalThis.fetch;
+  context.after(() => { globalThis.fetch = originalFetch; });
+  const urls: string[] = [];
+  globalThis.fetch = async (input) => {
+    urls.push(String(input));
+    return Response.json({ success: true, data: { SiCepat: { price: 7_000, estimate_delivery: "2" } } });
+  };
+  const own = platformQuoteDatabase({ ownKey: "seller-own-key" });
+  await resolveEligibleShippingRates(own, PLATFORM_LOCALS, { destinationId: "5fc62f63f8f44b34aa4c0e0b", paymentMethod: "cod" });
+  assert.ok(urls.every((url) => url.includes("/api/public/seller-own-key")));
+  assert.equal(own.writes.length, 0);
+
+  await assert.rejects(
+    resolveEligibleShippingRates(platformQuoteDatabase({ ownKey: null }), {} as App.Locals, { destinationId: "5fc62f63f8f44b34aa4c0e0b", paymentMethod: "cod" }),
+    (error: { code?: string }) => error.code === "SHIPPING_UNAVAILABLE",
+  );
+});

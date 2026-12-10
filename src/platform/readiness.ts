@@ -51,8 +51,17 @@ export type ReadinessFacts = {
   prepaid: boolean;
   storeName: boolean;
   product: boolean;
+  /**
+   * The primary warehouse can ship from: a Mengantar origin, plus its pickup
+   * address when the store has its own key (ADR-045: a pickup address lives in
+   * the account that registered it, so a store quoting on the platform key has
+   * none yet and needs only the origin).
+   */
   primaryWarehouse: boolean;
+  /** A shipping quote is possible: the store's own Mengantar key, or the platform's stand-in for quotes (ADR-045). */
   mengantar: boolean;
+  /** The store saved its own Mengantar key: order push, pickup and resi tracking work (never on the platform key). */
+  mengantarOwnKey: boolean;
   /**
    * ONBOARDING-BANK-WAREHOUSE-SPEC §2: every buyer of a physical store can pay.
    * A prepaid rail (bank account or AutoLaris), or COD open to every province;
@@ -73,6 +82,7 @@ type Row = {
   store_name: number | null;
   product: number;
   primary_warehouse: number;
+  primary_origin: number;
   mengantar_api_key: string | null;
   cod: number | null;
   cod_disabled_province_codes: string | null;
@@ -84,7 +94,12 @@ type Row = {
 };
 
 /** One read of the tenant store. Throws when the store cannot be read: the caller fails closed. */
-export async function readReadiness(database: D1Database): Promise<ReadinessFacts> {
+export type ReadinessOptions = {
+  /** The platform's Mengantar key is configured (src/platform/platform-mengantar.ts): a store without its own can still be quoted. */
+  platformMengantar?: boolean;
+};
+
+export async function readReadiness(database: D1Database, options: ReadinessOptions = {}): Promise<ReadinessFacts> {
   const row = await database
     .prepare(
       `SELECT
@@ -99,6 +114,8 @@ export async function readReadiness(database: D1Database): Promise<ReadinessFact
          s.catalog_mode,
          EXISTS (SELECT 1 FROM warehouses WHERE is_primary = 1 AND is_active = 1
                  AND TRIM(COALESCE(origin_area_id, '')) <> '' AND TRIM(COALESCE(pickup_address_id, '')) <> '') AS primary_warehouse,
+         EXISTS (SELECT 1 FROM warehouses WHERE is_primary = 1 AND is_active = 1
+                 AND TRIM(COALESCE(origin_area_id, '')) <> '') AS primary_origin,
          s.mengantar_api_key, s.is_cod_enabled AS cod, s.cod_disabled_province_codes, s.is_autolaris_enabled AS autolaris_on, s.disabled_autolaris_channels,
          s.autolaris_api_key AS autolaris_key,
          (SELECT COUNT(*) FROM courier_rules WHERE is_enabled = 1) AS couriers,
@@ -123,6 +140,7 @@ export async function readReadiness(database: D1Database): Promise<ReadinessFact
     autoLarisOrderRailGap({ apiKey: text(autolarisKey) }) === null &&
     AUTOLARIS_CHANNEL_OPTIONS.some((channel) => !disabledChannels.includes(channel.code));
   const prepaid = autolaris || Boolean(row.bank_account);
+  const ownKey = text(mengantarKey) !== "";
   const codOn = row.store_name !== null && row.cod !== 0;
   const codDisabledProvinces = getCodDisabledProvinceCodes(row.cod_disabled_province_codes).length;
   return {
@@ -132,8 +150,9 @@ export async function readReadiness(database: D1Database): Promise<ReadinessFact
     prepaid,
     storeName: Boolean(row.store_name),
     product: Boolean(row.product),
-    primaryWarehouse: Boolean(row.primary_warehouse),
-    mengantar: text(mengantarKey) !== "",
+    primaryWarehouse: ownKey ? Boolean(row.primary_warehouse) : Boolean(row.primary_origin),
+    mengantar: ownKey || options.platformMengantar === true,
+    mengantarOwnKey: ownKey,
     // A buyer outside COD's provinces (or every buyer, with COD off) pays by transfer or AutoLaris.
     payment: prepaid || (codOn && codDisabledProvinces === 0),
     codDisabledProvinces,
@@ -142,7 +161,7 @@ export async function readReadiness(database: D1Database): Promise<ReadinessFact
   };
 }
 
-/** What a physical order needs to ship: the primary warehouse, a Mengantar key and a courier. */
+/** What a physical order needs to be quoted and taken: the primary warehouse, a Mengantar key (own or the platform's) and a courier. */
 export function physicalShippingReady(facts: Pick<ReadinessFacts, "primaryWarehouse" | "mengantar" | "enabledCouriers">): boolean {
   // `enabledCouriers` is PR-23's "a shipping quote is possible": with every
   // courier switched off no buyer can be quoted.

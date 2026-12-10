@@ -1,4 +1,5 @@
 import { readinessTrack, readReadiness, type ReadinessFacts } from "../platform/readiness.ts";
+import { platformMengantarAvailable } from "../platform/platform-mengantar.ts";
 import { getRuntimeEnv } from "./env.ts";
 
 /**
@@ -11,7 +12,7 @@ import { getRuntimeEnv } from "./env.ts";
 export type SetupFacts = ReadinessFacts & { customDomain: boolean; businessAddress: boolean };
 
 export type SetupStep = {
-  id: "store" | "product" | "warehouse" | "mengantar" | "couriers" | "payment" | "address" | "domain" | "signals";
+  id: "store" | "product" | "warehouse" | "mengantar" | "mengantar-own" | "couriers" | "payment" | "address" | "domain" | "signals";
   label: string;
   hint: string;
   href: string;
@@ -20,6 +21,43 @@ export type SetupStep = {
 };
 
 const PAYMENT_STEP_LABEL = "Tambahkan rekening bank (atau AutoLaris QRIS/VA)";
+
+/** ADR-045: quotes run on adsbook.id's account until the store saves its own key; the seller is not told whose (owner, 2026-12-10). */
+const onPlatformRates = (facts: SetupFacts) => facts.mengantar && !facts.mengantarOwnKey;
+
+/** The required Mengantar step, worded for what it is on this store. */
+function mengantarStep(facts: SetupFacts, required: boolean, physicalHint: string): SetupStep {
+  return onPlatformRates(facts)
+    ? {
+        id: "mengantar",
+        label: "Ongkir aktif",
+        hint: "Pembeli sudah bisa cek ongkir dan checkout.",
+        href: "/admin/profile?tab=mengantar",
+        done: true,
+        required,
+      }
+    : { id: "mengantar", label: "Simpan API key Mengantar", hint: physicalHint, href: "/admin/profile?tab=mengantar", done: facts.mengantar, required };
+}
+
+/** Optional while on the platform's rates: the store's own key brings its own rates, order push, pickup and resi. */
+function ownMengantarStep(facts: SetupFacts): SetupStep[] {
+  return onPlatformRates(facts)
+    ? [{
+        id: "mengantar-own",
+        label: "Hubungkan akun Mengantar Anda",
+        hint: "Opsional. Untuk push resi, pickup, dan pelacakan otomatis dari dashboard. Sebelum itu, kirim pesanan seperti biasa (input di Mengantar atau pengiriman luar).",
+        href: "/admin/profile?tab=mengantar",
+        done: false,
+        required: false,
+      }]
+    : [];
+}
+
+/** The warehouse step's hint: a pickup address is registered only in the store's own Mengantar account. */
+const warehouseHint = (facts: SetupFacts) =>
+  facts.mengantarOwnKey
+    ? "Area origin dan alamat pickup Mengantar di gudang utama. Gudang lain tidak menggantikannya."
+    : "Pilih kecamatan asal gudang utama. Alamat pickup Mengantar terdaftar otomatis saat Anda menghubungkan akun Mengantar.";
 
 export function buildSetupChecklist(facts: SetupFacts): SetupStep[] {
   const optional: SetupStep[] = [
@@ -80,7 +118,7 @@ export function buildSetupChecklist(facts: SetupFacts): SetupStep[] {
       ...(facts.catalogMode === "hybrid" && facts.physicalCatalog
         ? ([
             { id: "warehouse", label: "Lengkapi alamat pickup / gudang utama", hint: "Wajib untuk menjual produk fisik. Produk digital tetap jualan tanpa gudang.", href: "/admin/settings/warehouse", done: facts.primaryWarehouse, required: false },
-            { id: "mengantar", label: "Simpan API key Mengantar", hint: "Wajib untuk ongkir dan resi produk fisik.", href: "/admin/profile", done: facts.mengantar, required: false },
+            mengantarStep(facts, false, "Wajib untuk ongkir dan resi produk fisik."),
             { id: "couriers", label: "Aktifkan minimal satu kurir", hint: "Wajib untuk mengirim produk fisik.", href: "/admin/expeditions", done: facts.enabledCouriers > 0, required: false },
           ] satisfies SetupStep[])
         : []),
@@ -107,19 +145,12 @@ export function buildSetupChecklist(facts: SetupFacts): SetupStep[] {
     {
       id: "warehouse",
       label: "Lengkapi alamat pickup / gudang utama",
-      hint: "Area origin dan alamat pickup Mengantar di gudang utama. Gudang lain tidak menggantikannya.",
+      hint: warehouseHint(facts),
       href: "/admin/settings/warehouse",
       done: facts.primaryWarehouse,
       required: true,
     },
-    {
-      id: "mengantar",
-      label: "Simpan API key Mengantar",
-      hint: "Untuk ongkir, COD, dan resi. Disimpan di database toko Anda.",
-      href: "/admin/profile",
-      done: facts.mengantar,
-      required: true,
-    },
+    mengantarStep(facts, true, "Untuk ongkir, COD, dan resi. Disimpan di database toko Anda."),
     {
       // Install seeds the default couriers, so this is open only when every one
       // was switched off: checkout then quotes nothing.
@@ -139,6 +170,7 @@ export function buildSetupChecklist(facts: SetupFacts): SetupStep[] {
       done: facts.payment,
       required: true,
     },
+    ...ownMengantarStep(facts),
     ...optional,
   ];
 }
@@ -153,7 +185,7 @@ export async function readSetupFacts(
     const tenantId = locals.tenantContext?.tenantId;
     const platformDb = (getRuntimeEnv(locals) as Record<string, unknown> | undefined)?.PLATFORM_DB as D1Database | undefined;
     const [facts, custom, contact] = await Promise.all([
-      readReadiness(database),
+      readReadiness(database, { platformMengantar: platformMengantarAvailable(getRuntimeEnv(locals)) }),
       platformDb && tenantId
         ? platformDb
             .prepare("SELECT 1 AS yes FROM tenant_hosts WHERE tenant_id = ? AND kind = 'custom' AND status = 'active' LIMIT 1")

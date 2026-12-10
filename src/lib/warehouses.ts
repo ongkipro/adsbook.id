@@ -328,3 +328,47 @@ export async function deleteWarehouse(database: D1Database, id: number): Promise
   }
   throw new WarehouseError("Gudang ini sudah dipakai order atau jadwal pickup. Nonaktifkan saja.", 409);
 }
+
+/**
+ * ADR-045: a store that quoted on adsbook.id's Mengantar account has warehouses
+ * with an origin but no pickup address (a pickup address exists only in the
+ * account that registered it). When the store saves its own key, each such
+ * active warehouse is registered in that account now, so order push and pickup
+ * work without re-saving every warehouse. One warehouse failing never stops the
+ * others, and never undoes the key that was saved.
+ */
+export async function registerMissingPickups(
+  database: D1Database,
+  ensurePickup: NonNullable<EnsurePickup>,
+): Promise<{ registered: number; failed: number }> {
+  const { results } = await database
+    .prepare(
+      `SELECT id, name, contact_name, contact_phone, address, origin_area_id FROM warehouses
+        WHERE is_active = 1 AND TRIM(COALESCE(origin_area_id, '')) <> '' AND TRIM(COALESCE(pickup_address_id, '')) = ''
+        ORDER BY is_primary DESC, id`,
+    )
+    .all<{ id: number; name: string; contact_name: string; contact_phone: string; address: string; origin_area_id: string }>();
+  let registered = 0;
+  let failed = 0;
+  for (const warehouse of results ?? []) {
+    try {
+      const pickupAddressId = await ensurePickup({
+        pickupName: warehouse.name,
+        pickupPic: warehouse.contact_name,
+        pickupPicPhone: warehouse.contact_phone,
+        pickupAddress: warehouse.address,
+        pickupAutofill: warehouse.origin_area_id,
+      });
+      // Only if no one registered it meanwhile: never overwrite a pickup address.
+      const written = await database
+        .prepare("UPDATE warehouses SET pickup_address_id = ? WHERE id = ? AND TRIM(COALESCE(pickup_address_id, '')) = ''")
+        .bind(pickupAddressId, warehouse.id)
+        .run();
+      if (Number(written.meta?.changes ?? 0) === 1) registered += 1;
+    } catch (error) {
+      failed += 1;
+      console.error("warehouse-pickup-register-failed", { warehouse_id: warehouse.id, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { registered, failed };
+}
