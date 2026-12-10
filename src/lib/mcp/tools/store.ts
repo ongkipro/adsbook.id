@@ -1,6 +1,7 @@
 // T-64 (PR-39): store overview. Names, hosts, plan state and a setup checklist; no secret, no buyer data.
 import { z } from "zod/v4";
 import { billingState } from "../../../platform/billing.ts";
+import { buildSetupChecklist, readSetupFacts } from "../../setup-checklist.ts";
 import { defineTool } from "./define.ts";
 
 export const storeTools = [
@@ -25,6 +26,9 @@ export const storeTools = [
         )
         .first<Record<string, string | number | null>>();
       if (!row) throw new Error("store row missing");
+      // PR-46: the same steps as admin › Status & setup; `required` ones are the ready predicate (PR-23).
+      const facts = await readSetupFacts(ctx.db, ctx.locals);
+      const steps = facts ? buildSetupChecklist(facts) : [];
       const plan = tenant?.isDemo ? "demo" : billingState(tenant ?? {}, new Date(ctx.nowMs));
       return {
         name: row.name,
@@ -47,6 +51,10 @@ export const storeTools = [
           has_whatsapp_number: row.has_whatsapp === 1,
           has_meta_pixel: row.has_pixel === 1,
           has_meta_capi_token: row.has_capi === 1,
+          ready_for_buyers: steps.length > 0 && steps.every((step) => !step.required || step.done),
+          open_steps: steps
+            .filter((step) => !step.done)
+            .map((step) => ({ id: step.id, label: step.label, required: step.required, admin_path: step.href })),
         },
         you: { username: ctx.username, role: ctx.role, permissions: ctx.permissions },
       };

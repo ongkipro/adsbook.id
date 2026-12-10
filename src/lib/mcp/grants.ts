@@ -15,17 +15,25 @@ export const MCP_PERMISSIONS = [
   "mcp:landing:write",
   "mcp:landing:publish",
   "mcp:tracking:write",
+  // PR-46…PR-48 (2026-12-10): store setup. Off in a store's offered list until the owner turns them on.
+  "mcp:catalog:write",
+  "mcp:warehouse:write",
+  "mcp:payment:write",
 ] as const;
 
 export type McpPermission = (typeof MCP_PERMISSIONS)[number];
 
 const PERMISSION_SET: ReadonlySet<string> = new Set(MCP_PERMISSIONS);
 
-/** Spec 07 matrix as PRD-MCP PR-38 states it: CS reads, every other role may use every tool. */
+/**
+ * Spec 07 matrix as PRD-MCP PR-38 states it: CS reads; owner and admin may use every tool. The setup
+ * permissions follow the admin API matrix in src/lib/auth.ts (PR-46…PR-48): an advertiser holds
+ * /api/admin/products but not warehouses or bank accounts.
+ */
 export const ROLE_MCP_PERMISSIONS: Record<AdminRole, readonly McpPermission[]> = {
   owner: MCP_PERMISSIONS,
   admin: MCP_PERMISSIONS,
-  advertiser: MCP_PERMISSIONS,
+  advertiser: ["mcp:read", "mcp:landing:write", "mcp:landing:publish", "mcp:tracking:write", "mcp:catalog:write"],
   customer_service: ["mcp:read"],
 };
 

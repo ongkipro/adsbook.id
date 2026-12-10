@@ -11,7 +11,14 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useConfirm } from "./useConfirm";
 
-type Permission = "mcp:read" | "mcp:landing:write" | "mcp:landing:publish" | "mcp:tracking:write";
+type Permission =
+  | "mcp:read"
+  | "mcp:landing:write"
+  | "mcp:landing:publish"
+  | "mcp:tracking:write"
+  | "mcp:catalog:write"
+  | "mcp:warehouse:write"
+  | "mcp:payment:write";
 type Grant = {
   id: string;
   client_name: string;
@@ -38,12 +45,18 @@ const PERMISSIONS: Array<{ value: Permission; label: string; hint: string; tag: 
   { value: "mcp:landing:write", label: "Buat & ubah draf landing page", hint: "Draf tidak tampil ke publik sampai diterbitkan. Termasuk upload gambar WebP.", tag: "Ubah" },
   { value: "mcp:landing:publish", label: "Terbitkan & nonaktifkan landing page", hint: "Halaman yang terbit langsung menerima traffic iklan. Disarankan tetap terbitkan sendiri dari admin.", tag: "Berisiko" },
   { value: "mcp:tracking:write", label: "Atur Meta Pixel & kirim test event", hint: "Pixel ID dan test event saja. Token Conversions API hanya bisa diisi di Iklan & tracking.", tag: "Ubah" },
+  { value: "mcp:catalog:write", label: "Tambah produk & atur aktif", hint: "Produk baru, harga, berat, stok per varian. Tidak bisa menghapus produk.", tag: "Ubah" },
+  { value: "mcp:warehouse:write", label: "Tambah & ubah gudang", hint: "Alamat pickup didaftarkan ke Mengantar. API key Mengantar hanya bisa diisi di Pengiriman.", tag: "Ubah" },
+  { value: "mcp:payment:write", label: "Tambah rekening bank", hint: "Rekening tujuan transfer pembeli. Mengubah atau menghapus rekening tetap hanya di admin.", tag: "Berisiko" },
 ];
 const SHORT: Record<Permission, string> = {
   "mcp:read": "Baca",
   "mcp:landing:write": "Draf landing",
   "mcp:landing:publish": "Terbitkan",
   "mcp:tracking:write": "Meta Pixel",
+  "mcp:catalog:write": "Produk",
+  "mcp:warehouse:write": "Gudang",
+  "mcp:payment:write": "Rekening",
 };
 const ROLE: Record<string, string> = { owner: "Owner", admin: "Admin", advertiser: "Advertiser", customer_service: "CS" };
 const dateTime = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });

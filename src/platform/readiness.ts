@@ -196,6 +196,13 @@ export function servedBeforeReady(pathname: string, method: string): boolean {
     // The Mengantar area lookup the warehouse step itself needs
     // (WarehouseOriginPicker): read-only, never an order.
     (read && pathname === "/api/locations") ||
+    // ADR-044: MCP is the seller's tool, signed in like /api/admin (OAuth on the
+    // seller session or a personal token), never checkout; a seller sets the
+    // store up through it before it opens.
+    pathname === "/api/mcp" ||
+    under("/oauth") ||
+    under("/.well-known/oauth-protected-resource") ||
+    under("/.well-known/oauth-authorization-server") ||
     pathname === "/pemulihan" ||
     pathname === "/api/owner-recovery"
   );
