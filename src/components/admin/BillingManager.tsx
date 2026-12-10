@@ -579,6 +579,16 @@ export function BillingManager() {
         openInvoice={open}
         countdown={countdown}
         paidInvoice={paidInvoice}
+        onVoucherApplied={(data) => {
+          // The claim committed but the summary did not come back: read it again.
+          if (!data.cycles) return void load();
+          setBilling((current) => ({
+            ...current!,
+            ...data,
+            channels: current?.channels,
+            channelError: current?.channelError,
+          }));
+        }}
       />
     </div>
   );

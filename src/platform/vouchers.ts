@@ -12,6 +12,7 @@
  */
 import { BILLING_CYCLES, isCycleCode, VOUCHER_NET_FLOOR_IDR, type CycleCode, type VoucherTerms } from "./billing.ts";
 import type { PlatformUser } from "./admin/session.ts";
+import { checkRateLimit } from "../lib/rate-limit.ts";
 
 /** The one answer for every refused code (unknown, disabled, expired, full, malformed, lost race). */
 export const VOUCHER_UNAVAILABLE_MESSAGE = "Kode voucher tidak bisa dipakai.";
@@ -201,4 +202,53 @@ export async function listVouchers(platformDb: D1Database, limit = 200): Promise
     used: Number(row.used),
     slugs: row.slugs ? row.slugs.split(",") : [],
   }));
+}
+
+/** BILL-8 claim at payment: one voucher per store for its lifetime, whatever state that redemption is in. */
+export const ALREADY_HAS_VOUCHER_MESSAGE = "Toko ini sudah pernah memakai voucher.";
+export const VOUCHER_CLAIMS_PER_HOUR = 10;
+
+export type PaymentClaimOutcome = "applied" | "refused" | "already-has-voucher" | "rate-limited";
+
+/**
+ * BILL-8 "Claim at payment": a store's owner or admin claims a code from the
+ * payment dialog. The caller has already settled role and store (the tenant
+ * comes from the request host, never the body). Order of checks: rate limit
+ * (per store and per IP, every attempt counted, closed on a store error) →
+ * any redemption this store ever held → code format and voucher state →
+ * insert. The insert and the `voucher_applied` event share one batch; the
+ * claimable trigger and UNIQUE(tenant_id) decide the races.
+ */
+export async function claimVoucherAtPayment(
+  platformDb: D1Database,
+  input: { tenantId: string; code: unknown; actor: string; ip: string },
+  now = new Date(),
+): Promise<PaymentClaimOutcome> {
+  const hour = 60 * 60 * 1000;
+  const limits = await Promise.all([
+    checkRateLimit(platformDb, `voucher-claim-store:${input.tenantId}`, VOUCHER_CLAIMS_PER_HOUR, hour, true, "closed"),
+    checkRateLimit(platformDb, `voucher-claim-ip:${input.ip}`, VOUCHER_CLAIMS_PER_HOUR, hour, true, "closed"),
+  ]);
+  if (limits.some((limit) => !limit.allowed)) return "rate-limited";
+  const held = await platformDb.prepare("SELECT 1 AS held FROM voucher_redemptions WHERE tenant_id = ?").bind(input.tenantId).first();
+  if (held) return "already-has-voucher";
+  const code = normaliseVoucherCode(input.code);
+  const voucherId = code ? await claimableVoucherId(platformDb, code, now) : null;
+  if (!code || !voucherId) return "refused";
+  const at = now.toISOString();
+  try {
+    await platformDb.batch([
+      redemptionInsert(platformDb, { voucherId, tenantId: input.tenantId, at }, "1", []),
+      platformDb
+        .prepare("INSERT INTO tenant_events (tenant_id, kind, actor, at, detail_json) VALUES (?, 'voucher_applied', ?, ?, json_object('code', ?))")
+        .bind(input.tenantId, input.actor, at, code),
+    ]);
+  } catch (error) {
+    const message = String(error);
+    if (message.includes(VOUCHER_UNAVAILABLE_ERROR)) return "refused";
+    // Two tabs of one store at once: the second insert loses on UNIQUE(tenant_id).
+    if (/UNIQUE/i.test(message) && message.includes("tenant_id")) return "already-has-voucher";
+    throw error;
+  }
+  return "applied";
 }
