@@ -27,6 +27,9 @@
  *                                 in Preview Mode: no subscription, no orders.
  *   --orders=12                   how many checkout orders to place
  *   --store-name="Toko Dummy Lokal"  the store name given at signup
+ *   --client-ip=198.51.100.95     sign up as this address (CF-Connecting-IP), so a
+ *                                 browser spec keeps its own five-per-hour signup
+ *                                 allowance instead of spending loopback's
  *   --images=<dir>                product photos: <dir>/<slug>.webp|.jpg|.png
  *                                 replace the flat colour for that product;
  *                                 they go through the admin's image rules.
@@ -48,6 +51,7 @@ const argValue = (name: string) =>
 const platform = new URL((argValue("platform") || "http://app.localhost:8787").replace(/\/$/, ""));
 const slug = argValue("slug") || "toko-uji";
 const catalogueOnly = process.argv.slice(2).includes("--catalogue-only");
+const clientIp = argValue("client-ip");
 /** A ready store left in Preview Mode (ADR-041): no subscription, no orders. */
 const previewOnly = process.argv.slice(2).includes("--preview");
 if (slug === "demo" && !catalogueOnly) {
@@ -290,7 +294,7 @@ async function postSignup(body: Record<string, unknown>) {
   const response = await fetch(`${platform.origin}/api/platform/signup`, {
     method: "POST",
     redirect: "manual",
-    headers: { "Content-Type": "application/json", Origin: platform.origin, "Sec-Fetch-Site": "same-origin" },
+    headers: { "Content-Type": "application/json", Origin: platform.origin, "Sec-Fetch-Site": "same-origin", ...(clientIp ? { "CF-Connecting-IP": clientIp } : {}) },
     body: JSON.stringify({ ...body, turnstile_token: "local-stand-in" }),
   });
   return { status: response.status, payload: (await response.json().catch(() => null)) as any };

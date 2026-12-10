@@ -135,6 +135,10 @@ const worker = spawn(
     // ADR-041: the platform's subscription rail, against the AutoLaris stand-in.
     "--var", "PLATFORM_AUTOLARIS_API_KEY:dev-platform-autolaris-key",
     "--var", `PLATFORM_AUTOLARIS_BASE_URL:${providerBase}`,
+    // ADR-045: as in production, a store without its own Mengantar key is quoted on the
+    // platform's key; locally that key reaches the Mengantar stand-in.
+    "--var", "PLATFORM_MENGANTAR_API_KEY:dev-platform-mengantar-key",
+    "--var", `PLATFORM_MENGANTAR_BASE_URL:${providerBase}`,
     "--var", "PLATFORM_AUTOLARIS_WEBHOOK_TOKEN:dev-local-billing-webhook-token-0123456789",
     // T-57: seller two-step enrollment is open locally (production keeps it off until its gates pass).
     "--var", "SELLER_TWO_STEP:on",

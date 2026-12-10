@@ -1,9 +1,14 @@
 // PR-47 (T-75): warehouses and their Mengantar pickup address, through src/lib/warehouses.ts as the
-// admin page does. The Mengantar API key is never read or written here: without it, writes refuse.
+// admin page does. The Mengantar API key is never read or written here.
+// ADR-045: before the store saves its own key, the origin search runs on adsbook.id's key and a
+// warehouse is saved with its origin only (as in the admin); the pickup address is registered in
+// the store's own account, and only with its own key, never the platform's.
 import { z } from "zod/v4";
+import { getRuntimeEnv } from "../../env.ts";
 import { fetchProviderLocations } from "../../location-search.ts";
 import { MengantarClient } from "../../mengantar-client.ts";
 import { getProviderConfig } from "../../provider-config.ts";
+import { metered, PlatformMengantarLimitError, quoteMengantarConfig } from "../../../platform/platform-mengantar.ts";
 import {
   addWarehouse,
   listWarehouses,
@@ -16,10 +21,12 @@ import { defineTool, McpToolError, type McpToolContext } from "./define.ts";
 
 const NO_KEY = "API key Mengantar belum disimpan. Minta pemilik toko mengisinya di admin › Profil (Pengiriman), lalu ulangi.";
 
-async function mengantar(ctx: McpToolContext): Promise<MengantarClient> {
+/** The store's own account, for the pickup address; null until the store saves its key (the warehouse keeps its origin only). */
+async function pickupRegistrar(ctx: McpToolContext) {
   const config = (await getProviderConfig(ctx.db, ctx.locals)).mengantar;
-  if (!config.apiKey) throw new McpToolError(NO_KEY);
-  return new MengantarClient(config.apiKey, config.baseUrl);
+  if (!config.apiKey) return null;
+  const client = new MengantarClient(config.apiKey, config.baseUrl);
+  return (input: Parameters<MengantarClient["ensurePickupAddress"]>[0]) => client.ensurePickupAddress(input);
 }
 
 const view = (row: Warehouse) => ({
@@ -63,13 +70,19 @@ export const warehouseTools = [
     name: "locations_search",
     title: "Search pickup area",
     description:
-      "Finds a Mengantar sub-district (kecamatan/kelurahan) for a warehouse origin. Pass the chosen item's id, label, city and province to warehouses_add. Needs the store's Mengantar API key.",
+      "Finds a Mengantar sub-district (kecamatan/kelurahan) for a warehouse origin. Pass the chosen item's id, label, city and province to warehouses_add.",
     permission: "mcp:warehouse:write",
     readOnly: true,
     input: z.object({ query: z.string().min(3).max(100).describe("Kecamatan or kelurahan name, optionally with the city") }),
     async run(ctx, args) {
-      const client = await mengantar(ctx);
-      const payload = await fetchProviderLocations((keyword) => client.searchAddress(keyword), {
+      const config = await quoteMengantarConfig(ctx.db, getRuntimeEnv(ctx.locals));
+      if (!config.apiKey) throw new McpToolError(NO_KEY);
+      const client = new MengantarClient(config.apiKey, config.baseUrl);
+      const search = metered(ctx.db, config, (keyword: string) => client.searchAddress(keyword), "search");
+      const payload = await fetchProviderLocations((keyword) => search(keyword).catch((error: unknown) => {
+        if (error instanceof PlatformMengantarLimitError) throw new McpToolError(error.message);
+        throw error;
+      }), {
         search: args.query,
         city: "",
         province: "",
@@ -97,12 +110,11 @@ export const warehouseTools = [
   defineTool({
     name: "warehouses_add",
     title: "Add warehouse",
-    description: "Adds a warehouse and registers its pickup address at Mengantar. The store's first warehouse becomes its primary.",
+    description: "Adds a warehouse; with the store's own Mengantar key its pickup address is registered there too (without it the origin alone is saved, and the pickup is registered when the key is saved). The store's first warehouse becomes its primary.",
     permission: "mcp:warehouse:write",
     input: z.object(fields),
     async run(ctx, args) {
-      const client = await mengantar(ctx);
-      const id = await guarded(() => addWarehouse(ctx.db, args, (input) => client.ensurePickupAddress(input)));
+      const id = await guarded(async () => addWarehouse(ctx.db, args, await pickupRegistrar(ctx)));
       const saved = (await listWarehouses(ctx.db)).find((row) => row.id === id);
       return { warehouse: saved ? view(saved) : { id: String(id) } };
     },
@@ -110,7 +122,7 @@ export const warehouseTools = [
   defineTool({
     name: "warehouses_update",
     title: "Update warehouse",
-    description: "Changes a warehouse; fields left out keep their value. The pickup address at Mengantar is updated too.",
+    description: "Changes a warehouse; fields left out keep their value. With the store's own Mengantar key the pickup address there is updated too.",
     permission: "mcp:warehouse:write",
     input: z.object({ warehouse_id: z.string().regex(/^\d+$/).describe("From warehouses_list"), ...z.object(fields).partial().shape }),
     async run(ctx, args) {
@@ -118,10 +130,7 @@ export const warehouseTools = [
       const current = (await listWarehouses(ctx.db)).find((row) => row.id === id);
       if (!current) throw new McpToolError(`Gudang ${args.warehouse_id} tidak ada di toko ini.`);
       const { warehouse_id: _id, ...changes } = args;
-      const client = await mengantar(ctx);
-      await guarded(() =>
-        updateWarehouse(ctx.db, id, { ...current, ...changes }, (input) => client.ensurePickupAddress(input)),
-      );
+      await guarded(async () => updateWarehouse(ctx.db, id, { ...current, ...changes }, await pickupRegistrar(ctx)));
       const saved = (await listWarehouses(ctx.db)).find((row) => row.id === id);
       return { warehouse: saved ? view(saved) : { id: args.warehouse_id } };
     },

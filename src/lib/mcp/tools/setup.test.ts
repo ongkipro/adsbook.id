@@ -14,13 +14,13 @@ const A = hostOf("toko-a");
 const SETUP = ["mcp:catalog:write", "mcp:warehouse:write", "mcp:payment:write"];
 const ALL_OFFERED = "mcp:read,mcp:landing:write,mcp:tracking:write,mcp:catalog:write,mcp:warehouse:write,mcp:payment:write";
 
-async function setup(permissions: string[], options: { role?: "owner" | "advertiser"; offered?: string; mengantarKey?: boolean } = {}) {
+async function setup(permissions: string[], options: { role?: "owner" | "advertiser"; offered?: string; mengantarKey?: boolean; env?: Record<string, unknown> } = {}) {
   const db = mcpTenant("toko-a");
   db.sqlite.prepare("UPDATE stores SET mcp_permissions = ?").run(options.offered ?? ALL_OFFERED);
   if (options.mengantarKey === false) db.sqlite.exec("UPDATE stores SET mengantar_api_key = NULL");
   const user = options.role === "advertiser" ? "ads@toko-a.test" : "owner@toko-a.test";
   const { access } = await connect(db, "toko-a", user, options.role ?? "owner", permissions);
-  const handle = (request: Request) => handleMcpRequest({ locals: localsFor(db, "toko-a"), db, request, nowMs: NOW });
+  const handle = (request: Request) => handleMcpRequest({ locals: localsFor(db, "toko-a", options.env), db, request, nowMs: NOW });
   return { db, call: (name: string, args: Record<string, unknown> = {}) => callTool(handle, A, access, name, args) };
 }
 
@@ -115,13 +115,13 @@ test("T-74: products_create is the admin's create path; set_active has the admin
   assert.match((await readOnly.call("products_create", base)).text, /mcp:catalog:write/);
 });
 
-test("T-75: warehouses go through lib/warehouses with the store's Mengantar pickup; no key refuses and writes nothing", async () => {
+test("T-75: warehouses go through lib/warehouses with the store's Mengantar pickup; with no key at all the search refuses", async () => {
   const noKey = await setup(["mcp:read", "mcp:warehouse:write"], { mengantarKey: false });
   const fields = { name: "Gudang Depok", contact_name: "Budi", contact_phone: "081234567890", origin_area_id: "area-sukmajaya", origin_label: "Mekarjaya, Sukmajaya", city: "Kota Depok", province: "Jawa Barat", address: "Jl. Kenanga 5" };
-  const refused = await noKey.call("warehouses_add", fields);
+  // Neither the store's key nor the platform's: no origin can be found.
+  const refused = await noKey.call("locations_search", { query: "Sukmajaya" });
   assert.equal(refused.isError, true);
   assert.match(refused.text, /API key Mengantar/);
-  assert.equal((noKey.db.sqlite.prepare("SELECT COUNT(*) AS n FROM warehouses").get() as { n: number }).n, 0);
 
   const mengantar = mockMengantar();
   try {
@@ -170,4 +170,23 @@ test("T-76: bank accounts — add only, the admin's cap and duplicate check, num
 
   const advertiser = await setup(["mcp:read", "mcp:catalog:write"], { role: "advertiser" });
   assert.equal((await advertiser.call("bank_accounts_add", account)).isError, true);
+});
+
+test("ADR-045: before the store saves its own key, MCP finds the origin on adsbook.id's key and saves the warehouse with its origin only; the platform key never registers a pickup", async () => {
+  const mengantar = mockMengantar();
+  try {
+    const { db, call } = await setup(["mcp:read", "mcp:warehouse:write"], { mengantarKey: false, env: { PLATFORM_MENGANTAR_API_KEY: "platform-key-adsbook" } });
+    const found = JSON.parse((await call("locations_search", { query: "Sukmajaya" })).text);
+    assert.equal(found.items[0].id, "area-sukmajaya");
+    assert.ok(mengantar.calls.every((item) => item.url.includes("/api/public/platform-key-adsbook/address/search")), "the search ran on the platform key");
+
+    const before = mengantar.calls.length;
+    const added = await call("warehouses_add", { name: "Gudang Depok", contact_name: "Budi", contact_phone: "081234567890", origin_area_id: "area-sukmajaya", origin_label: "Mekarjaya, Sukmajaya", city: "Kota Depok", province: "Jawa Barat", address: "Jl. Kenanga 5" });
+    assert.equal(added.isError, false, added.text);
+    assert.equal(mengantar.calls.length, before, "no pickup address was registered on the platform's account");
+    const row = db.sqlite.prepare("SELECT origin_area_id, pickup_address_id FROM warehouses").get() as { origin_area_id: string; pickup_address_id: string };
+    assert.deepEqual({ ...row }, { origin_area_id: "area-sukmajaya", pickup_address_id: "" });
+  } finally {
+    mengantar.restore();
+  }
 });

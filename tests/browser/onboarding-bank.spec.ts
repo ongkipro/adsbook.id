@@ -50,9 +50,11 @@ test("physical store: a bank account is a required step, the product form guides
   const guide = page.locator("[data-product-setup-guide]");
   await expect(guide).toBeVisible();
   await expect(guide).toContainText("Langkah setelah simpan produk");
-  for (const [step, href] of [["warehouse", "/admin/settings/warehouse"], ["mengantar", "/admin/profile"], ["payment", "/admin/payments"]] as const) {
+  for (const [step, href] of [["warehouse", "/admin/settings/warehouse"], ["payment", "/admin/payments"]] as const) {
     await expect(guide.locator(`[data-guide-step="${step}"] a`)).toHaveAttribute("href", href);
   }
+  // ADR-045: quotes run on adsbook.id's key from signup, so the guide owes no Mengantar key.
+  await expect(guide.locator('[data-guide-step="mengantar"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Simpan produk/i }).first()).toBeEnabled();
   if (shots) await page.screenshot({ path: `${shots}/onb-product-guide-1366.png`, fullPage: false });
   await page.setViewportSize({ width: 390, height: 844 });

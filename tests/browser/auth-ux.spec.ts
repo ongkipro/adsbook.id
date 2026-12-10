@@ -50,7 +50,8 @@ test("one email = one store; a new owner lands on setup, then signs back in at a
   // A new store: the handoff lands on setup, with the physical first steps and the hybrid note.
   await fill("Toko Pintu Satu", slug, email);
   await page.waitForURL(`${origin(slug)}/admin/setup?welcome=1`, { timeout: 60_000 });
-  for (const step of ["Tambah produk fisik pertama", "Lengkapi alamat pickup / gudang utama", "Simpan API key Mengantar"]) {
+  // ADR-045: rates run on adsbook.id's key from signup, so the Mengantar step reads "Ongkir aktif" and the own account is optional.
+  for (const step of ["Tambah produk fisik pertama", "Lengkapi alamat pickup / gudang utama", "Ongkir aktif", "Hubungkan akun Mengantar Anda"]) {
     await expect(page.getByText(step).first()).toBeVisible();
   }
   await expect(page.locator('[data-hybrid-note="physical"]')).toContainText("Hybrid");
