@@ -1557,6 +1557,11 @@ test("T-26/IAM-8: a handoff redeems once on its own host and purpose; replay, ex
   assert.equal(first.cookie?.options.path, "/");
   assert.equal("domain" in (first.cookie?.options ?? {}), false);
   assert.equal((await redeem("serah-a.adsbook.my.id", a.handoffToken)).status, 401, "replay");
+  // The refusal fits both doors (/daftar and /masuk): no "just registered" wording, one way back in.
+  const page = await handoffRoute.handoffRefusedPage().text();
+  assert.match(page, /Sesi masuk sudah berakhir/);
+  assert.match(page, /href="\/hello"/);
+  assert.doesNotMatch(page, /baru Anda daftarkan|Toko Anda sudah siap/);
 
   const recovery = await issueHandoff(platformDb, a.tenantId, "serah-a.adsbook.my.id", "owner_recovery");
   assert.equal((await redeem("serah-a.adsbook.my.id", recovery)).status, 401, "wrong purpose");
@@ -2105,6 +2110,9 @@ test("T-27 review: a refused recovery attempt does not spend the token; issuance
   const context = { tenantId: tenant.tenantId, host: "tautan.adsbook.my.id", hostKind: "subdomain" };
   assert.equal((await redeemOwnerRecovery(platformDb, database, context, issued.recoveryToken, "owner@tautan.example")).ok, false, "the email as password");
   assert.equal((await redeemOwnerRecovery(platformDb, database, context, issued.recoveryToken, "pendek")).ok, false);
+  const common = await redeemOwnerRecovery(platformDb, database, context, issued.recoveryToken, "Password123!");
+  assert.equal(common.ok, false, "a common password");
+  if (!common.ok) assert.match(common.error, /terlalu umum/);
   assert.equal((await redeemOwnerRecovery(platformDb, database, context, issued.recoveryToken, "akhirnya-password-benar")).ok, true, "the token survived the refusals");
   const rows = platformDb.sqlite
     .prepare("SELECT kind, detail_json FROM tenant_events WHERE tenant_id = ? AND kind IN ('owner_recovery', 'owner_recovery_redeemed') ORDER BY id")
@@ -3443,6 +3451,10 @@ test("UX-1: optional WhatsApp at signup seeds store CS WhatsApp & owner_whatsapp
   });
   assert.equal(badWa.ok, false);
   if (!badWa.ok) assert.ok(badWa.errors.whatsapp);
+  // Signup refuses a common password before any code is mailed or anything is written.
+  const common = planSignup({ storeName: "Toko Uji", slug: "toko-umum", email: "owner@umum.example", password: "Password123!", terms: true });
+  assert.equal(common.ok, false);
+  if (!common.ok) assert.match(common.errors.password ?? "", /terlalu umum/);
 
   const { platformDb, stores, env } = await signupHarness();
   const created = await signup(

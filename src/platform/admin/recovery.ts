@@ -6,6 +6,7 @@
  * The platform never sees, sets or reads the password; the redemption is audited.
  */
 import { hashAdminPassword } from "../../lib/admin-credentials.ts";
+import { COMMON_PASSWORD_MESSAGE, isCommonPassword } from "../../lib/common-passwords.ts";
 import { handoffIssuanceId, peekHandoff, spendHandoff } from "../handoff.ts";
 
 export type RecoveryResult = { ok: true } | { ok: false; status: 400 | 401 | 500; error: string };
@@ -38,6 +39,7 @@ export async function redeemOwnerRecovery(
   const next = typeof password === "string" ? password : "";
   if (next.length < 10 || next.length > 128) return { ok: false, status: 400, error: "Password baru 10–128 karakter." };
   if (next.toLowerCase() === owner.owner_email) return { ok: false, status: 400, error: "Password tidak boleh sama dengan email." };
+  if (isCommonPassword(next)) return { ok: false, status: 400, error: COMMON_PASSWORD_MESSAGE };
   const passwordHash = await hashAdminPassword(next);
   const tokenText = String(token);
   const issuance = await handoffIssuanceId(tokenText);

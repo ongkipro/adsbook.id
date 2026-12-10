@@ -1,4 +1,5 @@
 import { isAdminRole, verifyPasswordHash } from './auth.ts';
+import { COMMON_PASSWORD_MESSAGE, isCommonPassword } from './common-passwords.ts';
 import type { AdminRole } from './auth.ts';
 
 export const DEFAULT_ADMIN_USERNAME = 'admin';
@@ -62,6 +63,7 @@ export function validateNewAdminPassword(password: string, username: string) {
     return 'Password baru tidak boleh menggunakan username atau password default.';
   }
   if (password.length < MIN_ADMIN_PASSWORD_LENGTH || password.length > 128) return `Password baru harus berisi ${MIN_ADMIN_PASSWORD_LENGTH}–128 karakter.`;
+  if (isCommonPassword(password)) return COMMON_PASSWORD_MESSAGE;
   return '';
 }
 
