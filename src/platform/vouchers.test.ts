@@ -419,3 +419,233 @@ test("display: /admin/billing shows the open voucher, each eligible cycle's net 
   assert.equal(after.voucher, null, "a used voucher is no longer shown");
   assert.ok(after.cycles.every((cycle) => cycle.listAmount === null));
 });
+
+// ── T-77: claim at payment (`POST /api/admin/billing/voucher`) ──────────────
+
+const claimRoute = await import("../pages/api/admin/billing/voucher.ts");
+const { createInvoice, settleInvoice, subscriptionRefusal } = await import("./billing.ts");
+const { canAccessAdminRoute, unsafeRequestVerdict } = await import("../lib/auth.ts");
+const { inspectRefusal } = await import("./inspect.ts");
+const { demoRefusal } = await import("./demo.ts");
+
+const RAIL = { PLATFORM_AUTOLARIS_API_KEY: "platform-key", PLATFORM_AUTOLARIS_BASE_URL: "https://autolaris.test" };
+/** The provider as createInvoice needs it: one channel list, one instruction. */
+const autolaris = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input);
+  if (url.endsWith("/api/h2h/list_payment")) return Response.json({ rc: "00", data: [{ channel_code: "VABCA", name: "BCA", admin: "4000", tipe_admin: "fix" }] });
+  const body = JSON.parse(String(init?.body)) as { amount: string };
+  return Response.json({ rc: "00", ket: "Sukses", data: { trx_id: `trx-${crypto.randomUUID()}`, virtual_account: "8779611150001393", qr: "", url: "", amount: Number(body.amount), admin: 4000, total: Number(body.amount) + 4000 } });
+}) as typeof fetch;
+const buyer = { name: "Toko", email: "a@x.test", phone: "081234567890" };
+
+async function claimHarness() {
+  const h = await harness();
+  const store = (id: string, extra = "") =>
+    h.db.sqlite.exec(`INSERT INTO tenants (id, slug, owner_email, status, created_at${extra ? ", subscription_ends_at" : ""}) VALUES ('${id}', 'slug-${id}', '${id}@x.test', 'active', '2026-12-01'${extra ? `, '${extra}'` : ""})`);
+  let ip = 0;
+  const claim = async (
+    tenantId: string,
+    body: unknown,
+    over: { role?: string; readOnly?: boolean; isDemo?: boolean; ip?: string; username?: string } = {},
+  ) => {
+    const request = new Request(`https://slug-${tenantId}.adsbook.my.id/api/admin/billing/voucher`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": over.ip ?? `198.51.100.${(ip += 1) % 250}` },
+      body: JSON.stringify(body),
+    });
+    const locals = {
+      runtimeEnv: { PLATFORM_DB: h.db },
+      tenantContext: { tenantId, isDemo: over.isDemo ?? false, slug: `slug-${tenantId}` },
+      admin: { role: over.role ?? "owner", username: over.username ?? `owner-${tenantId}`, mustChangePassword: false, readOnly: over.readOnly ?? false },
+    };
+    const response = await claimRoute.POST({ request, locals } as never);
+    return { status: response.status, body: (await response.json()) as Record<string, any> };
+  };
+  const redemptions = (tenantId?: string) =>
+    tenantId ? h.count("SELECT COUNT(*) AS n FROM voucher_redemptions WHERE tenant_id = ?", tenantId) : h.count("SELECT COUNT(*) AS n FROM voucher_redemptions");
+  const applied = () => h.count("SELECT COUNT(*) AS n FROM tenant_events WHERE kind = 'voucher_applied'");
+  return { ...h, store, claim, redemptions, applied };
+}
+
+test("T-77 applied: an owner and an admin claim; the next eligible invoice bills the net with PPN on the net; the store comes from the host, never the body", async () => {
+  const h = await claimHarness();
+  await h.voucher({ code: "LAUNCH50", maxRedemptions: 5, cycles: ["1m", "12m"] });
+  h.store("t-a");
+  h.store("t-b");
+  const owner = await h.claim("t-a", { code: " launch50 ", tenantId: "t-b" });
+  assert.equal(owner.status, 200);
+  assert.equal(owner.body.data.outcome, "applied");
+  assert.equal(owner.body.data.voucher.code, "LAUNCH50", "the refreshed billing data carries the open voucher");
+  assert.deepEqual(owner.body.data.cycles.find((cycle: { code: string }) => cycle.code === "1m"), { code: "1m", days: 30, amount: 74_500, vat: 8_195, total: 82_695, label: "1 Bulan", listAmount: 149_000 });
+  assert.equal(owner.body.data.cycles.find((cycle: { code: string }) => cycle.code === "3m").listAmount, null, "an ineligible cycle stays at list price");
+  assert.equal(h.redemptions("t-a"), 1);
+  assert.equal(h.redemptions("t-b"), 0, "a tenant id in the body is ignored");
+  const admin = await h.claim("t-b", { code: "LAUNCH50" }, { role: "admin", username: "admin-b" });
+  assert.equal(admin.status, 200);
+  const event = { ...(h.db.sqlite.prepare("SELECT actor, detail_json FROM tenant_events WHERE kind = 'voucher_applied' AND tenant_id = 't-b'").get() as object) };
+  assert.deepEqual(event, { actor: "admin-b", detail_json: JSON.stringify({ code: "LAUNCH50" }) });
+  const invoice = await createInvoice(h.db, RAIL, { tenantId: "t-a", cycle: "1m", channel: "VABCA", customer: buyer }, new Date(), autolaris);
+  assert.ok(invoice.ok);
+  const row = invoice.ok ? invoice.value : null!;
+  assert.deepEqual([row.amount_idr, row.vat_idr, row.list_amount_idr, row.discount_idr], [74_500, 8_195, 149_000, 74_500]);
+  const ineligible = await createInvoice(h.db, RAIL, { tenantId: "t-b", cycle: "3m", channel: "VABCA", customer: buyer }, new Date(), autolaris);
+  assert.ok(ineligible.ok && ineligible.value.amount_idr === 399_000 && ineligible.value.voucher_redemption_id === null);
+});
+
+test("T-77 refused: unknown, disabled, past claim_until, full and malformed answer one message and write nothing", async () => {
+  const h = await claimHarness();
+  const mati = await h.voucher({ code: "MATI", maxRedemptions: 5 });
+  assert.ok((await disableVoucher(h.db, OWNER, mati, h.now())).ok);
+  await h.voucher({ code: "LEWAT", maxRedemptions: 5 });
+  h.db.sqlite.exec("UPDATE signup_vouchers SET claim_until = '2026-01-01T00:00:00.000Z' WHERE code = 'LEWAT'");
+  await h.voucher({ code: "PENUH", maxRedemptions: 1 });
+  h.store("t-held");
+  h.db.sqlite.exec("INSERT INTO voucher_redemptions (id, voucher_id, tenant_id, claimed_at) SELECT 'vr-held', id, 't-held', '2026-12-01T00:00:00.000Z' FROM signup_vouchers WHERE code = 'PENUH'");
+  h.store("t-a");
+  for (const code of ["TIDAK-ADA", "MATI", "LEWAT", "PENUH", "ab", "bukan kode!", "X".repeat(33), 42, "", null]) {
+    const refused = await h.claim("t-a", { code });
+    assert.equal(refused.status, 422, String(code));
+    assert.equal(refused.body.error, VOUCHER_UNAVAILABLE_MESSAGE, `${String(code)}: one message`);
+  }
+  assert.equal(h.redemptions("t-a"), 0);
+  assert.equal(h.applied(), 0);
+});
+
+test("T-77 already-has-voucher: open, used or lapsed, from signup or payment, even when the new code is full; two tabs of one store give one redemption", async () => {
+  const h = await claimHarness();
+  const old = await h.voucher({ code: "LAMA", maxRedemptions: 10 });
+  await h.voucher({ code: "PENUH", maxRedemptions: 1 });
+  await h.voucher({ code: "BARU", maxRedemptions: 10 });
+  h.store("t-full");
+  h.db.sqlite.exec("INSERT INTO voucher_redemptions (id, voucher_id, tenant_id, claimed_at) SELECT 'vr-full', id, 't-full', '2026-12-01T00:00:00.000Z' FROM signup_vouchers WHERE code = 'PENUH'");
+  const seed = h.db.sqlite.prepare("INSERT INTO voucher_redemptions (id, voucher_id, tenant_id, claimed_at, invoice_id, used_at) VALUES (?, ?, ?, ?, ?, ?)");
+  h.store("t-open");
+  seed.run("vr-open", old, "t-open", new Date().toISOString(), null, null);
+  h.store("t-used");
+  seed.run("vr-used", old, "t-used", "2026-12-01T00:00:00.000Z", "inv-1", "2026-12-02T00:00:00.000Z");
+  h.store("t-lapsed");
+  seed.run("vr-lapsed", old, "t-lapsed", "2026-10-01T00:00:00.000Z", null, null);
+  for (const tenant of ["t-open", "t-used", "t-lapsed"]) {
+    for (const code of ["PENUH", "BARU"]) {
+      const answer = await h.claim(tenant, { code });
+      assert.equal(answer.status, 409, `${tenant} ${code}`);
+      assert.equal(answer.body.error, "Toko ini sudah pernah memakai voucher.");
+    }
+  }
+  h.store("t-pay");
+  assert.equal((await h.claim("t-pay", { code: "BARU" })).status, 200);
+  assert.equal((await h.claim("t-pay", { code: "BARU" })).status, 409, "a payment claim counts the same");
+  // Two tabs at once: both pass the pre-check, the second insert loses on UNIQUE(tenant_id).
+  h.store("t-tabs");
+  const before = h.db.queries.length;
+  const both = await Promise.all([h.claim("t-tabs", { code: "BARU" }), h.claim("t-tabs", { code: "BARU" })]);
+  assert.deepEqual(both.map((answer) => answer.status).sort(), [200, 409]);
+  assert.equal(h.db.queries.slice(before).filter((sql) => sql.startsWith("INSERT INTO voucher_redemptions")).length, 2, "the race reached the insert both times");
+  assert.equal(h.redemptions("t-tabs"), 1);
+  assert.equal(h.count("SELECT COUNT(*) AS n FROM tenant_events WHERE kind = 'voucher_applied' AND tenant_id = 't-tabs'"), 1);
+});
+
+test("T-77 two stores race for the last slot: exactly one redemption, the loser is refused", async () => {
+  const h = await claimHarness();
+  await h.voucher({ code: "SATU", maxRedemptions: 1 });
+  h.store("t-a");
+  h.store("t-b");
+  const before = h.db.queries.length;
+  const answers = await Promise.all([h.claim("t-a", { code: "SATU" }), h.claim("t-b", { code: "SATU" })]);
+  assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 422]);
+  assert.equal(h.db.queries.slice(before).filter((sql) => sql.startsWith("INSERT INTO voucher_redemptions")).length, 2, "the loser lost inside the trigger, not at the pre-check");
+  assert.equal(answers.find((answer) => answer.status === 422)!.body.error, VOUCHER_UNAVAILABLE_MESSAGE);
+  assert.equal(h.redemptions(), 1);
+  assert.equal(h.applied(), 1);
+});
+
+test("T-77 a subscribed store may claim; its renewal is discounted once, the next one is full price", async () => {
+  const h = await claimHarness();
+  await h.voucher({ code: "RENEW", maxRedemptions: 5 });
+  h.store("t-sub", new Date(Date.now() + 10 * 86_400_000).toISOString());
+  assert.equal((await h.claim("t-sub", { code: "RENEW" })).status, 200);
+  const first = await createInvoice(h.db, RAIL, { tenantId: "t-sub", cycle: "1m", channel: "VABCA", customer: buyer }, new Date(), autolaris);
+  assert.ok(first.ok && first.value.amount_idr === 74_500);
+  assert.equal(await settleInvoice(h.db, first.ok ? first.value.id : "", "advice", new Date()), "credited");
+  const next = await createInvoice(h.db, RAIL, { tenantId: "t-sub", cycle: "1m", channel: "VABCA", customer: buyer }, new Date(), autolaris);
+  assert.ok(next.ok && next.value.amount_idr === 149_000 && next.value.voucher_redemption_id === null);
+});
+
+test("T-77 rate limit: the 11th attempt per store, and per IP across stores, is refused and writes nothing; a store error refuses", async () => {
+  const realNow = Date.now;
+  const fixed = Math.floor(realNow() / 3_600_000) * 3_600_000 + 60_000; // one window for the whole test
+  Date.now = () => fixed;
+  try {
+    const h = await claimHarness();
+    await h.voucher({ code: "GOOD", maxRedemptions: 50 });
+    h.store("t-a");
+    for (let index = 0; index < 10; index += 1) assert.equal((await h.claim("t-a", { code: "SALAH" })).status, 422);
+    const limited = await h.claim("t-a", { code: "GOOD" });
+    assert.equal(limited.status, 429, "11th per store, from a fresh IP");
+    assert.equal(h.redemptions("t-a"), 0);
+    for (let index = 0; index < 10; index += 1) {
+      h.store(`t-ip${index}`);
+      assert.equal((await h.claim(`t-ip${index}`, { code: "SALAH" }, { ip: "203.0.113.9" })).status, 422);
+    }
+    h.store("t-ip10");
+    assert.equal((await h.claim("t-ip10", { code: "GOOD" }, { ip: "203.0.113.9" })).status, 429, "11th per IP across stores");
+    assert.equal(h.redemptions(), 0);
+    h.store("t-err");
+    h.db.failWhen = /rate_limits/;
+    assert.equal((await quiet(() => h.claim("t-err", { code: "GOOD" }))).status, 429, "a rate-limit store error refuses");
+    h.db.failWhen = null;
+    assert.equal(h.redemptions(), 0);
+    assert.equal(h.applied(), 0);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("T-77 forbidden: read-only, demo, staff roles and a missing Origin are refused; Preview and Expired stores are never 402", async () => {
+  const h = await claimHarness();
+  await h.voucher({ code: "GOOD", maxRedemptions: 50 });
+  h.store("t-a");
+  assert.equal((await h.claim("t-a", { code: "GOOD" }, { readOnly: true })).status, 403);
+  assert.equal((await h.claim("t-a", { code: "GOOD" }, { isDemo: true })).status, 403);
+  for (const role of ["advertiser", "customer_service", "warehouse", "nobody"]) {
+    assert.equal((await h.claim("t-a", { code: "GOOD" }, { role })).status, 403, role);
+    assert.equal(canAccessAdminRoute(role as never, "/api/admin/billing/voucher"), false, `${role}: the middleware refuses first`);
+  }
+  for (const role of ["owner", "admin"] as const) assert.equal(canAccessAdminRoute(role, "/api/admin/billing/voucher"), true);
+  assert.equal(h.redemptions(), 0);
+  assert.equal(inspectRefusal("/api/admin/billing/voucher", "POST")?.status, 403, "an inspect session is refused before the route");
+  assert.equal(demoRefusal("/api/admin/billing/voucher", "POST")?.status, 403, "the demo store is refused before the route");
+  const url = new URL("https://slug-t-a.adsbook.my.id/api/admin/billing/voucher");
+  assert.equal(unsafeRequestVerdict(new Request(url, { method: "POST", headers: { "sec-fetch-site": "same-origin" } }), url), "forbidden", "a missing Origin");
+  for (const state of ["preview", "expired", "grace", "subscribed"] as const) {
+    assert.equal(subscriptionRefusal("/api/admin/billing/voucher", "POST", state), null, `${state}: no 402`);
+  }
+  h.store("t-preview");
+  h.store("t-expired", "2026-01-01T00:00:00.000Z");
+  assert.equal((await h.claim("t-preview", { code: "GOOD" })).status, 200);
+  assert.equal((await h.claim("t-expired", { code: "GOOD" })).status, 200);
+});
+
+test("T-77 the redemption and voucher_applied are one batch: a failed event write leaves no redemption", async () => {
+  const h = await claimHarness();
+  await h.voucher({ code: "GOOD", maxRedemptions: 5 });
+  h.store("t-a");
+  h.db.failWhen = /voucher_applied/;
+  await assert.rejects(() => h.claim("t-a", { code: "GOOD" }));
+  h.db.failWhen = null;
+  assert.equal(h.redemptions(), 0);
+  assert.equal((await h.claim("t-a", { code: "GOOD" })).status, 200, "nothing half-written blocks the retry");
+});
+
+test("T-77 a summary read that fails after the claim committed still answers applied; the redemption stands", async () => {
+  const h = await claimHarness();
+  await h.voucher({ code: "GOOD", maxRedemptions: 5 });
+  h.store("t-a");
+  h.db.failWhen = /SELECT subscription_ends_at, grace_ends_at FROM tenants/;
+  const answer = await quiet(() => h.claim("t-a", { code: "GOOD" }));
+  h.db.failWhen = null;
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.body.data, { outcome: "applied" }, "no summary: the client reloads billing");
+  assert.equal(h.redemptions("t-a"), 1);
+  assert.equal(h.applied(), 1);
+});

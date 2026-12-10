@@ -437,6 +437,7 @@ export const EVENT_LABELS: Record<string, string> = {
   subscription_paid: "Langganan dibayar",
   subscription_payment_held: "Pembayaran ditahan (voucher)",
   subscription_granted: "Langganan diberikan",
+  voucher_applied: "Voucher dipakai",
   migration_failed: "Migrasi gagal",
   platform_user_added: "Pengguna platform ditambah",
   platform_user_disabled: "Pengguna platform dinonaktifkan",

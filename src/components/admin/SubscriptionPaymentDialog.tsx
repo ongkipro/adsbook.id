@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, CheckCircle2, Copy, CreditCard, Download, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupOption, RADIO_SEGMENT_TRACK } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -41,6 +42,9 @@ export type BillingInvoice = {
   status: "pending" | "paid" | "expired" | "cancelled";
   /** BILL-8: paid, but its voucher went to another invoice, so no days were added. */
   held?: boolean;
+  /** BILL-8: the cycle price and the voucher discount; null on an undiscounted invoice. */
+  listAmount?: number | null;
+  discount?: number | null;
   expiresAt: string;
   paidAt: string | null;
   createdAt: string;
@@ -53,7 +57,7 @@ export type BillingData = {
   cycles: BillingCycle[];
   vatLabel: string;
   invoices: BillingInvoice[];
-  /** BILL-8: the store's open signup voucher. */
+  /** BILL-8: the store's open voucher (claimed at signup or in this dialog). */
   voucher?: { code: string; kind: "percent" | "fixed_idr"; value: number; openUntil: string } | null;
   channels?: BillingChannel[];
   channelError?: string | null;
@@ -176,6 +180,7 @@ export function SubscriptionPaymentDialog({
   openInvoice,
   countdown,
   paidInvoice,
+  onVoucherApplied,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -193,7 +198,40 @@ export function SubscriptionPaymentDialog({
   openInvoice: BillingInvoice | null;
   countdown: string;
   paidInvoice: { id: string; number: string } | null;
+  /** BILL-8 claim at payment: shows the `Kode voucher` field; receives the refreshed billing data. */
+  onVoucherApplied?: (data: Partial<BillingData>) => void;
 }) {
+  const [voucherCode, setVoucherCode] = useState("");
+  const [voucherError, setVoucherError] = useState("");
+  const [applying, setApplying] = useState(false);
+  const appliedBanner = useRef<HTMLDivElement>(null);
+  const focusApplied = useRef(false);
+  useEffect(() => {
+    if (open) return;
+    setVoucherCode("");
+    setVoucherError("");
+  }, [open]);
+  const applyVoucher = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!onVoucherApplied || applying || !voucherCode.trim()) return;
+    setApplying(true);
+    setVoucherError("");
+    try {
+      const payload = await billingApiCall("/api/admin/billing/voucher", {
+        method: "POST",
+        body: JSON.stringify({ code: voucherCode }),
+      });
+      focusApplied.current = true;
+      onVoucherApplied(payload.data);
+      setVoucherCode("");
+      toast.success(payload.message);
+    } catch (error) {
+      setVoucherError(error instanceof Error ? error.message : "Kode voucher tidak bisa dipakai.");
+    } finally {
+      setApplying(false);
+    }
+  };
+
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -206,6 +244,14 @@ export function SubscriptionPaymentDialog({
   const channels = billing?.channels ?? [];
   const chosenCycle = billing?.cycles.find((entry) => entry.code === cycle) ?? null;
   const activeStep: PaymentModalStep = step === "pay" && !openInvoice ? "select" : step;
+  const voucher = billing?.voucher ?? null;
+  const renewal = billing?.state === "subscribed" || billing?.state === "grace";
+  // The form that held focus unmounts on apply: hand focus to the banner that replaces it.
+  useEffect(() => {
+    if (!voucher || !focusApplied.current) return;
+    focusApplied.current = false;
+    appliedBanner.current?.focus();
+  }, [voucher]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -286,15 +332,81 @@ export function SubscriptionPaymentDialog({
                   )}
                 </fieldset>
 
+                {voucher ? (
+                  <div
+                    id="voucherApplied"
+                    ref={appliedBanner}
+                    tabIndex={-1}
+                    role="status"
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-950 outline-none focus:ring-2 focus:ring-emerald-600"
+                  >
+                    <p className="font-medium">
+                      Voucher <span className="font-mono">{voucher.code}</span> dipakai ·{" "}
+                      {voucher.kind === "percent" ? `diskon ${voucher.value}%` : `potongan ${billingIdr(voucher.value)}`}
+                    </p>
+                    <p className="mt-0.5 text-xs text-emerald-900">
+                      Berlaku untuk {renewal ? "tagihan perpanjangan" : "tagihan"} berikutnya yang dibuat sebelum{" "}
+                      {billingWhen(voucher.openUntil)}.
+                    </p>
+                  </div>
+                ) : onVoucherApplied && !billing.readOnly && !billing.demo ? (
+                  <form className="space-y-1.5" onSubmit={(event) => void applyVoucher(event)} noValidate>
+                    <label htmlFor="voucherCode" className="text-xs font-semibold uppercase tracking-[0.04em] text-slate-500">
+                      Kode voucher
+                    </label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="voucherCode"
+                        name="voucherCode"
+                        value={voucherCode}
+                        onChange={(event) => {
+                          setVoucherCode(event.target.value);
+                          setVoucherError("");
+                        }}
+                        maxLength={32}
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        placeholder="Contoh: LAUNCH50"
+                        aria-invalid={voucherError ? true : undefined}
+                        aria-describedby={voucherError ? "voucherCodeError" : undefined}
+                      />
+                      <Button type="submit" variant="outline" disabled={applying || !voucherCode.trim()}>
+                        {applying ? "Memeriksa…" : "Pakai"}
+                      </Button>
+                    </div>
+                    {voucherError && (
+                      <p id="voucherCodeError" role="alert" className="text-xs text-rose-700">
+                        {voucherError}
+                      </p>
+                    )}
+                  </form>
+                ) : null}
+
                 {chosenCycle && (
                   <dl
                     id="billingSummary"
                     className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-sm"
                   >
-                    <dt className="text-slate-600">
-                      Paket {chosenCycle.label} ({chosenCycle.days} hari)
-                    </dt>
-                    <dd className="text-right tabular-nums text-slate-950">{billingIdr(chosenCycle.amount)}</dd>
+                    {chosenCycle.listAmount && voucher ? (
+                      <>
+                        <dt className="text-slate-600">
+                          Harga paket {chosenCycle.label} ({chosenCycle.days} hari)
+                        </dt>
+                        <dd className="text-right tabular-nums text-slate-950">{billingIdr(chosenCycle.listAmount)}</dd>
+                        <dt className="text-slate-600">Diskon voucher ({voucher.code})</dt>
+                        <dd className="text-right tabular-nums text-emerald-700">
+                          −{billingIdr(chosenCycle.listAmount - chosenCycle.amount)}
+                        </dd>
+                      </>
+                    ) : (
+                      <>
+                        <dt className="text-slate-600">
+                          Paket {chosenCycle.label} ({chosenCycle.days} hari)
+                        </dt>
+                        <dd className="text-right tabular-nums text-slate-950">{billingIdr(chosenCycle.amount)}</dd>
+                      </>
+                    )}
                     <dt className="text-slate-600">{billing.vatLabel}</dt>
                     <dd className="text-right tabular-nums text-slate-950">{billingIdr(chosenCycle.vat)}</dd>
                     <dt className="text-slate-600">Biaya layanan pembayaran</dt>
@@ -306,6 +418,12 @@ export function SubscriptionPaymentDialog({
                   </dl>
                 )}
 
+                {chosenCycle && voucher && !chosenCycle.listAmount && (
+                  <p className="text-xs text-slate-600">
+                    Voucher {voucher.code} tidak berlaku untuk paket {chosenCycle.label}; paket ini dibayar dengan harga
+                    normal.
+                  </p>
+                )}
                 {billing.demo && (
                   <p className="text-xs text-slate-500">
                     Toko contoh: pembuatan tagihan dan pembayaran tidak aktif di mode demo.
@@ -392,10 +510,25 @@ export function SubscriptionPaymentDialog({
                   )}
 
                   <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg border border-slate-200 p-3 text-sm">
-                    <dt className="text-slate-600">Paket</dt>
-                    <dd className="text-right font-medium tabular-nums text-slate-950">
-                      {billingIdr(openInvoice.amount)}
-                    </dd>
+                    {openInvoice.listAmount ? (
+                      <>
+                        <dt className="text-slate-600">Harga paket</dt>
+                        <dd className="text-right font-medium tabular-nums text-slate-950">
+                          {billingIdr(openInvoice.listAmount)}
+                        </dd>
+                        <dt className="text-slate-600">Diskon voucher{voucher ? ` (${voucher.code})` : ""}</dt>
+                        <dd className="text-right font-medium tabular-nums text-emerald-700">
+                          −{billingIdr(openInvoice.discount ?? openInvoice.listAmount - openInvoice.amount)}
+                        </dd>
+                      </>
+                    ) : (
+                      <>
+                        <dt className="text-slate-600">Paket</dt>
+                        <dd className="text-right font-medium tabular-nums text-slate-950">
+                          {billingIdr(openInvoice.amount)}
+                        </dd>
+                      </>
+                    )}
                     {openInvoice.vat > 0 && (
                       <>
                         <dt className="text-slate-600">{billing.vatLabel}</dt>
