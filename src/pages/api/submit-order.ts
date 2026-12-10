@@ -1,3 +1,5 @@
+import { getRuntimeEnv } from "../../lib/env.ts";
+import { platformMengantarAvailable } from "../../platform/platform-mengantar.ts";
 import type { CourierRateResult } from "../../lib/mengantar-client";
 import {
   captureMetaOrderContext,
@@ -346,7 +348,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       adClickIds: storedClickIds,
       metaRequestContext,
       sourcePagePath: String(body.source_page_path || "").slice(0, 500) || undefined,
-    });
+    }, { platformMengantar: platformMengantarAvailable(getRuntimeEnv(locals)) });
 
     let payment: AutoLarisPaymentRecord | undefined;
     if (

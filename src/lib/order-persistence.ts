@@ -533,6 +533,8 @@ export class PhysicalShippingNotReadyError extends OrderInputError {
 export async function persistOrder(
   database: D1Database,
   submitted: PersistOrderInput,
+  /** ADR-045: the platform's Mengantar key may quote for a store without its own (src/platform/platform-mengantar.ts). */
+  options: { platformMengantar?: boolean } = {},
 ): Promise<PersistedOrder> {
   const variant = await findOrderVariant(database, submitted.variantKey);
   if (!variant) throw new OrderInputError("Varian produk tidak ditemukan.");
@@ -581,7 +583,7 @@ export async function persistOrder(
     throw new OrderInputError("Produk ini tidak dijual di toko ini.");
   }
   if (catalogMode === "hybrid" && fulfillmentType === "physical") {
-    const facts = await readReadiness(database);
+    const facts = await readReadiness(database, options);
     if (facts.digitalProduct && !physicalShippingReady(facts)) throw new PhysicalShippingNotReadyError();
   }
   const sellerBankAccount =

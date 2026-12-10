@@ -1,7 +1,8 @@
 import type { APIRoute } from "astro";
 import { jsonError, jsonOk } from "../../../lib/api";
 import { MengantarClient } from "../../../lib/mengantar-client";
-import { getProviderConfig } from "../../../lib/provider-config";
+import { getRuntimeEnv } from "../../../lib/env";
+import { metered, PlatformMengantarLimitError, quoteMengantarConfig } from "../../../platform/platform-mengantar.ts";
 import { tenantDatabase } from "../../../lib/tenant-database.ts";
 
 export const prerender = false;
@@ -15,23 +16,25 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const action = url.searchParams.get("action");
 
   try {
-    const config = await getProviderConfig(database, locals);
-    if (!config.mengantar.apiKey) {
+    // ADR-045: the seller's own key, else adsbook.id's standard rates (quotes only, metered per store).
+    const config = await quoteMengantarConfig(database, getRuntimeEnv(locals));
+    if (!config.apiKey) {
       return jsonError(
         "Mengantar API Key belum dikonfigurasi. Silakan atur di Profil Admin & Integrasi API.",
         400,
       );
     }
 
-    const client = new MengantarClient(
-      config.mengantar.apiKey,
-      config.mengantar.baseUrl,
-    );
+    const client = new MengantarClient(config.apiKey, config.baseUrl);
+    const searchAddress = metered(database, config, (keyword: string) => client.searchAddress(keyword));
+    const estimateRates = metered(database, config, (input: Parameters<MengantarClient["estimateRates"]>[0]) => client.estimateRates(input));
+    // Which account priced it: the checker says "tarif standar adsbook.id" when it is not the seller's own.
+    const rateSource = config.source;
 
     if (action === "search-address") {
       const keyword = String(url.searchParams.get("keyword") || "").trim();
       if (!keyword || keyword.length < 3) return jsonOk({ data: [] });
-      const results = await client.searchAddress(keyword);
+      const results = await searchAddress(keyword);
       return jsonOk({ data: results });
     }
 
@@ -54,7 +57,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
         return jsonError("origin dan destination wajib diisi", 400);
       }
 
-      const rates = await client.estimateRates({
+      const rates = await estimateRates({
         originId,
         destinationId,
         weight,
@@ -62,11 +65,12 @@ export const GET: APIRoute = async ({ url, locals }) => {
         codAmount,
       });
 
-      return jsonOk({ data: rates });
+      return jsonOk({ data: rates, rate_source: rateSource });
     }
 
     return jsonError("Action tidak valid", 400);
   } catch (error) {
+    if (error instanceof PlatformMengantarLimitError) return jsonError(error.message, 429);
     console.error("admin-ongkir-get", error);
     return jsonError(
       error instanceof Error

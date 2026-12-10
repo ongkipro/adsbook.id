@@ -3,7 +3,7 @@ import { searchDistrictCatalog } from '../../lib/district-catalog';
 import { createDistrictDiscoveryLocation, fetchProviderLocations } from '../../lib/location-search';
 import { resolveMengantarArea } from '../../lib/mengantar-areas';
 import { MengantarClient } from '../../lib/mengantar-client';
-import { getProviderConfig } from '../../lib/provider-config';
+import { metered, PlatformMengantarLimitError, quoteMengantarConfig } from '../../platform/platform-mengantar.ts';
 import { checkRateLimit, getClientIp, rateLimitHeaders } from '../../lib/rate-limit';
 import { tenantDatabase } from '../../lib/tenant-database.ts';
 import { getRuntimeEnv } from '../../lib/env';
@@ -66,10 +66,16 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     if (!database || typeof database !== "object") return catalogueOnly();
     const db = database as D1Database;
     const provider = async () => {
-      const config = (await getProviderConfig(db, locals)).mengantar;
+      // ADR-045: the seller's own key, else adsbook.id's (kecamatan search is public geography; metered per store).
+      const config = await quoteMengantarConfig(db, getRuntimeEnv(locals));
       if (!config.apiKey) return null;
       const client = new MengantarClient(config.apiKey, config.baseUrl);
-      return (keyword: string) => client.searchAddress(keyword);
+      const search = metered(db, config, (keyword: string) => client.searchAddress(keyword));
+      // Past the store's platform allowance the search finds nothing new; the built-in district list still answers.
+      return (keyword: string) => search(keyword).catch((error: unknown) => {
+        if (error instanceof PlatformMengantarLimitError) return [];
+        throw error;
+      });
     };
     // A district resolved once (or seeded from this store's orders) is
     // answered from D1 with no Mengantar call and no KV write (PRD A43).

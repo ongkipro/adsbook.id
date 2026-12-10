@@ -454,10 +454,10 @@ test("PLATFORM-SEO §3: /llms.txt summarises the site from its public pages and 
 });
 
 
-test("the closing band counts the required setup steps a new physical store really owes (bank account included since Entry 333)", async () => {
+test("the closing band counts the required setup steps a new physical store really owes (bank account included since Entry 333; quotes on adsbook.id's Mengantar account since ADR-045)", async () => {
   const { SETUP_STEPS } = await import("./site/content.ts");
   const { buildSetupChecklist } = await import("../lib/setup-checklist.ts");
-  const fresh = { catalogMode: "physical", physicalCatalog: false, digitalProduct: false, prepaid: false, storeName: true, product: false, primaryWarehouse: false, mengantar: false, payment: false, codDisabledProvinces: 15, enabledCouriers: 4, signals: false, customDomain: false, businessAddress: false } as const;
+  const fresh = { catalogMode: "physical", physicalCatalog: false, digitalProduct: false, prepaid: false, storeName: true, product: false, primaryWarehouse: false, mengantar: true, mengantarOwnKey: false, payment: false, codDisabledProvinces: 15, enabledCouriers: 4, signals: false, customDomain: false, businessAddress: false } as const;
   const owed = buildSetupChecklist(fresh).filter((step) => step.required && !step.done);
   assert.equal(SETUP_STEPS.length, owed.length);
   const words = ["", "satu", "dua", "tiga", "empat", "lima"];

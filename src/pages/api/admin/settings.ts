@@ -31,6 +31,7 @@ import {
   resolveDisabledAutoLarisChannels,
 } from "../../../lib/autolaris-client.ts";
 import { MengantarClient } from "../../../lib/mengantar-client.ts";
+import { registerMissingPickups } from "../../../lib/warehouses.ts";
 import {
   DEFAULT_AUTOLARIS_BASE_URL,
   DEFAULT_MENGANTAR_BASE_URL,
@@ -788,9 +789,25 @@ export const PUT: APIRoute = async ({ request, locals }) => {
         )
         .run();
 
+      // ADR-045: warehouses saved while the store quoted on adsbook.id's account have no
+      // pickup address yet; a new own key registers them in the seller's account now.
+      let pickups: { registered: number; failed: number } | null = null;
+      if (!mengantarKey.clear && mengantarApiKey) {
+        const saved = (await getProviderConfig(db, locals)).mengantar;
+        if (saved.apiKey) {
+          const client = new MengantarClient(saved.apiKey, saved.baseUrl);
+          pickups = await registerMissingPickups(db, (input) => client.ensurePickupAddress(input));
+        }
+      }
+      const pickupNote = !pickups || pickups.registered + pickups.failed === 0
+        ? ""
+        : pickups.failed === 0
+          ? ` Alamat pickup ${pickups.registered} gudang terdaftar di akun Mengantar Anda.`
+          : ` ${pickups.failed} gudang belum terdaftar di Mengantar; buka Gudang lalu simpan ulang gudang tersebut.`;
+
       return jsonOk({
-        message: "Konfigurasi API Mengantar dan AutoLaris berhasil disimpan.",
-        data: { credentials: await credentialStatus(db, locals) },
+        message: `Konfigurasi API Mengantar dan AutoLaris berhasil disimpan.${pickupNote}`,
+        data: { credentials: await credentialStatus(db, locals), pickups },
       });
     }
 

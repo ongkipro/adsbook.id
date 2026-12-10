@@ -7,6 +7,7 @@ import { getAdminCredential } from '../../lib/admin-credentials.ts';
 import { billingPlanMeta } from '../../lib/billing-badge.ts';
 import { twoStepEnabled, twoStepEnrollmentOpen } from '../../lib/seller-two-step.ts';
 import { tenantDatabase } from '../../lib/tenant-database.ts';
+import { platformMengantarAvailable } from '../../platform/platform-mengantar.ts';
 import { readOwnerProfile } from '../../platform/owner-profile.ts';
 import { GET as getSettings } from '../api/admin/settings';
 
@@ -65,6 +66,8 @@ const planBadgeClass = planMeta?.tone === 'pro'
       ? 'bg-rose-50 text-rose-700'
       : 'bg-slate-100 text-slate-700';
 const runtimeEnv = (getRuntimeEnv(Astro.locals) ?? {}) as Record<string, unknown>;
+// ADR-045: without its own key the store is quoted on adsbook.id's account (rates only).
+const platformRates = platformMengantarAvailable(runtimeEnv);
 const platformDb = runtimeEnv.PLATFORM_DB as D1Database | undefined;
 const enrollmentOpen = !mustChangePassword && !isReadOnlyInspect
   ? twoStepEnrollmentOpen(runtimeEnv)
@@ -185,7 +188,7 @@ const pageDescription = mustChangePassword
     showTwoStep={showTwoStep}
     twoStepEnabled={twoStepIsEnabled}
     mayManageIntegrations={mayManageIntegrations}
-    mengantarHint={mengantar?.source === 'dashboard' ? 'Aktif · Dashboard' : 'Belum aktif'}
+    mengantarHint={mengantar?.source === 'dashboard' ? 'Aktif · Dashboard' : platformRates ? 'Tarif standar adsbook.id' : 'Belum aktif'}
     autolarisHint={autolaris?.source === 'dashboard' ? 'Aktif · Dashboard' : 'Belum aktif'}
     clientTabs={true}
     hideRail={mustChangePassword}
@@ -547,15 +550,21 @@ const pageDescription = mustChangePassword
                 </div>
                 <span
                   id="mengantarSource"
+                  data-platform-rates={platformRates ? 'true' : 'false'}
                   class={mengantar?.source === 'dashboard'
                     ? 'shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800'
                     : 'shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600'}
                 >
-                  {mengantar?.source === 'dashboard' ? 'Dashboard' : 'Belum aktif'}
+                  {mengantar?.source === 'dashboard' ? 'Dashboard' : platformRates ? 'Tarif standar' : 'Belum aktif'}
                 </span>
               </div>
 
               <div class="settings-card-body space-y-4">
+                {platformRates && mengantar?.source !== 'dashboard' && (
+                  <p id="mengantarPlatformNote" class="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-sm leading-6 text-blue-950">
+                    <strong>Ongkir sudah aktif dengan tarif standar adsbook.id.</strong> Pembeli bisa cek ongkir dan checkout. Kirim pesanan seperti biasa (input di Mengantar atau pengiriman luar). Simpan API key Mengantar Anda sendiri untuk memakai tarif akun Anda dan mengaktifkan push resi, pickup, dan pelacakan otomatis; alamat pickup gudang Anda langsung didaftarkan ke akun itu.
+                  </p>
+                )}
                 <div>
                   <label class="block text-xs font-semibold text-slate-700" for="mengantarKey">API key baru</label>
                   <div class="relative mt-2 max-w-xl">
@@ -1032,14 +1041,16 @@ const pageDescription = mustChangePassword
     const sourceLabel = (source: Credential['source']) => source === 'dashboard' ? 'Dashboard' : 'Belum aktif';
     const paintSource = (id: string, railId: string, source: Credential['source']) => {
       const node = byId<HTMLSpanElement>(id);
+      // ADR-045: a Mengantar card without the store's own key still quotes on adsbook.id's account.
+      const platformRates = source !== 'dashboard' && node?.dataset.platformRates === 'true';
       if (node) {
-        node.textContent = sourceLabel(source);
+        node.textContent = platformRates ? 'Tarif standar' : sourceLabel(source);
         node.className = source === 'dashboard'
           ? 'shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800'
           : 'shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600';
       }
       const rail = byId(railId);
-      if (rail) rail.textContent = source === 'dashboard' ? 'Aktif · Dashboard' : 'Belum aktif';
+      if (rail) rail.textContent = source === 'dashboard' ? 'Aktif · Dashboard' : platformRates ? 'Tarif standar adsbook.id' : 'Belum aktif';
     };
 
     const showStatus = (message: string, state: 'idle' | 'success' | 'error') => {

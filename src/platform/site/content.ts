@@ -152,9 +152,9 @@ export const FAQ_MORE: Faq[] = [
 
 /** The setup steps a new store sees (the readiness predicate, T-38), for the closing band. */
 // The required steps a physical store still owes after signup (src/lib/setup-checklist.ts, Entry 333).
-export const SETUP_STEPS = ["Tambah produk pertama", "Lengkapi gudang utama", "Simpan API key Mengantar", "Tambahkan rekening bank"];
-/** What signup already completes (identity, couriers on, COD on): the other three of six. */
-export const SETUP_DONE = "Nama toko, kurir, dan COD sudah siap sejak Anda mendaftar.";
+export const SETUP_STEPS = ["Tambah produk pertama", "Lengkapi gudang utama", "Tambahkan rekening bank"];
+/** What signup already completes (identity, couriers on, COD on, rates on adsbook.id's account per ADR-045). */
+export const SETUP_DONE = "Nama toko, kurir, COD, dan ongkir (tarif standar adsbook.id) sudah siap sejak Anda mendaftar. API key Mengantar sendiri bisa disimpan kapan saja.";
 
 /**
  * One vocabulary for every page (2026-11-17 site pass): the promise is

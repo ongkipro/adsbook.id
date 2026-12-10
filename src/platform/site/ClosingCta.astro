@@ -15,7 +15,7 @@ const { withShot = true } = Astro.props;
 <section class="section closing" aria-labelledby="closing-title">
   <div class:list={['wrap', 'band', { 'band-shot': withShot }]}>
     <div class="closing-text">
-      <h2 id="closing-title" class="dot-end">Siap dalam hitungan menit: selesaikan empat langkah, lalu beriklan dengan data yang presisi</h2>
+      <h2 id="closing-title" class="dot-end">Siap dalam hitungan menit: selesaikan tiga langkah, lalu beriklan dengan data yang presisi</h2>
       <p class="muted">{SETUP_DONE}</p>
       <ol class="steps">{SETUP_STEPS.map((step, index) => <li><span aria-hidden="true">{index + 1}</span>{step}</li>)}</ol>
       <a class="btn" href={SIGNUP_PATH}>{SIGNUP_LABEL}</a>
