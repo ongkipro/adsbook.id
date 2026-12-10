@@ -101,9 +101,14 @@ test("zero scroll: /masuk and every step of /daftar fit one screen at 1440, 1366
     await page.getByLabel("Email", { exact: true }).fill("owner@herbal.local.test");
     await page.keyboard.press("Enter");
     await expect(page.locator("#stepNow")).toHaveText("3", { timeout: 5_000 });
+    // A password that clears the length floor but tops breach lists is named as it is typed.
+    await page.getByLabel("Password", { exact: true }).fill("password123");
+    await expect(page.locator("#ruleLength")).toHaveAttribute("data-ok", "true");
+    await expect(page.locator("#ruleCommon")).toHaveAttribute("data-ok", "false");
     await page.getByLabel("Password", { exact: true }).fill("password-aman-123");
     await expect(page.locator("#ruleLength")).toHaveAttribute("data-ok", "true");
     await expect(page.locator("#ruleDiff")).toHaveAttribute("data-ok", "true");
+    await expect(page.locator("#ruleCommon")).toHaveAttribute("data-ok", "true");
     await expect(page.locator("#securityStatus")).toHaveAttribute("data-state", "ok");
     await noScroll(page, `/daftar step 3 ${width}`);
     if (shots && width !== 1366) {

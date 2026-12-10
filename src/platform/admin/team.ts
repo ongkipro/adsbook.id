@@ -6,6 +6,7 @@
  * platform key `_platform` with actor, before and after (IAM-6).
  */
 import { hashAdminPassword } from "../../lib/admin-credentials.ts";
+import { COMMON_PASSWORD_MESSAGE, isCommonPassword } from "../../lib/common-passwords.ts";
 import type { PlatformRole, PlatformUser } from "./session.ts";
 import { newTotpSecret, otpauthUri } from "./totp.ts";
 
@@ -64,6 +65,7 @@ export async function addTeamMember(
   if (!/^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return { ok: false, status: 422, error: "Email tidak valid." };
   if (!PLATFORM_ROLES.includes(role)) return { ok: false, status: 422, error: "Peran tidak dikenal." };
   if (password.length < 12 || password.length > 128) return { ok: false, status: 422, error: "Password awal 12–128 karakter." };
+  if (isCommonPassword(password)) return { ok: false, status: 422, error: COMMON_PASSWORD_MESSAGE };
   const exists = await platformDb.prepare("SELECT 1 AS yes FROM platform_users WHERE email = ?").bind(email).first();
   if (exists) return { ok: false, status: 409, error: "Email ini sudah terdaftar di tim." };
   const id = `pu_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;

@@ -34,6 +34,7 @@ import { checkSlug, suggestFreeSlugs } from "./slugs.ts";
 import { openTenantDb } from "./tenant-db.ts";
 import { issueWebhookToken } from "./webhook-secrets.ts";
 import { CURRENT_LEGAL_VERSION } from "./legal-texts.ts";
+import { COMMON_PASSWORD_MESSAGE, isCommonPassword } from "../lib/common-passwords.ts";
 import { emailTransportFromEnv, type EmailTransport } from "./seller-email.ts";
 import { claimableVoucherId, normaliseVoucherCode, redemptionInsert, VOUCHER_UNAVAILABLE_ERROR, VOUCHER_UNAVAILABLE_MESSAGE } from "./vouchers.ts";
 import {
@@ -121,6 +122,7 @@ export function planSignup(input: SignupInput): { ok: true; plan: SignupPlan } |
   const password = typeof input.password === "string" ? input.password : "";
   if (password.length < 10 || password.length > 128) errors.password = "Password 10–128 karakter.";
   else if (password.toLowerCase() === email) errors.password = "Password tidak boleh sama dengan email.";
+  else if (isCommonPassword(password)) errors.password = COMMON_PASSWORD_MESSAGE;
   if (input.terms !== true && input.terms !== "on") errors.terms = "Setujui syarat & ketentuan untuk melanjutkan.";
   if (Object.keys(errors).length || !slug.ok) {
     return { ok: false, errors, reserved: !slug.ok && slug.reserved };
