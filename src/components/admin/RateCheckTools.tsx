@@ -306,6 +306,8 @@ function RateCheck({ defaultOrigin, warehouseName }: { defaultOrigin: DistrictOp
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState("");
   const [rates, setRates] = React.useState<QuotedRate[] | null>(null);
+  // ADR-045: "platform" = priced on adsbook.id's Mengantar account (the store has no key of its own).
+  const [rateSource, setRateSource] = React.useState<string>("");
   // What the shown rates were quoted for, not whatever the fields hold now.
   const [quoted, setQuoted] = React.useState({ destination: "", grams: 0 });
   const [filter, setFilter] = React.useState<RateFilter>("all");
@@ -335,6 +337,7 @@ function RateCheck({ defaultOrigin, warehouseName }: { defaultOrigin: DistrictOp
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload.success === false || !Array.isArray(payload.data)) throw new Error(payload.error || payload.message || "Tarif kurir gagal dimuat.");
       setRates(payload.data as QuotedRate[]);
+      setRateSource(typeof payload.rate_source === "string" ? payload.rate_source : "");
       setQuoted({ destination: destination.label, grams: weightGrams });
     } catch (caught) {
       setRates(null);
@@ -426,6 +429,11 @@ function RateCheck({ defaultOrigin, warehouseName }: { defaultOrigin: DistrictOp
             )}
             {rates && (
               <section aria-label="Hasil tarif kurir" className="space-y-3">
+                {rateSource === "platform" && (
+                  <p data-rate-source="platform" className="text-xs text-slate-600">
+                    Tarif standar adsbook.id. Simpan API key Mengantar Anda di Profil untuk tarif akun sendiri.
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex gap-1.5" role="group" aria-label="Filter kurir">
                     {(["all", "cod"] as const).map((value) => (

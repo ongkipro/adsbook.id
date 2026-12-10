@@ -8,6 +8,7 @@ import {
   addWarehouse,
   deleteWarehouse,
   listWarehouses,
+  registerMissingPickups,
   servedProvincesValue,
   setPrimaryWarehouse,
   setWarehouseActive,
@@ -308,4 +309,25 @@ test("screens that show one warehouse show the primary, not the lowest id", () =
     const source = readFileSync(new URL(screen, import.meta.url), "utf8");
     assert.doesNotMatch(source, /FROM warehouses\s+(WHERE[^\n]*\n\s*)?ORDER BY id( ASC)?\s+LIMIT 1/, `${screen} has no first-row read`);
   }
+});
+
+test("ADR-045: a store's own key registers the pickups its warehouses lack, never overwrites one, and one failure stops nothing", async () => {
+  const { sqlite, database } = createDatabase(1);
+  // Saved on adsbook.id's rates: an origin, no pickup address; and one with nothing to register.
+  sqlite.exec(`INSERT INTO warehouses (store_id, name, origin_area_id, pickup_address_id, address, city, province, contact_name, contact_phone, is_active)
+    VALUES (1, 'Cabang A', 'area-a', '', 'Jl. A', 'Kota A', 'Jawa Barat', 'Ani', '081234567890', 1),
+           (1, 'Cabang B', 'area-b', '', 'Jl. B', 'Kota B', 'Jawa Barat', 'Budi', '081234567891', 1),
+           (1, 'Tanpa origin', '', '', 'Jl. C', 'Kota C', 'Jawa Barat', 'Cici', '081234567892', 1)`);
+  const asked: MengantarPickupAddressInput[] = [];
+  const result = await registerMissingPickups(database, async (input) => {
+    asked.push(input);
+    if (input.pickupName === "Cabang B") throw new Error("Mengantar menolak");
+    return `pickup-for-${input.pickupAutofill}`;
+  });
+  assert.deepEqual(result, { registered: 1, failed: 1 });
+  assert.deepEqual(asked.map((input) => input.pickupName), ["Cabang A", "Cabang B"], "only warehouses with an origin and no pickup");
+  const rows = Object.fromEntries((sqlite.prepare("SELECT name, pickup_address_id FROM warehouses").all() as Array<{ name: string; pickup_address_id: string }>).map((row) => [row.name, row.pickup_address_id]));
+  assert.equal(rows["Cabang A"], "pickup-for-area-a");
+  assert.equal(rows["Cabang B"], "", "a failure leaves the warehouse as it was");
+  assert.equal(rows["Lama 1"], "pickup-1", "an existing pickup address is never touched");
 });

@@ -24,6 +24,7 @@ import { resolveHostRedirect } from './lib/host-redirect';
 import { gateRequest, type GateEnv } from './platform/gate';
 import { bumpTenantCacheVersion, type TenantContext } from './platform/control-plane';
 import { isStoreReady, readReadiness, servedBeforeReady } from './platform/readiness.ts';
+import { platformMengantarAvailable } from './platform/platform-mengantar.ts';
 import { demoRefusal } from './platform/demo.ts';
 import { hasInspectCookie, inspectRefusal, resolveInspectSession } from './platform/inspect.ts';
 import { billingState, isLive, subscriptionRefusal } from './platform/billing.ts';
@@ -469,7 +470,7 @@ export function createMiddleware(
     const refusal = demoRefusal(url.pathname, context.request.method);
     if (refusal) return applySecurityHeaders(refusal, false);
   } else if (!servedBeforeReady(url.pathname, context.request.method)) {
-    const ready = await readReadiness(identityDb).then(isStoreReady, (error) => {
+    const ready = await readReadiness(identityDb, { platformMengantar: platformMengantarAvailable(runtime) }).then(isStoreReady, (error) => {
       console.error('store-readiness-unreadable', { tenant_id: tenantContext.tenantId, error: String(error) });
       return null;
     });
