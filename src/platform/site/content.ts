@@ -154,7 +154,7 @@ export const FAQ_MORE: Faq[] = [
 // The required steps a physical store still owes after signup (src/lib/setup-checklist.ts, Entry 333).
 export const SETUP_STEPS = ["Tambah produk pertama", "Lengkapi gudang utama", "Tambahkan rekening bank"];
 /** What signup already completes (identity, couriers on, COD on, rates on adsbook.id's account per ADR-045). */
-export const SETUP_DONE = "Nama toko, kurir, COD, dan ongkir (tarif standar adsbook.id) sudah siap sejak Anda mendaftar. API key Mengantar sendiri bisa disimpan kapan saja.";
+export const SETUP_DONE = "Nama toko, kurir, COD, dan cek ongkir sudah siap sejak Anda mendaftar. Akun Mengantar Anda bisa dihubungkan kapan saja.";
 
 /**
  * One vocabulary for every page (2026-11-17 site pass): the promise is

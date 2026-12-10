@@ -28,8 +28,6 @@ export const GET: APIRoute = async ({ url, locals }) => {
     const client = new MengantarClient(config.apiKey, config.baseUrl);
     const searchAddress = metered(database, config, (keyword: string) => client.searchAddress(keyword));
     const estimateRates = metered(database, config, (input: Parameters<MengantarClient["estimateRates"]>[0]) => client.estimateRates(input));
-    // Which account priced it: the checker says "tarif standar adsbook.id" when it is not the seller's own.
-    const rateSource = config.source;
 
     if (action === "search-address") {
       const keyword = String(url.searchParams.get("keyword") || "").trim();
@@ -65,7 +63,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
         codAmount,
       });
 
-      return jsonOk({ data: rates, rate_source: rateSource });
+      return jsonOk({ data: rates });
     }
 
     return jsonError("Action tidak valid", 400);

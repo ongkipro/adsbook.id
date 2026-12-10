@@ -66,7 +66,7 @@ const planBadgeClass = planMeta?.tone === 'pro'
       ? 'bg-rose-50 text-rose-700'
       : 'bg-slate-100 text-slate-700';
 const runtimeEnv = (getRuntimeEnv(Astro.locals) ?? {}) as Record<string, unknown>;
-// ADR-045: without its own key the store is quoted on adsbook.id's account (rates only).
+// ADR-045: without its own key the store is quoted on adsbook.id's account (rates only); the seller only reads that ongkir works.
 const platformRates = platformMengantarAvailable(runtimeEnv);
 const platformDb = runtimeEnv.PLATFORM_DB as D1Database | undefined;
 const enrollmentOpen = !mustChangePassword && !isReadOnlyInspect
@@ -188,7 +188,7 @@ const pageDescription = mustChangePassword
     showTwoStep={showTwoStep}
     twoStepEnabled={twoStepIsEnabled}
     mayManageIntegrations={mayManageIntegrations}
-    mengantarHint={mengantar?.source === 'dashboard' ? 'Aktif · Dashboard' : platformRates ? 'Tarif standar adsbook.id' : 'Belum aktif'}
+    mengantarHint={mengantar?.source === 'dashboard' ? 'Aktif · Dashboard' : platformRates ? 'Opsional · push resi' : 'Belum aktif'}
     autolarisHint={autolaris?.source === 'dashboard' ? 'Aktif · Dashboard' : 'Belum aktif'}
     clientTabs={true}
     hideRail={mustChangePassword}
@@ -555,14 +555,14 @@ const pageDescription = mustChangePassword
                     ? 'shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800'
                     : 'shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600'}
                 >
-                  {mengantar?.source === 'dashboard' ? 'Dashboard' : platformRates ? 'Tarif standar' : 'Belum aktif'}
+                  {mengantar?.source === 'dashboard' ? 'Dashboard' : platformRates ? 'Opsional' : 'Belum aktif'}
                 </span>
               </div>
 
               <div class="settings-card-body space-y-4">
                 {platformRates && mengantar?.source !== 'dashboard' && (
-                  <p id="mengantarPlatformNote" class="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-sm leading-6 text-blue-950">
-                    <strong>Ongkir sudah aktif dengan tarif standar adsbook.id.</strong> Pembeli bisa cek ongkir dan checkout. Kirim pesanan seperti biasa (input di Mengantar atau pengiriman luar). Simpan API key Mengantar Anda sendiri untuk memakai tarif akun Anda dan mengaktifkan push resi, pickup, dan pelacakan otomatis; alamat pickup gudang Anda langsung didaftarkan ke akun itu.
+                  <p id="mengantarPlatformNote" class="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm leading-6 text-slate-700">
+                    Cek ongkir di toko Anda sudah berjalan. Hubungkan akun Mengantar Anda untuk push resi, pickup, dan pelacakan otomatis dari dashboard; alamat pickup gudang langsung didaftarkan ke akun itu.
                   </p>
                 )}
                 <div>
@@ -1044,13 +1044,13 @@ const pageDescription = mustChangePassword
       // ADR-045: a Mengantar card without the store's own key still quotes on adsbook.id's account.
       const platformRates = source !== 'dashboard' && node?.dataset.platformRates === 'true';
       if (node) {
-        node.textContent = platformRates ? 'Tarif standar' : sourceLabel(source);
+        node.textContent = platformRates ? 'Opsional' : sourceLabel(source);
         node.className = source === 'dashboard'
           ? 'shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800'
           : 'shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600';
       }
       const rail = byId(railId);
-      if (rail) rail.textContent = source === 'dashboard' ? 'Aktif · Dashboard' : platformRates ? 'Tarif standar adsbook.id' : 'Belum aktif';
+      if (rail) rail.textContent = source === 'dashboard' ? 'Aktif · Dashboard' : platformRates ? 'Opsional · push resi' : 'Belum aktif';
     };
 
     const showStatus = (message: string, state: 'idle' | 'success' | 'error') => {

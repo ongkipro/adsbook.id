@@ -119,7 +119,9 @@ test("ONBOARDING-BANK-WAREHOUSE-SPEC §3: the product form guides toward the war
 test("the admin guide names every checklist step label and none of the single-tenant leftovers", () => {
   const guide = readFileSync(new URL("../components/admin/docs/DocsAdminChapter.astro", import.meta.url), "utf8");
   const hybrid: SetupFacts = { ...fresh, catalogMode: "hybrid", physicalCatalog: true, digitalProduct: true, prepaid: true };
-  const labels = new Set([fresh, { ...fresh, catalogMode: "digital" as const }, hybrid].flatMap((facts) => buildSetupChecklist(facts).map((step) => step.label)));
+  // ADR-045: and the wording a store sees on adsbook.id's default Mengantar rates.
+  const onPlatform: SetupFacts = { ...fresh, mengantar: true, mengantarOwnKey: false };
+  const labels = new Set([fresh, { ...fresh, catalogMode: "digital" as const }, hybrid, onPlatform].flatMap((facts) => buildSetupChecklist(facts).map((step) => step.label)));
   for (const label of labels) assert.ok(guide.includes(`"${label}"`), `guide quotes "${label}"`);
   for (const stale of ["/install", "token instalasi", "file Astro di repository", "opsional: pembayaran non-COD"]) {
     assert.ok(!guide.includes(stale), `guide still says ${stale}`);
@@ -139,7 +141,9 @@ test("ADR-045: on adsbook.id's Mengantar rates the store is quotable without its
   const mengantar = steps.find((step) => step.id === "mengantar")!;
   assert.equal(mengantar.done, true);
   assert.equal(mengantar.required, true);
-  assert.match(mengantar.label, /tarif standar adsbook\.id/);
+  assert.equal(mengantar.label, "Ongkir aktif");
+  // The default is silent (owner, 2026-12-10): no step names whose account prices it.
+  assert.ok(steps.every((step) => !/adsbook\.id|tarif standar|platform/i.test(`${step.label} ${step.hint}`)), "the platform key is never shown to the seller");
   const own = steps.find((step) => step.id === "mengantar-own")!;
   assert.equal(own.required, false, "the store's own key never gates readiness");
   assert.equal(own.done, false);
