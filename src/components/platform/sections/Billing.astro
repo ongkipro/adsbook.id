@@ -5,23 +5,28 @@ import Kpi from '../Kpi.astro';
 import StatusChip from '../StatusChip.astro';
 import { ConsoleFilters } from '../ConsoleFilters';
 import { InvoiceCheckButton } from '../InvoiceCheckButton';
+import { VoucherManager } from '../VoucherManager';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/table';
 import { getRuntimeEnv } from '../../../lib/env';
 import { formatIdr } from '../../../lib/format-idr';
 import { BILLING_CYCLES } from '../../../platform/billing';
 import { formatWibDate, formatWibDateTime, INVOICE_LIMIT, INVOICE_STATUSES, invoiceTotals, listPlatformInvoices, subscriptionWindows } from '../../../platform/admin/metrics';
+import { listVouchers } from '../../../platform/vouchers';
 
 // UX-8: money in, the subscription calendar, every invoice across stores.
 const platformDb = (getRuntimeEnv(Astro.locals) as Record<string, unknown> | undefined)?.PLATFORM_DB as D1Database;
 const status = Astro.url.searchParams.get('status') || '';
 const q = Astro.url.searchParams.get('q') || '';
 const now = new Date();
-const [totals, windows, invoices] = await Promise.all([
+const [totals, windows, invoices, vouchers] = await Promise.all([
   invoiceTotals(platformDb, now),
   subscriptionWindows(platformDb, now),
   listPlatformInvoices(platformDb, { status: status || null, search: q || null }),
+  listVouchers(platformDb),
 ]);
+// BILL-8: support reads the vouchers; only platform_owner creates and disables them.
+const canManageVouchers = Astro.locals.platformUser?.role === 'platform_owner';
 const STATUS_LABELS: Record<string, string> = { pending: 'Menunggu', paid: 'Lunas', expired: 'Kedaluwarsa', cancelled: 'Dibatalkan' };
 const cycleLabel = (code: string) => (BILLING_CYCLES as Record<string, { label: string }>)[code]?.label ?? code;
 const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', timeZone: 'Asia/Jakarta' }).format(now);
@@ -67,6 +72,18 @@ const calendar = [
       ))}
     </div>
 
+    <section id="vouchers" aria-labelledby="vouchersTitle" class="space-y-3">
+      <div>
+        <h2 id="vouchersTitle" class="text-sm font-semibold text-slate-950 md:text-base">Voucher pendaftaran</h2>
+        <p class="text-xs text-slate-500">Diskon satu tagihan langganan untuk toko baru. Dipakai = toko aktif yang mengklaim kode; toko yang gagal dibuat atau dihapus mengembalikan kuotanya.</p>
+      </div>
+      <VoucherManager
+        client:load
+        canManage={canManageVouchers}
+        vouchers={vouchers}
+      />
+    </section>
+
     <ConsoleFilters
       client:load
       path="/platform/billing"
@@ -109,7 +126,7 @@ const calendar = [
                 <TableCell className="px-4 text-right font-medium tabular-nums">{formatIdr(invoice.total_idr)}</TableCell>
                 <TableCell className="px-4 text-right tabular-nums text-slate-600">{invoice.admin_fee_idr ? formatIdr(invoice.admin_fee_idr) : '—'}{invoice.admin_fee_idr > 0 && !invoice.vat_idr && <span class="block text-xs text-slate-500">dibayar seller</span>}</TableCell>
                 <TableCell className="px-4">{invoice.channel_code}</TableCell>
-                <TableCell className="px-4"><StatusChip value={invoice.status} label={STATUS_LABELS[invoice.status]} /></TableCell>
+                <TableCell className="px-4"><StatusChip value={invoice.held ? 'pending' : invoice.status} label={invoice.held ? 'Lunas, ditahan' : STATUS_LABELS[invoice.status]} /></TableCell>
                 <TableCell className="px-4 text-slate-700">{formatWibDateTime(invoice.created_at)}</TableCell>
                 <TableCell className="px-4 text-slate-700">{formatWibDateTime(invoice.paid_at)}</TableCell>
                 <TableCell className="px-4 text-right">{invoice.status === 'pending' && <InvoiceCheckButton client:visible invoiceId={invoice.id} />}</TableCell>

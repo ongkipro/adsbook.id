@@ -22,7 +22,9 @@ export const POST: APIRoute = async ({ params, locals }) => {
     return jsonError("Status pembayaran belum bisa dicek. Coba lagi sebentar lagi.", 502);
   }
   const message =
-    outcome === "credited" || outcome === "already-paid"
+    outcome === "held"
+      ? "Pembayaran diterima, tetapi voucher sudah dipakai untuk tagihan lain, jadi hari langganan belum ditambahkan. Tim adsbook.id akan menghubungi Anda."
+      : outcome === "credited" || outcome === "already-paid"
       ? "Pembayaran diterima. Langganan toko aktif."
       : outcome === "pending"
         ? "Pembayaran belum masuk. Kalau sudah membayar, cek lagi dalam beberapa menit."

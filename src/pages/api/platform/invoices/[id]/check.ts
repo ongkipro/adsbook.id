@@ -6,6 +6,7 @@ export const prerender = false;
 
 const MESSAGES: Record<string, string> = {
   credited: "Lunas — hari langganan ditambahkan.",
+  held: "Lunas tetapi ditahan — voucher toko sudah dipakai tagihan lain, hari belum ditambahkan. Beri hari manual atau refund.",
   "already-paid": "Sudah lunas.",
   pending: "Belum dibayar.",
   unproven: "Status belum pasti; dicek lagi oleh cron.",

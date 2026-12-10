@@ -50,7 +50,7 @@ export async function noticeStuckDomains(env: Record<string, unknown> | null | u
   return sent;
 }
 
-export type NoticeKind = "signup" | "ready" | "domain_active" | "domain_failed" | "first_order" | "subscription_paid" | "subscription_ending" | "subscription_grace";
+export type NoticeKind = "signup" | "ready" | "domain_active" | "domain_failed" | "first_order" | "subscription_paid" | "subscription_payment_held" | "subscription_ending" | "subscription_grace";
 
 const LABELS: Record<NoticeKind, string> = {
   signup: "Seller baru mendaftar",
@@ -59,6 +59,8 @@ const LABELS: Record<NoticeKind, string> = {
   domain_failed: "Domain sendiri belum aktif setelah 24 jam",
   first_order: "Pesanan pertama toko",
   subscription_paid: "Langganan toko dibayar",
+  // BILL-8: a second voucher-discounted invoice was paid; no days were credited.
+  subscription_payment_held: "Pembayaran langganan ditahan (voucher sudah terpakai, hari belum ditambah — beri hari manual atau refund)",
   subscription_ending: "Langganan toko berakhir dalam 3 hari",
   subscription_grace: "Langganan toko lewat jatuh tempo (masa tenggang 48 jam)",
 };

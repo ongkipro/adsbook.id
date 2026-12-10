@@ -495,3 +495,227 @@ test("billing observability: createInvoice, webhook and Advice settlement emit s
   const serialized = JSON.stringify(logs);
   assert.doesNotMatch(serialized, new RegExp(`${token}|6281111111111|owner@`), "no webhook token or PII in logs");
 });
+
+// ── BILL-8 / T-72: signup voucher on the invoice and at settlement ─────────────
+
+/** A voucher and a redemption for t-a, claimed at `claimedAt`. */
+function seedVoucher(db: Awaited<ReturnType<typeof platform>>["db"], input: { code?: string; kind?: string; value?: number; cycles?: string | null; claimedAt?: string; tenant?: string } = {}) {
+  const code = input.code ?? "LAUNCH50";
+  db.sqlite
+    .prepare("INSERT OR IGNORE INTO signup_vouchers (id, code, kind, value, cycles, max_redemptions, created_by, created_at) VALUES (?, ?, ?, ?, ?, 10, 'owner@adsbook.test', '2026-11-01T00:00:00.000Z')")
+    .run(`vch-${code}`, code, input.kind ?? "percent", input.value ?? 50, input.cycles ?? null);
+  const tenant = input.tenant ?? "t-a";
+  db.sqlite
+    .prepare("INSERT INTO voucher_redemptions (id, voucher_id, tenant_id, claimed_at) VALUES (?, ?, ?, ?)")
+    .run(`vr-${tenant}`, `vch-${code}`, tenant, input.claimedAt ?? new Date(NOW.getTime() - 2 * DAY).toISOString());
+}
+
+test("BILL-8 (4): an open redemption bills max(price − discount, 10.000) rounded down to Rp100, PPN on the net, and asks the gateway for that bill", async () => {
+  const { voucherNetIdr } = await import("./billing.ts");
+  assert.equal(voucherNetIdr(149_000, { kind: "percent", value: 50 }), 74_500, "PR-45: LAUNCH50 on 1m");
+  assert.equal(voucherNetIdr(149_000, { kind: "percent", value: 33 }), 99_800, "99.830 rounds down to Rp100");
+  assert.equal(voucherNetIdr(149_000, { kind: "fixed_idr", value: 145_000 }), 10_000, "never under the floor");
+  assert.equal(voucherNetIdr(399_000, { kind: "fixed_idr", value: 50_000 }), 349_000);
+
+  for (const channel of ["QRIS", "VABCA"] as const) {
+    const { db } = await platform();
+    seedVoucher(db);
+    const net = fakeAutoLaris();
+    const created = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel, customer }, NOW, net.fetcher);
+    assert.ok(created.ok, channel);
+    const row = created.ok ? created.value : null!;
+    assert.equal(row.amount_idr, 74_500, "amount_idr is the net, the taxable base");
+    assert.equal(row.list_amount_idr, 149_000);
+    assert.equal(row.discount_idr, 74_500);
+    assert.equal(row.voucher_redemption_id, "vr-t-a");
+    assert.equal(row.vat_idr, vatIdr(74_500));
+    assert.equal(row.vat_idr, 8_195);
+    const bill = 74_500 + 8_195;
+    const fee = channel === "QRIS" ? { fee: 0.7, feeType: "persen" as const } : { fee: 4000, feeType: "fix" as const };
+    const create = net.calls.find((call) => call.url.endsWith("/create_payment"))!;
+    assert.equal(create.body!.amount, String(gatewayRequestAmount(bill, fee)), `${channel}: gatewayRequestAmount(net + vatIdr(net))`);
+    assert.ok(row.total_idr <= bill && row.total_idr >= bill - GATEWAY_ROUNDING_IDR);
+  }
+});
+
+test("BILL-8 (4): an ineligible cycle, a redemption older than 30 days and a used one bill full price; disabling the voucher does not close a claim", async () => {
+  const full = async (setup: (db: Awaited<ReturnType<typeof platform>>["db"]) => void, cycle: CycleCode = "1m") => {
+    const { db } = await platform();
+    setup(db);
+    const created = await createInvoice(db, ENV, { tenantId: "t-a", cycle, channel: "VABCA", customer }, NOW, fakeAutoLaris().fetcher);
+    assert.ok(created.ok);
+    return created.ok ? created.value : null!;
+  };
+  const ineligible = await full((db) => seedVoucher(db, { cycles: "12m" }), "1m");
+  assert.deepEqual([ineligible.amount_idr, ineligible.list_amount_idr, ineligible.voucher_redemption_id], [149_000, null, null]);
+  const eligible = await full((db) => seedVoucher(db, { cycles: "3m,12m" }), "12m");
+  assert.equal(eligible.amount_idr, 745_000);
+  const lapsed = await full((db) => seedVoucher(db, { claimedAt: new Date(NOW.getTime() - 30 * DAY).toISOString() }));
+  assert.deepEqual([lapsed.amount_idr, lapsed.vat_idr, lapsed.voucher_redemption_id], [149_000, 16_390, null], "now >= claimed_at + 30 days: closed");
+  const lastMinute = await full((db) => seedVoucher(db, { claimedAt: new Date(NOW.getTime() - 30 * DAY + 60_000).toISOString() }));
+  assert.equal(lastMinute.amount_idr, 74_500, "still open one minute before day 30");
+  const used = await full((db) => {
+    seedVoucher(db);
+    db.sqlite.exec("UPDATE voucher_redemptions SET invoice_id = 'inv-earlier', used_at = '2026-11-19T00:00:00.000Z'");
+  });
+  assert.equal(used.amount_idr, 149_000);
+  const disabled = await full((db) => {
+    seedVoucher(db);
+    db.sqlite.exec("UPDATE signup_vouchers SET disabled_at = '2026-11-19T00:00:00.000Z', disabled_by = 'owner@adsbook.test', claim_until = '2026-11-19T00:00:00.000Z'");
+  });
+  assert.equal(disabled.amount_idr, 74_500, "disabled and past claim_until after the claim: the claim stays open");
+});
+
+test("BILL-8 (5): the first discounted invoice claims the redemption and extends in one batch; a second paid late is held, credits nothing, notifies; replays change nothing", async () => {
+  const { db, tenant, events } = await platform();
+  seedVoucher(db);
+  const net = fakeAutoLaris();
+  const first = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "QRIS", customer }, NOW, net.fetcher);
+  const second = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "3m", channel: "VABCA", customer }, new Date(NOW.getTime() + 60_000), net.fetcher);
+  assert.ok(first.ok && second.ok);
+  const [a, b] = [first.ok ? first.value : null!, second.ok ? second.value : null!];
+  assert.ok(a.voucher_redemption_id && b.voucher_redemption_id, "a channel switch is discounted too (owner decision)");
+  const redemption = () => ({ ...(db.sqlite.prepare("SELECT invoice_id, used_at FROM voucher_redemptions WHERE id = 'vr-t-a'").get() as object) });
+
+  // The withdrawn first instruction is paid late: it claims the redemption and credits.
+  const paidAt = new Date(NOW.getTime() + 3_600_000);
+  const sent: string[] = [];
+  const alertEnv = { ...ENV, PLATFORM_ALERT_WEBHOOK_URL: "https://alerts.example.test/hook" };
+  const network = (advice: { rc: string; ket: string }) => {
+    const provider = fakeAutoLaris({ advice });
+    return (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith("https://alerts.example.test/")) {
+        sent.push(String(JSON.parse(String(init?.body)).text));
+        return new Response("ok");
+      }
+      return provider.fetcher(input, init);
+    }) as typeof fetch;
+  };
+  const quietErrors = async <T>(run: () => Promise<T>) => {
+    const previous = { error: console.error, info: console.info };
+    console.error = console.info = () => undefined;
+    try {
+      return await run();
+    } finally {
+      Object.assign(console, previous);
+    }
+  };
+  assert.equal(await quietErrors(() => withGlobalFetch(network({ rc: "00", ket: "PAID" }), () => checkInvoice(db, alertEnv, a, paidAt))), "credited");
+  assert.deepEqual(redemption(), { invoice_id: a.id, used_at: paidAt.toISOString() });
+  assert.equal(tenant().subscription_ends_at, "2026-12-20T04:00:00.000Z", "30 days from the payment");
+  const afterFirst = { ...tenant() };
+
+  // The second (also discounted) one is paid later: paid, held, nothing extended.
+  const later = new Date(NOW.getTime() + 2 * 3_600_000);
+  assert.equal(await quietErrors(() => withGlobalFetch(network({ rc: "00", ket: "PAID" }), () => checkInvoice(db, alertEnv, b, later))), "held");
+  const row = db.sqlite.prepare("SELECT status, paid_at FROM subscription_invoices WHERE id = ?").get(b.id) as { status: string; paid_at: string };
+  assert.equal(row.status, "paid", "money received is recorded");
+  assert.deepEqual({ ...tenant() }, afterFirst, "no days, no cache bump");
+  assert.deepEqual(redemption(), { invoice_id: a.id, used_at: paidAt.toISOString() }, "the redemption stays with the first invoice");
+  assert.equal(events("subscription_paid").length, 1, "a held invoice never writes subscription_paid");
+  const held = events("subscription_payment_held");
+  assert.equal(held.length, 1);
+  assert.equal(JSON.parse(held[0].detail_json).invoice, b.invoice_number);
+  assert.equal(sent.length, 2, "paid notice for the first, held notice for the second");
+  assert.match(sent[1], /ditahan/);
+
+  // Replays change nothing.
+  const before = { tenant: { ...tenant() }, paid: events("subscription_paid").length, held: events("subscription_payment_held").length, redemption: redemption() };
+  assert.equal(await settleInvoice(db, b.id, "advice", new Date(later.getTime() + 60_000)), "held", "a held invoice stays held on replay");
+  assert.equal(await settleInvoice(db, a.id, "advice", new Date(later.getTime() + 60_000)), "already-paid");
+  assert.deepEqual({ tenant: { ...tenant() }, paid: events("subscription_paid").length, held: events("subscription_payment_held").length, redemption: redemption() }, before);
+});
+
+test("BILL-8 (5): concurrent settlements of two discounted invoices: exactly one credits, the other is held", async () => {
+  const { db, tenant, events } = await platform();
+  seedVoucher(db);
+  const net = fakeAutoLaris();
+  const one = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "QRIS", customer }, NOW, net.fetcher);
+  const two = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "VABCA", customer }, NOW, net.fetcher);
+  const results = await Promise.all([settleInvoice(db, one.ok ? one.value.id : "", "advice", NOW), settleInvoice(db, two.ok ? two.value.id : "", "advice", NOW)]);
+  assert.deepEqual(results.sort(), ["credited", "held"]);
+  assert.equal(tenant().subscription_ends_at, "2026-12-20T03:00:00.000Z", "30 days once");
+  assert.equal(events("subscription_paid").length, 1);
+  assert.equal(events("subscription_payment_held").length, 1);
+});
+
+test("BILL-8 (7): an invoice without a redemption (and every pre-migration row with NULL columns) settles exactly as before", async () => {
+  const { db, tenant, events } = await platform();
+  db.sqlite.exec(`INSERT INTO subscription_invoices (id, invoice_number, tenant_id, cycle_code, days, amount_idr, vat_idr, total_idr, channel_code, status, expires_at, created_at)
+    VALUES ('inv-old', 'ADB-OLD', 't-a', '1m', 30, 149000, 16390, 165390, 'QRIS', 'pending', '2026-11-21T03:00:00.000Z', '2026-11-20T03:00:00.000Z')`);
+  const row = db.sqlite.prepare("SELECT list_amount_idr, discount_idr, voucher_redemption_id FROM subscription_invoices WHERE id = 'inv-old'").get() as Record<string, unknown>;
+  assert.deepEqual({ ...row }, { list_amount_idr: null, discount_idr: null, voucher_redemption_id: null });
+  assert.equal(await settleInvoice(db, "inv-old", "advice", NOW), "credited");
+  assert.equal(tenant().subscription_ends_at, "2026-12-20T03:00:00.000Z");
+  assert.equal(events("subscription_paid").length, 1);
+  assert.equal(events("subscription_payment_held").length, 0);
+});
+
+test("BILL-8 (5): a held invoice re-checked stays held on the seller and operator routes: no days, no extra notice", async () => {
+  const sellerCheck = await import("../pages/api/admin/billing/[id]/check.ts");
+  const operatorCheck = await import("../pages/api/platform/invoices/[id]/check.ts");
+  const { db, tenant, events } = await platform();
+  seedVoucher(db);
+  const net = fakeAutoLaris();
+  const first = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "QRIS", customer }, NOW, net.fetcher);
+  const second = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "VABCA", customer }, NOW, net.fetcher);
+  const [a, b] = [first.ok ? first.value.id : "", second.ok ? second.value.id : ""];
+  assert.equal(await settleInvoice(db, a, "advice", NOW), "credited");
+  assert.equal(await settleInvoice(db, b, "advice", NOW), "held");
+  const sent: string[] = [];
+  const env = { ...ENV, PLATFORM_DB: db, PLATFORM_ALERT_WEBHOOK_URL: "https://alerts.example.test/hook" };
+  const before = { tenant: { ...tenant() }, held: events("subscription_payment_held").length, paid: events("subscription_paid").length };
+  await withGlobalFetch((async (_input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push(String(init?.body));
+    return new Response("ok");
+  }) as typeof fetch, async () => {
+    for (let round = 0; round < 2; round += 1) {
+      const seller = await sellerCheck.POST({ params: { id: b }, locals: { runtimeEnv: env, tenantContext: { tenantId: "t-a" } } } as never);
+      const sellerBody = (await seller.json()) as { message: string; data: { outcome: string } };
+      assert.equal(sellerBody.data.outcome, "held", `seller check ${round}`);
+      assert.match(sellerBody.message, /voucher sudah dipakai/);
+      assert.doesNotMatch(sellerBody.message, /Langganan toko aktif/);
+      const operator = await operatorCheck.POST({ params: { id: b }, locals: { runtimeEnv: env, platformUser: { id: "pu", email: "s@x.test", role: "platform_support" } } } as never);
+      const operatorBody = (await operator.json()) as { message: string; data: { outcome: string } };
+      assert.equal(operatorBody.data.outcome, "held", `operator check ${round}`);
+      assert.match(operatorBody.message, /ditahan/);
+    }
+  });
+  assert.equal(await checkInvoice(db, ENV, { ...(first.ok ? first.value : null!), status: "paid" }, NOW), "already-paid", "the credited one stays already-paid");
+  assert.deepEqual({ tenant: { ...tenant() }, held: events("subscription_payment_held").length, paid: events("subscription_paid").length }, before, "no days, no new events");
+  assert.deepEqual(sent, [], "no extra notice");
+});
+
+test("BILL-8 (5): one definition of held: the seller list, the console list and the event log mark a held invoice, and a missing redemption row reads held on every read", async () => {
+  const { listInvoices } = await import("./billing.ts");
+  const { invoiceView } = await import("../pages/api/admin/billing/index.ts");
+  const { listPlatformInvoices, EVENT_LABELS, describeEvent } = await import("./admin/metrics.ts");
+  const { db, events } = await platform();
+  seedVoucher(db);
+  const net = fakeAutoLaris();
+  const first = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "QRIS", customer }, NOW, net.fetcher);
+  const second = await createInvoice(db, ENV, { tenantId: "t-a", cycle: "1m", channel: "VABCA", customer }, NOW, net.fetcher);
+  const [a, b] = [first.ok ? first.value.id : "", second.ok ? second.value.id : ""];
+  assert.equal(await settleInvoice(db, a, "advice", NOW), "credited");
+  assert.equal(await settleInvoice(db, b, "advice", NOW), "held");
+  const seller = Object.fromEntries((await listInvoices(db, "t-a")).map((row) => [row.id, invoiceView(row).held]));
+  assert.deepEqual(seller, { [a]: false, [b]: true }, "seller list");
+  const console = Object.fromEntries((await listPlatformInvoices(db)).map((row) => [row.id, Number(row.held)]));
+  assert.deepEqual(console, { [a]: 0, [b]: 1 }, "console list");
+  assert.equal(EVENT_LABELS.subscription_payment_held, "Pembayaran ditahan (voucher)");
+  assert.match(describeEvent(events("subscription_payment_held")[0].detail_json), /alasan: voucher sudah dipakai tagihan lain/);
+
+  // The redemption row is gone before settlement (e.g. removed by hand): settle and every re-read agree on held.
+  const lost = await platform();
+  seedVoucher(lost.db);
+  const third = await createInvoice(lost.db, ENV, { tenantId: "t-a", cycle: "1m", channel: "QRIS", customer }, NOW, fakeAutoLaris().fetcher);
+  const c = third.ok ? third.value.id : "";
+  const before = { ...lost.tenant() };
+  lost.db.sqlite.exec("DELETE FROM voucher_redemptions");
+  assert.equal(await settleInvoice(lost.db, c, "advice", NOW), "held");
+  assert.equal(await settleInvoice(lost.db, c, "advice", NOW), "held", "a replay reads held too (paidOutcome agrees with settle)");
+  assert.equal(await checkInvoice(lost.db, ENV, { ...(third.ok ? third.value : null!), status: "paid" }, NOW), "held");
+  assert.deepEqual({ ...lost.tenant() }, before, "no days");
+  assert.equal(invoiceView((await listInvoices(lost.db, "t-a"))[0]).held, true);
+  assert.equal(Number((await listPlatformInvoices(lost.db))[0].held), 1);
+});

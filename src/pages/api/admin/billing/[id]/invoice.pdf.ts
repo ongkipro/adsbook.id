@@ -89,6 +89,14 @@ export const GET: APIRoute = async ({ params, locals }) => {
     }>()
     .catch(() => null);
 
+  // BILL-8: a discounted invoice names its voucher; an older row (NULL columns) renders as before.
+  const voucher = invoice.voucher_redemption_id
+    ? await ctx.platformDb
+        .prepare("SELECT v.code FROM voucher_redemptions r JOIN signup_vouchers v ON v.id = r.voucher_id WHERE r.id = ?")
+        .bind(invoice.voucher_redemption_id)
+        .first<{ code: string }>()
+    : null;
+
   const cycleMeta = BILLING_CYCLES[invoice.cycle_code as keyof typeof BILLING_CYCLES];
   const adminFeeIdr = Math.max(0, invoice.total_idr - invoice.amount_idr - invoice.vat_idr);
   const storeHost =
@@ -102,6 +110,9 @@ export const GET: APIRoute = async ({ params, locals }) => {
     cycleLabel: cycleMeta?.label ?? `${invoice.days} hari`,
     days: invoice.days,
     amountIdr: invoice.amount_idr,
+    listAmountIdr: invoice.list_amount_idr,
+    discountIdr: invoice.discount_idr,
+    voucherCode: voucher?.code ?? null,
     vatIdr: invoice.vat_idr,
     vatLabel: VAT_LABEL,
     adminFeeIdr,
