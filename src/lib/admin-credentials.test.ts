@@ -97,8 +97,9 @@ test('a new seller password is never weaker than signup and owner recovery: 10â€
   assert.match(recovery, /next\.length < 10 \|\| next\.length > 128/, 'IAM-9 floor is 10');
   const message = 'Password baru harus berisi 10â€“128 karakter.';
   assert.equal(validateNewAdminPassword('a'.repeat(9), 'kasir'), message, '9 refused');
-  assert.equal(validateNewAdminPassword('a'.repeat(10), 'kasir'), '', '10 accepted');
-  assert.equal(validateNewAdminPassword('a'.repeat(128), 'kasir'), '', '128 accepted');
+  // Ordinary passwords at the two edges (a run of one letter is now refused as common, not for its length).
+  assert.equal(validateNewAdminPassword('kopi-susu1', 'kasir'), '', '10 accepted');
+  assert.equal(validateNewAdminPassword('kopi-susu-'.repeat(13).slice(0, 128), 'kasir'), '', '128 accepted');
   assert.equal(validateNewAdminPassword('a'.repeat(129), 'kasir'), message, '129 refused');
   assert.notEqual(validateNewAdminPassword('kasir-toko', 'kasir-toko'), '', 'the username is still refused at any length');
   // The seller forms ask for the same floor before submitting.
@@ -109,7 +110,7 @@ test('a new seller password is never weaker than signup and owner recovery: 10â€
   assert.equal((access.match(/minLength=\{10\}/g) ?? []).length, 2, 'staff create and staff reset');
   assert.match(access, /Minimal 10 karakter/);
   const help = readFileSync(new URL('../components/admin/docs/DocsAdminChapter.astro', import.meta.url), 'utf8');
-  assert.match(help, /password \(minimal 10 karakter, tidak sama dengan username\)/, 'in-app help says the same');
+  assert.match(help, /password \(minimal 10 karakter, tidak sama dengan username, dan bukan password umum/, 'in-app help says the same');
   assert.ok(!/minlength="8"|minLength=\{8\}|[Mm]inimal 8 karakter/.test(profile + access + help), 'no 8-character floor left');
 });
 
