@@ -34,6 +34,8 @@ export const RESET_SUBJECT = "Kode reset password adsbook.id";
 const LIST_PATH = "/cdn-cgi/local/explorer/api/local/email/sending";
 const CODE_LINE = /^\d{8}$/gm;
 const DEFAULT_TIMEOUT_MS = 20_000;
+/** How long `sentVerificationIds` waits for a capture that is not answering yet (a dev server still starting). */
+const READY_TIMEOUT_MS = 60_000;
 
 export type MailboxOptions = {
   /** The dev server's loopback origin, e.g. `http://127.0.0.1:8807`. */
@@ -82,11 +84,18 @@ const bounded = (url: string) => fetch(url, { redirect: "manual", signal: AbortS
  * The first page of the capture, newest first. // lazy: first page only (100): the mail awaited is among the newest;
  * upgrade path: follow `result_info.cursor` while `result_info.has_more`.
  */
+/** The capture answered, with a status other than 200: below 500 that answer is final, not a server still starting. */
+class CaptureAnswered extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`[mailbox] the local email list answered HTTP ${status} (is the dev server running on this port, and X_LOCAL_EXPLORER not disabled?)`);
+    this.status = status;
+  }
+}
+
 async function listSent(origin: string): Promise<SentItem[]> {
   const response = await bounded(`${origin}${LIST_PATH}?${new URLSearchParams({ per_page: "100" })}`);
-  if (response.status !== 200) {
-    throw new Error(`[mailbox] the local email list answered HTTP ${response.status} (is the dev server running on this port, and X_LOCAL_EXPLORER not disabled?)`);
-  }
+  if (response.status !== 200) throw new CaptureAnswered(response.status);
   const body = (await response.json()) as { result?: SentItem[] };
   return Array.isArray(body.result) ? body.result : [];
 }
@@ -98,10 +107,25 @@ async function verificationMails(origin: string, recipient: string, subject = SU
   );
 }
 
-/** The ids of the verification mails to `recipient` captured right now. Take it before the action that sends a new one. */
-export async function sentVerificationIds(explorer: string, recipient: string, subject = SUBJECT): Promise<Set<string>> {
+/**
+ * The ids of the verification mails to `recipient` captured right now. Take it before the action that sends a new one.
+ *
+ * The dev server prints "Ready on" before its Local Explorer answers, so on a busy machine the first read can come too
+ * early: a transport error or a 5xx is retried for up to `readyMs`. The explorer address and the recipient are checked
+ * first, and any other answer (a redirect, a 404) is final, so those refusals come back at once.
+ */
+export async function sentVerificationIds(explorer: string, recipient: string, subject = SUBJECT, readyMs = READY_TIMEOUT_MS): Promise<Set<string>> {
   const wanted = assertSyntheticRecipient(recipient);
-  return new Set((await verificationMails(loopbackOrigin(explorer), wanted, subject)).map((item) => item.messageId));
+  const origin = loopbackOrigin(explorer);
+  const deadline = Date.now() + readyMs;
+  for (;;) {
+    try {
+      return new Set((await verificationMails(origin, wanted, subject)).map((item) => item.messageId));
+    } catch (error) {
+      if ((error instanceof CaptureAnswered && error.status < 500) || Date.now() >= deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
 }
 
 /** The eight digits on their own line of a mail's plain text. Exactly one such line, or it is not a code mail. */

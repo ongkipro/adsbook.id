@@ -71,11 +71,24 @@ test("an API key alone opens QRIS/VA; the Lanjutan fields stay closed and empty"
   const buyerPage = await page.context().newPage();
   await buyerPage.goto(`${STORE}/payment#o=${encodeURIComponent(orderPk)}&t=${encodeURIComponent(statusToken)}`);
   await expect(buyerPage.locator("#check-status-btn")).toBeVisible({ timeout: 10_000 });
-  // Before paying: clicking Check shows clear feedback, then rapid click hits 5s cooldown cleanly.
-  await buyerPage.locator("#check-status-btn").click();
-  await expect(buyerPage.locator("#check-status-feedback")).toContainText("Pembayaran belum masuk");
-  await buyerPage.locator("#check-status-btn").click();
-  await expect(buyerPage.locator("#check-status-feedback")).toContainText("Baru saja dicek");
+  // Before paying: each click shows the feedback for the outcome the server
+  // actually returned. The per-order cooldown is a fixed 5-second window
+  // (rate-limit.ts), so two quick clicks can fall in two windows and a slow
+  // runner can outlast one; the server half of the cooldown is pinned in
+  // order-status-api.test.ts. Here: the page says what the server said.
+  const feedbackFor: Record<string, string> = { pending: "Pembayaran belum masuk", throttled: "Baru saja dicek" };
+  const outcomes: string[] = [];
+  for (let click = 0; click < 2; click += 1) {
+    const [answer] = await Promise.all([
+      buyerPage.waitForResponse((response) => response.url().endsWith("/api/order-status") && response.request().method() === "POST" && (response.request().postData() ?? "").includes("check_payment")),
+      buyerPage.locator("#check-status-btn").click(),
+    ]);
+    const outcome = String((await answer.json()).advice_outcome);
+    expect(Object.keys(feedbackFor), `click ${click + 1}: an unpaid order is pending or throttled`).toContain(outcome);
+    await expect(buyerPage.locator("#check-status-feedback")).toContainText(feedbackFor[outcome]);
+    outcomes.push(outcome);
+  }
+  console.log(`payment check outcomes: ${outcomes.join(", ")}`);
   await buyerPage.screenshot({ path: "test-results/buyer-payment-qris-advice.png" });
   await buyerPage.close();
 
