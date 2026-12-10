@@ -967,7 +967,8 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
           event_id: eventId,
           challenge_id: held.id,
           email_code: code,
-          voucher: values.get('voucher'),
+          // Omitted when empty: a signup without a code sends the same payload as before BILL-8.
+          voucher: String(values.get('voucher') ?? '').trim() || undefined,
         }),
       });
       const payload = await response.json().catch(() => ({}));
