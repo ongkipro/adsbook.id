@@ -462,6 +462,10 @@ test("the closing band counts the required setup steps a new physical store real
   assert.equal(SETUP_STEPS.length, owed.length);
   const words = ["", "satu", "dua", "tiga", "empat", "lima"];
   assert.match(readFileSync("src/platform/site/ClosingCta.astro", "utf8"), new RegExp(`selesaikan ${words[owed.length]} langkah`));
+  // The signup page's note says the same count, and never asks for a Mengantar key (ADR-045 silent default).
+  const physicalNote = /data-next-steps="physical">([^<]*)</.exec(readFileSync("src/pages/platform/signup.astro", "utf8"))?.[1] ?? "";
+  assert.match(physicalNote, new RegExp(`^Setelah daftar: ${owed.length} langkah`));
+  assert.doesNotMatch(physicalNote, /API key|Mengantar/);
 });
 
 test("AUTH-MINIMALIST-STEP-UX-SPEC: /masuk and /daftar are one studio — no header, no footer, the wordmark and legal line in the studio", () => {
