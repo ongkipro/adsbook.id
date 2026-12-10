@@ -182,10 +182,13 @@ export const GET: APIRoute = async ({ locals, url }) => {
       db.prepare("SELECT id, name FROM warehouses ORDER BY id ASC LIMIT 10"),
     ]);
 
+    const ownProvider = await getProviderConfig(db, locals).catch(() => null);
+    const keySaved = Boolean(ownProvider?.mengantar.apiKey);
     const shipments = ((shipmentResult.results ?? []) as ShippingOrderRow[]).map(
       (shipment) => {
         const channel = shipment.shippingChannel === "external" ? "external" : "mengantar";
         const dispatch = getMengantarDispatchEligibility({
+          mengantarKeySaved: keySaved,
           paymentMethod: shipment.paymentMethod,
           paymentStatus: shipment.paymentStatus,
           shippingStatus: shipment.shippingStatus,
@@ -218,7 +221,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     const autoSync = await (async () => {
       try {
         const [provider, webhookSecret] = await Promise.all([
-          getProviderConfig(db, locals).catch(() => null),
+          ownProvider,
           readMengantarWebhookSecret(db).catch(() => ""),
         ]);
         const platformDb = getRuntimeEnv(locals)?.PLATFORM_DB as D1Database | undefined;

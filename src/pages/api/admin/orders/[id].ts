@@ -28,6 +28,7 @@ import {
   scheduleReceiverPerformanceRefresh,
 } from '../../../../lib/rts-scoring';
 import { MengantarNotWhitelistedError } from '../../../../lib/mengantar-client';
+import { mengantarKeySaved } from '../../../../lib/provider-config.ts';
 import type { ReceiverPerformance } from '../../../../lib/receiver-performance';
 import {
   applyOrderLifecycleMutation,
@@ -304,6 +305,7 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
     );
 
     const dispatch = getMengantarDispatchEligibility({
+      mengantarKeySaved: await mengantarKeySaved(db),
       paymentMethod: order.payment_method,
       paymentStatus: order.payment_status,
       shippingStatus: order.shipping_status,
@@ -519,6 +521,7 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       const updated = await loadOrder(db, String(current.id));
       if (!updated) return jsonError('Order tidak ditemukan.', 404);
       const updatedDispatch = getMengantarDispatchEligibility({
+        mengantarKeySaved: await mengantarKeySaved(db),
         paymentMethod: updated.payment_method,
         paymentStatus: updated.payment_status,
         shippingStatus: updated.shipping_status,

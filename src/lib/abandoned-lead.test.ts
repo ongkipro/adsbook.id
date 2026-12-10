@@ -336,6 +336,8 @@ test("normal orders GET excludes abandoned leads from rows, summary, and status 
       const statement: Statement = { sql, args: [] };
       const api = {
         bind(...args: unknown[]) { statement.args = args; return api; },
+        // The store's own Mengantar key (ADR-045 push gate): none saved here.
+        async first() { return null; },
         statement,
       };
       return api;
@@ -374,7 +376,8 @@ test("normal orders GET excludes abandoned leads from rows, summary, and status 
 test("every status chip carries its count, so the chips add up to Semua (RTS included)", async () => {
   const database = {
     prepare(sql: string) {
-      const api = { bind() { return api; }, sql };
+      // first(): the store's own Mengantar key (ADR-045 push gate), none saved here.
+      const api = { bind() { return api; }, first: async () => null, sql };
       return api;
     },
     async batch(raw: Array<{ sql: string }>) {
@@ -409,6 +412,8 @@ test("the order summary follows every filter, and the chips follow all but statu
       const statement: Statement = { sql, args: [] };
       const api = {
         bind(...args: unknown[]) { statement.args = args; return api; },
+        // The store's own Mengantar key (ADR-045 push gate): none saved here.
+        async first() { return null; },
         statement,
       };
       return api;

@@ -27,6 +27,7 @@ import {
   sourceLabelsFromRows,
   sourceLabelsStatement,
 } from '../../../../lib/source-slug.ts';
+import { mengantarKeySaved } from '../../../../lib/provider-config.ts';
 import { tenantDatabase } from '../../../../lib/tenant-database.ts';
 
 /** The order lines the CRM templates list (`{{rincian_pesanan}}`). */
@@ -364,9 +365,11 @@ export const GET: APIRoute = async ({ url, locals, request }) => {
       console.error('admin-orders-follow-up-read-failed', error instanceof Error ? error.name : 'unknown');
     }
 
+    const keySaved = await mengantarKeySaved(db);
     return jsonOk({
       data: rows.map((row) => {
         const dispatch = getMengantarDispatchEligibility({
+          mengantarKeySaved: keySaved,
           paymentMethod: row.payment_method,
           paymentStatus: row.payment_status,
           shippingStatus: row.shipping_status,

@@ -207,6 +207,30 @@ test("explicit dispatch advances an unchanged eligible order", async (context) =
   assert.equal(stored.provider_dispatch_claimed_at, null);
 });
 
+test("ADR-045: without the store's own key a push is refused before any call and the order is not marked a failed push", async (context) => {
+  const database = new DispatchDatabase();
+  database.sqlite.exec("UPDATE stores SET mengantar_api_key = NULL");
+  const originalFetch = globalThis.fetch;
+  context.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return acceptedResponse();
+  };
+
+  const outcome = await dispatchOrderToMengantar(asD1(database), locals, 1);
+  const stored = database.sqlite
+    .prepare("SELECT shipping_status, provider_dispatch_error, provider_dispatch_claimed_at FROM orders WHERE id = 1")
+    .get() as Record<string, unknown>;
+
+  assert.equal(outcome.status, "failed");
+  assert.match(String(outcome.error), /API key Mengantar belum disimpan/);
+  assert.equal(calls, 0, "no Mengantar call");
+  assert.deepEqual({ ...stored }, { shipping_status: "pending", provider_dispatch_error: null, provider_dispatch_claimed_at: null });
+});
+
 test("provider acceptance cannot resurrect an order cancelled during dispatch", async (context) => {
   const database = new DispatchDatabase();
   const originalFetch = globalThis.fetch;

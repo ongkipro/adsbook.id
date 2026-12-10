@@ -16,6 +16,10 @@ const DISPATCHABLE_SHIPPING_STATUSES: Record<string, true> = {
 
 export const MENGANTAR_DISPATCH_CLAIM_TTL_MS = 2 * 60 * 1000;
 
+/** ADR-045: a push runs only on the store's own Mengantar key. */
+export const MENGANTAR_KEY_REQUIRED =
+  "API key Mengantar belum disimpan. Simpan API key Mengantar Anda di Profil, atau kirim di luar Mengantar.";
+
 export type MengantarDispatchEligibilityInput = {
   paymentMethod: string;
   paymentStatus: string;
@@ -28,6 +32,13 @@ export type MengantarDispatchEligibilityInput = {
   pickupAddressId?: string | null;
   fulfillmentType?: string | null;
   shippingChannel?: string | null;
+  /**
+   * ADR-045: whether the store's own Mengantar key is saved (`mengantarKeySaved`).
+   * A push runs only on it; a warehouse can still hold a pickup id from a key
+   * the store later removed, so the pickup id alone is not enough. Required,
+   * so no screen can call an order pushable without asking.
+   */
+  mengantarKeySaved: boolean;
 };
 
 export type MengantarDispatchEligibility = {
@@ -151,6 +162,9 @@ export function getMengantarDispatchEligibility(
   }
   if (!input.courierCode?.trim()) {
     return { eligible: false, reason: "Kurir belum dipilih." };
+  }
+  if (!input.mengantarKeySaved) {
+    return { eligible: false, reason: MENGANTAR_KEY_REQUIRED };
   }
   if (!input.pickupAddressId?.trim()) {
     return {

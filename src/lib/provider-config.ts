@@ -106,6 +106,11 @@ export async function getProviderConfig(
   };
 }
 
+/** Whether the store's own Mengantar key is saved: the only key a push, pickup or tracking call runs on (ADR-045). */
+export async function mengantarKeySaved(database: D1Database): Promise<boolean> {
+  return Boolean((await getProviderConfig(database)).mengantar.apiKey);
+}
+
 /** The store's own area pair when both ids are set and valid, else the default pair. */
 export function autoLarisAreaPair(originId: string, destinationId: string): { originId: string; destinationId: string; customArea: boolean } {
   const areaId = (value: string) => /^\d{1,20}$/.test(value) && Number(value) > 0;

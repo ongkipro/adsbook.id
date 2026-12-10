@@ -1,6 +1,7 @@
 import { AWAITING_PAYMENT_SQL, LIST_SHIPPING_STATUS_SQL, shippingListFilter } from "./order-list-filter.ts";
 import { leadRowSql, orderRowSql } from "./order-metrics.ts";
 import { getMengantarDispatchEligibility, MENGANTAR_DISPATCH_CLAIM_TTL_MS } from "./payment-dispatch-policy.ts";
+import { mengantarKeySaved } from "./provider-config.ts";
 import { matchesShippingQueue } from "./shipping-queue.ts";
 
 /**
@@ -139,6 +140,7 @@ export async function readOrderAttention(
     ).bind(new Date(now - STALE_AFTER_MS).toISOString()),
   ])) as [D1Result<PendingRow>, D1Result<ShipmentRow>, D1Result<{ awaiting_payment: number | null; awaiting_payment_stale: number | null; transfer_unconfirmed: number | null; transfer_unconfirmed_stale: number | null; digital_unpaid: number | null; digital_unpaid_stale: number | null; leads_new: number | null; leads_new_stale: number | null }>];
 
+  const keySaved = await mengantarKeySaved(database);
   const pendingRows = (pending.results ?? []).slice(0, ATTENTION_ROW_LIMIT);
   const shipmentRows = (shipments.results ?? []).slice(0, ATTENTION_ROW_LIMIT);
   const capped = (pending.results?.length ?? 0) > ATTENTION_ROW_LIMIT || (shipments.results?.length ?? 0) > ATTENTION_ROW_LIMIT;
@@ -160,6 +162,7 @@ export async function readOrderAttention(
       // claim still within its two minutes is a push in progress, not a problem.
       if (error && !inFlight) pushProblem += 1;
       const eligibility = getMengantarDispatchEligibility({
+        mengantarKeySaved: keySaved,
         paymentMethod: row.payment_method || "",
         paymentStatus: row.payment_status || "",
         shippingStatus: "pending",
