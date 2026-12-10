@@ -17,10 +17,16 @@
 import { checkRateLimit } from "../lib/rate-limit.ts";
 import { DEFAULT_MENGANTAR_BASE_URL, getProviderConfig } from "../lib/provider-config.ts";
 
-/** Real Mengantar calls a store may make on the platform key per hour (rate checks and kecamatan searches). */
+/** Real Mengantar calls a store may make on the platform key per hour, per purpose. */
 export const PLATFORM_MENGANTAR_CALLS_PER_HOUR = 300;
 const HOUR_MS = 60 * 60 * 1000;
-const ALLOWANCE_KEY = "platform-mengantar-calls";
+/**
+ * Two allowances per store: rate quotes (checkout and the admin checker) and
+ * kecamatan searches (anonymous on the storefront). A bot typing into the
+ * public search can spend the search allowance only; buyers keep their quotes.
+ */
+export type PlatformMengantarPurpose = "quote" | "search";
+const allowanceKey = (purpose: PlatformMengantarPurpose) => `platform-mengantar-${purpose}`;
 
 export const PLATFORM_MENGANTAR_UNAVAILABLE =
   "Ongkir sementara tidak tersedia. Coba lagi beberapa saat lagi.";
@@ -38,6 +44,24 @@ export function platformMengantarKey(env: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+/**
+ * The endpoint the platform key calls: Mengantar's own, unless the Worker sets
+ * `PLATFORM_MENGANTAR_BASE_URL` (the local provider stand-in, `scripts/dev-local.ts`).
+ * Plain http only for a loopback host, so a production value can never downgrade.
+ */
+export function platformMengantarBaseUrl(env: unknown): string {
+  const raw = (env as { PLATFORM_MENGANTAR_BASE_URL?: unknown } | null | undefined)?.PLATFORM_MENGANTAR_BASE_URL;
+  if (typeof raw !== "string" || !raw.trim()) return DEFAULT_MENGANTAR_BASE_URL;
+  try {
+    const url = new URL(raw.trim());
+    const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname.endsWith(".localhost");
+    if (url.protocol === "https:" || (url.protocol === "http:" && loopback)) return url.origin + url.pathname.replace(/\/$/, "");
+  } catch {
+    // fall through
+  }
+  return DEFAULT_MENGANTAR_BASE_URL;
+}
+
 /** Whether a store without its own key can still be quoted (the platform key is configured). */
 export function platformMengantarAvailable(env: unknown): boolean {
   return platformMengantarKey(env) !== "";
@@ -52,7 +76,7 @@ export async function quoteMengantarConfig(database: D1Database, env: unknown): 
   if (own.apiKey) return { apiKey: own.apiKey, baseUrl: own.baseUrl, source: "dashboard" };
   const key = platformMengantarKey(env);
   return key
-    ? { apiKey: key, baseUrl: DEFAULT_MENGANTAR_BASE_URL, source: "platform" }
+    ? { apiKey: key, baseUrl: platformMengantarBaseUrl(env), source: "platform" }
     : { apiKey: "", baseUrl: own.baseUrl, source: "none" };
 }
 
@@ -61,9 +85,13 @@ export async function quoteMengantarConfig(database: D1Database, env: unknown): 
  * call. False: refuse it (also when the count cannot be kept: the shared
  * account is not spent blind). A seller's own key never spends here.
  */
-export async function spendPlatformMengantarCall(database: D1Database, config: Pick<QuoteMengantarConfig, "source">): Promise<boolean> {
+export async function spendPlatformMengantarCall(
+  database: D1Database,
+  config: Pick<QuoteMengantarConfig, "source">,
+  purpose: PlatformMengantarPurpose = "quote",
+): Promise<boolean> {
   if (config.source !== "platform") return true;
-  const result = await checkRateLimit(database, ALLOWANCE_KEY, PLATFORM_MENGANTAR_CALLS_PER_HOUR, HOUR_MS, true, "closed");
+  const result = await checkRateLimit(database, allowanceKey(purpose), PLATFORM_MENGANTAR_CALLS_PER_HOUR, HOUR_MS, true, "closed");
   return result.allowed;
 }
 
@@ -72,10 +100,11 @@ export function metered<A extends unknown[], R>(
   database: D1Database,
   config: Pick<QuoteMengantarConfig, "source">,
   call: (...args: A) => Promise<R>,
+  purpose: PlatformMengantarPurpose = "quote",
 ): (...args: A) => Promise<R> {
   if (config.source !== "platform") return call;
   return async (...args: A) => {
-    if (!(await spendPlatformMengantarCall(database, config))) throw new PlatformMengantarLimitError();
+    if (!(await spendPlatformMengantarCall(database, config, purpose))) throw new PlatformMengantarLimitError();
     return call(...args);
   };
 }

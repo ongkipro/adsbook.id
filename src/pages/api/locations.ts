@@ -70,7 +70,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const config = await quoteMengantarConfig(db, getRuntimeEnv(locals));
       if (!config.apiKey) return null;
       const client = new MengantarClient(config.apiKey, config.baseUrl);
-      const search = metered(db, config, (keyword: string) => client.searchAddress(keyword));
+      const search = metered(db, config, (keyword: string) => client.searchAddress(keyword), "search");
       // Past the store's platform allowance the search finds nothing new; the built-in district list still answers.
       return (keyword: string) => search(keyword).catch((error: unknown) => {
         if (error instanceof PlatformMengantarLimitError) return [];

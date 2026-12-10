@@ -26,7 +26,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     }
 
     const client = new MengantarClient(config.apiKey, config.baseUrl);
-    const searchAddress = metered(database, config, (keyword: string) => client.searchAddress(keyword));
+    const searchAddress = metered(database, config, (keyword: string) => client.searchAddress(keyword), "search");
     const estimateRates = metered(database, config, (input: Parameters<MengantarClient["estimateRates"]>[0]) => client.estimateRates(input));
 
     if (action === "search-address") {
