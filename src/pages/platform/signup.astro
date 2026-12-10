@@ -136,6 +136,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
           <ul id="passwordRules" class="pw-rules" aria-live="polite">
             <li id="ruleLength" data-ok="false">10+ karakter <span id="pwCount">(0/10)</span></li>
             <li id="ruleDiff" data-ok="true">Berbeda dari email</li>
+            <li id="ruleCommon" data-ok="true">Bukan password umum (misalnya password123)</li>
           </ul>
           <p id="passwordError" class="field-error" hidden></p>
         </div>
@@ -212,6 +213,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
 </SiteLayout>
 
 <script>
+  import { COMMON_PASSWORD_MESSAGE, isCommonPassword } from '../../lib/common-passwords.ts';
 
   const form = document.getElementById('signupForm') as HTMLFormElement;
   const summary = document.getElementById('errorSummary') as HTMLElement;
@@ -228,6 +230,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
   const toggle = document.getElementById('togglePassword') as HTMLButtonElement;
   const ruleLength = document.getElementById('ruleLength') as HTMLElement;
   const ruleDiff = document.getElementById('ruleDiff') as HTMLElement;
+  const ruleCommon = document.getElementById('ruleCommon') as HTMLElement;
   const pwCount = document.getElementById('pwCount') as HTMLElement;
   const stepBack = document.getElementById('stepBack') as HTMLButtonElement;
   const stepNow = document.getElementById('stepNow') as HTMLElement;
@@ -455,6 +458,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
     pwCount.textContent = lenOk ? '' : `(${Math.min(pw.length, 10)}/10)`;
     ruleLength.dataset.ok = String(lenOk);
     ruleDiff.dataset.ok = String(diffOk);
+    ruleCommon.dataset.ok = String(!pw || !isCommonPassword(pw));
   };
 
   const isButton = (element: HTMLElement) => element instanceof HTMLButtonElement;
@@ -659,6 +663,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
       const pw = password.value;
       if (pw.length < 10 || pw.length > 128) return stepError('password', 'Password 10–128 karakter.'), false;
       if (pw.toLowerCase() === normalizedEmail()) return stepError('password', 'Password tidak boleh sama dengan email.'), false;
+      if (isCommonPassword(pw)) return stepError('password', COMMON_PASSWORD_MESSAGE), false;
       if (!(document.getElementById('terms') as HTMLInputElement).checked) return stepError('terms', 'Setujui syarat & ketentuan untuk melanjutkan.'), false;
       return true;
     }

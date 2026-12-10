@@ -16,6 +16,7 @@
  *    break-glass (PLATFORM-RUNBOOK §10.4).
  */
 import { EMAIL_USERNAME_PATTERN, hashAdminPassword } from "../../lib/admin-credentials.ts";
+import { COMMON_PASSWORD_MESSAGE, isCommonPassword } from "../../lib/common-passwords.ts";
 import { verifyPasswordHash } from "../../lib/auth.ts";
 import { checkRateLimit } from "../../lib/rate-limit.ts";
 import { ensureControlPlane } from "../control-plane.ts";
@@ -87,6 +88,7 @@ export function validatePlatformPassword(password: unknown, email: string, curre
   if (email && password.trim().toLowerCase() === email.trim().toLowerCase()) {
     return "Password baru tidak boleh sama dengan email.";
   }
+  if (isCommonPassword(password)) return COMMON_PASSWORD_MESSAGE;
   if (current !== undefined && password === current) {
     return "Password baru harus berbeda dari password sekarang.";
   }
