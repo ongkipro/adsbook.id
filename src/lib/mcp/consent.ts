@@ -19,7 +19,13 @@ export const PERMISSION_LABELS: Record<McpPermission, string> = {
   "mcp:landing:write": "Membuat dan mengubah draft landing page",
   "mcp:landing:publish": "Menayangkan dan menurunkan landing page (dilihat pembeli)",
   "mcp:tracking:write": "Mengatur Meta Pixel dan Test Event Code, mengirim test event",
+  "mcp:catalog:write": "Menambah produk dan mengaktifkan atau menonaktifkannya",
+  "mcp:warehouse:write": "Menambah dan mengubah gudang (alamat pickup Mengantar)",
+  "mcp:payment:write": "Menambah rekening bank tujuan transfer pembeli (berisiko)",
 };
+
+/** Unchecked on the consent page: the person ticks these on purpose. */
+const RISKY: ReadonlySet<McpPermission> = new Set(["mcp:landing:publish", "mcp:payment:write"]);
 
 const OAUTH_FIELDS = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "scope", "resource"];
 
@@ -98,7 +104,7 @@ function consentView(input: {
     options: input.offer.map((permission) => ({
       permission,
       label: PERMISSION_LABELS[permission],
-      checked: permission !== "mcp:landing:publish",
+      checked: !RISKY.has(permission),
       locked: permission === "mcp:read",
     })),
   };

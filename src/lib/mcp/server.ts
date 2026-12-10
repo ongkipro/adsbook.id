@@ -15,13 +15,25 @@ import { authorizeMcpCall, readMcpSettings } from "./grants.ts";
 import { checkMcpLimits } from "./limits.ts";
 import { jsonResponse, unauthorizedResponse, verifyAccessToken } from "./oauth.ts";
 import { McpToolError, type McpTool, type McpToolContext } from "./tools/define.ts";
+import { bankTools } from "./tools/bank.ts";
+import { catalogTools } from "./tools/catalog.ts";
 import { landingTools } from "./tools/landing.ts";
 import { mediaTools } from "./tools/media.ts";
 import { productTools } from "./tools/products.ts";
 import { storeTools } from "./tools/store.ts";
 import { trackingTools } from "./tools/tracking.ts";
+import { warehouseTools } from "./tools/warehouse.ts";
 
-export const MCP_TOOLS: readonly McpTool[] = [...storeTools, ...productTools, ...landingTools, ...mediaTools, ...trackingTools];
+export const MCP_TOOLS: readonly McpTool[] = [
+  ...storeTools,
+  ...productTools,
+  ...catalogTools,
+  ...warehouseTools,
+  ...bankTools,
+  ...landingTools,
+  ...mediaTools,
+  ...trackingTools,
+];
 
 const PERMISSION_MESSAGES: Record<string, string> = {
   permission_missing: "Izin {permission} belum diberikan ke aplikasi ini. Minta pemilik toko menambahkannya: hubungkan ulang dan centang izin itu.",
@@ -74,7 +86,7 @@ function buildServer(ctx: McpToolContext & { grantId: string }) {
     { name: "adsbook.id", version: "1.0.0" },
     {
       instructions:
-        "Tools for one adsbook.id store. Landing pages are created as drafts; a person publishes them unless the grant holds mcp:landing:publish. Call landing_pages_section_guide before writing sections. No tool returns buyer data or secrets.",
+        "Tools for one adsbook.id store. Landing pages are created as drafts; a person publishes them unless the grant holds mcp:landing:publish. Call landing_pages_section_guide before writing sections. To set up a new store, read store_get_overview setup.open_steps and work through them (products, warehouse, bank account); the Mengantar API key and payment keys are set only in admin. No tool returns buyer data or secrets.",
     },
   );
   for (const tool of MCP_TOOLS) {
