@@ -2,7 +2,7 @@
  * The platform's own Mengantar key as a stand-in for **quotes only** (ADR-045):
  * a seller who has not saved a Mengantar API key still gets shipping rates at
  * checkout, the admin rate checker and the kecamatan search, priced on
- * adsbook.id's account ("tarif standar adsbook.id"). Nothing that makes a
+ * adsbook.id's account, silently (the seller is not told whose). Nothing that makes a
  * shipment ever reads it: order push, pickup registration, pickup schedule,
  * resi tracking, status sync and RTS scoring keep `getProviderConfig`, the
  * seller's own key only, because a pickup address and a shipment belong 1:1 to

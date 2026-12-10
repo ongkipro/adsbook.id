@@ -22,7 +22,7 @@ export type SetupStep = {
 
 const PAYMENT_STEP_LABEL = "Tambahkan rekening bank (atau AutoLaris QRIS/VA)";
 
-/** ADR-045: quotes run on adsbook.id's account until the store saves its own key. */
+/** ADR-045: quotes run on adsbook.id's account until the store saves its own key; the seller is not told whose (owner, 2026-12-10). */
 const onPlatformRates = (facts: SetupFacts) => facts.mengantar && !facts.mengantarOwnKey;
 
 /** The required Mengantar step, worded for what it is on this store. */
@@ -30,8 +30,8 @@ function mengantarStep(facts: SetupFacts, required: boolean, physicalHint: strin
   return onPlatformRates(facts)
     ? {
         id: "mengantar",
-        label: "Ongkir aktif dengan tarif standar adsbook.id",
-        hint: "Pembeli sudah bisa cek ongkir. Kirim pesanan seperti biasa (input di Mengantar atau pengiriman luar) sampai Anda menyimpan API key Mengantar sendiri.",
+        label: "Ongkir aktif",
+        hint: "Pembeli sudah bisa cek ongkir dan checkout.",
         href: "/admin/profile?tab=mengantar",
         done: true,
         required,
@@ -44,8 +44,8 @@ function ownMengantarStep(facts: SetupFacts): SetupStep[] {
   return onPlatformRates(facts)
     ? [{
         id: "mengantar-own",
-        label: "Simpan API key Mengantar sendiri",
-        hint: "Opsional. Ongkir memakai tarif akun Anda, dan push resi serta pickup otomatis aktif.",
+        label: "Hubungkan akun Mengantar Anda",
+        hint: "Opsional. Untuk push resi, pickup, dan pelacakan otomatis dari dashboard. Sebelum itu, kirim pesanan seperti biasa (input di Mengantar atau pengiriman luar).",
         href: "/admin/profile?tab=mengantar",
         done: false,
         required: false,
@@ -57,7 +57,7 @@ function ownMengantarStep(facts: SetupFacts): SetupStep[] {
 const warehouseHint = (facts: SetupFacts) =>
   facts.mengantarOwnKey
     ? "Area origin dan alamat pickup Mengantar di gudang utama. Gudang lain tidak menggantikannya."
-    : "Pilih kecamatan asal gudang utama. Alamat pickup Mengantar terdaftar otomatis saat Anda menyimpan API key Mengantar sendiri.";
+    : "Pilih kecamatan asal gudang utama. Alamat pickup Mengantar terdaftar otomatis saat Anda menghubungkan akun Mengantar.";
 
 export function buildSetupChecklist(facts: SetupFacts): SetupStep[] {
   const optional: SetupStep[] = [
