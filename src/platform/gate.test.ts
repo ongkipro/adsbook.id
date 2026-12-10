@@ -94,12 +94,14 @@ test("the control-plane chain creates every table of the data model, with the pi
     "rate_limits",
     "shared_mengantar_areas",
     "signup_email_challenges",
+    "signup_vouchers",
     "subscription_invoices",
     "tenant_events",
     "tenant_health",
     "tenant_hosts",
     "tenant_usage_daily",
     "tenants",
+    "voucher_redemptions",
     "webhook_secrets",
   ]);
   assert.equal(CHAIN.length, PLATFORM_SCHEMA_VERSION);

@@ -9,7 +9,12 @@ export type BillingInvoicePdfInput = {
   invoiceNumber: string;
   cycleLabel: string;
   days: number;
+  /** The price billed before PPN (net of a voucher discount). */
   amountIdr: number;
+  /** BILL-8: the cycle price and the discount of a voucher invoice; absent or null otherwise. */
+  listAmountIdr?: number | null;
+  discountIdr?: number | null;
+  voucherCode?: string | null;
   vatIdr: number;
   vatLabel: string;
   adminFeeIdr: number;
@@ -166,13 +171,21 @@ export function buildBillingInvoicePdf(input: BillingInvoicePdfInput): Uint8Arra
   drawText(ops, `Langganan adsbook.id Pro - ${input.cycleLabel}`, MARGIN + 12, rowY + 10, 10.5, { bold: true, color: ink });
   drawText(ops, "1 langganan = 1 toko & 1 domain sendiri, tanpa potongan transaksi", MARGIN + 12, rowY - 4, 8.5, { color: muted });
   drawText(ops, `${input.days} hari`, MARGIN + 305, rowY + 6, 10, { color: ink });
-  drawText(ops, formatIdr(input.amountIdr), rightX - 12, rowY + 6, 10.5, { bold: true, color: ink, align: "right" });
+  const discount = input.discountIdr && input.discountIdr > 0 ? input.discountIdr : 0;
+  drawText(ops, formatIdr(input.listAmountIdr ?? input.amountIdr), rightX - 12, rowY + 6, 10.5, { bold: true, color: ink, align: "right" });
   drawLine(ops, MARGIN, rowY - 16, rightX, rowY - 16, lineGray);
 
   // Totals block (right aligned)
   let sumY = rowY - 40;
   const labelX = MARGIN + 290;
   const valX = rightX - 12;
+
+  // BILL-8: between the cycle price and the subtotal; no other line changes.
+  if (discount) {
+    drawText(ops, `Diskon voucher (${input.voucherCode ?? "-"})`, labelX, sumY, 9.5, { color: muted });
+    drawText(ops, `- ${formatIdr(discount)}`, valX, sumY, 9.5, { color: ink, align: "right" });
+    sumY -= 20;
+  }
 
   drawText(ops, "Subtotal Paket", labelX, sumY, 9.5, { color: muted });
   drawText(ops, formatIdr(input.amountIdr), valX, sumY, 9.5, { color: ink, align: "right" });

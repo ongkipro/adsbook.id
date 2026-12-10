@@ -20,6 +20,8 @@ const suffix = tenantHostSuffix(env);
 
 const rawPaket = Astro.url.searchParams.get('paket') ?? '';
 const chosenPlan = PLANS.find((plan) => plan.code === rawPaket) ?? null;
+// BILL-8: `?voucher=` pre-fills the optional code; the server checks it when the store is created.
+const prefillVoucher = (Astro.url.searchParams.get('voucher') ?? '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32);
 // The returning seller's door moved to its own page (AUTH-LOGIN-REGISTER-UX-SPEC §2.3);
 // an old "/daftar?masuk=1" link or bookmark lands there.
 if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk', 302);
@@ -165,6 +167,15 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
           <span id="resendWait" class="code-wait"></span>
           <button id="changeEmail" type="button" class="link-btn">Ganti email</button>
         </div>
+        <div class="field">
+          <div class="label-row">
+            <label for="voucher">Kode voucher</label>
+            <span class="optional-tag">Opsional</span>
+          </div>
+          <input id="voucher" name="voucher" type="text" maxlength="32" value={prefillVoucher} autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Contoh: LAUNCH50" aria-describedby="voucherHint voucherError" />
+          <p id="voucherHint" class="field-hint">Diskon untuk satu tagihan langganan dalam 30 hari pertama.</p>
+          <p id="voucherError" class="field-error" hidden></p>
+        </div>
         <p id="turnstileError" class="field-error" hidden role="alert"></p>
         <button id="submitSignup" type="submit" class="submit-btn">Buat Toko Gratis →</button>
       </section>
@@ -235,6 +246,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
   const security = document.getElementById('securityStatus') as HTMLElement;
   const sendCode = document.getElementById('sendCode') as HTMLButtonElement;
   const emailCodeInput = document.getElementById('emailCode') as HTMLInputElement;
+  const voucherInput = document.getElementById('voucher') as HTMLInputElement;
   const codeHint = document.getElementById('codeHint') as HTMLElement;
   const codeNote = document.getElementById('codeNote') as HTMLElement;
   const resendCode = document.getElementById('resendCode') as HTMLButtonElement;
@@ -476,6 +488,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
     password: { input: password, error: document.getElementById('passwordError') as HTMLElement, step: 3 },
     terms: { input: document.getElementById('terms') as HTMLElement, error: document.getElementById('termsError') as HTMLElement, step: 3 },
     emailCode: { input: emailCodeInput, error: document.getElementById('emailCodeError') as HTMLElement, step: 4 },
+    voucher: { input: voucherInput, error: document.getElementById('voucherError') as HTMLElement, step: 4 },
     // The bot check answers for whichever call is open: the code request (step 3) or, on step 4,
     // the resend and the signup itself. Each step keeps its error above its own button.
     turnstile: {
@@ -523,6 +536,7 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
     dropStaleChallenge();
   });
   whatsappInput.addEventListener('input', () => clearFieldError('whatsapp'));
+  voucherInput.addEventListener('input', () => clearFieldError('voucher'));
   emailCodeInput.addEventListener('input', () => {
     // Digits only (a pasted "1234 5678" or "123-456-78" still fits), at most eight.
     const digits = emailCodeInput.value.replace(/\D+/g, '').slice(0, 8);
@@ -953,6 +967,8 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
           event_id: eventId,
           challenge_id: held.id,
           email_code: code,
+          // Omitted when empty: a signup without a code sends the same payload as before BILL-8.
+          voucher: String(values.get('voucher') ?? '').trim() || undefined,
         }),
       });
       const payload = await response.json().catch(() => ({}));
@@ -965,7 +981,8 @@ if (Astro.url.searchParams.get('masuk') === '1') return Astro.redirect('/masuk',
         // wrong or expired code, a bot-check refusal or a general failure keeps the seller on this
         // step with the same challenge.
         const refused = (payload.errors || {}) as Record<string, string>;
-        if (Object.entries(refused).some(([key, text]) => text && key !== 'emailCode' && key !== 'turnstile')) dropChallenge();
+        // A refused voucher is answered before the code is claimed: the seller fixes or clears it and stays here.
+        if (Object.entries(refused).some(([key, text]) => text && key !== 'emailCode' && key !== 'turnstile' && key !== 'voucher')) dropChallenge();
         showErrors(
           payload.error || 'Pendaftaran gagal.',
           payload.errors || {},

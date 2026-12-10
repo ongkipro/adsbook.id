@@ -35,6 +35,7 @@ import { openTenantDb } from "./tenant-db.ts";
 import { issueWebhookToken } from "./webhook-secrets.ts";
 import { CURRENT_LEGAL_VERSION } from "./legal-texts.ts";
 import { emailTransportFromEnv, type EmailTransport } from "./seller-email.ts";
+import { claimableVoucherId, normaliseVoucherCode, redemptionInsert, VOUCHER_UNAVAILABLE_ERROR, VOUCHER_UNAVAILABLE_MESSAGE } from "./vouchers.ts";
 import {
   challengeClaim,
   challengeHash,
@@ -76,9 +77,11 @@ export type SignupInput = {
   /** T-58: the mailbox proof from `requestSignupEmailCode`. Mandatory. */
   challengeId?: unknown;
   emailCode?: unknown;
+  /** BILL-8: the optional signup voucher code (`?voucher=` pre-fills it). */
+  voucher?: unknown;
 };
 
-export type SignupFieldErrors = Partial<Record<"storeName" | "ownerName" | "slug" | "email" | "whatsapp" | "password" | "terms" | "turnstile" | "emailCode", string>>;
+export type SignupFieldErrors = Partial<Record<"storeName" | "ownerName" | "slug" | "email" | "whatsapp" | "password" | "terms" | "turnstile" | "emailCode" | "voucher", string>>;
 
 export type SignupPlan = {
   storeName: string;
@@ -172,6 +175,7 @@ const CODE_INVALID_MESSAGE = "Kode verifikasi salah atau sudah tidak berlaku. Mi
 const CODE_INVALID = { status: 400, error: CODE_INVALID_MESSAGE, errors: { emailCode: CODE_INVALID_MESSAGE } } as const;
 const TURNSTILE_FAILED = { status: 400, error: "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.", errors: { turnstile: "Verifikasi gagal." } } as const;
 const SIGNUP_UNAVAILABLE = { status: 503, error: "Pendaftaran belum tersedia." } as const;
+const VOUCHER_REFUSED = { status: 400, error: "Periksa kembali isian formulir.", errors: { voucher: VOUCHER_UNAVAILABLE_MESSAGE } } as const;
 
 export type SignupCodeResult =
   | { status: 200; challengeId: string }
@@ -294,6 +298,12 @@ export async function signup(
   // limit and the human check, so the answer is no cheaper to harvest than a signup.
   if (await emailTaken(platformDb, plan.email)) return EMAIL_TAKEN;
 
+  // BILL-8: an optional voucher, asked after the rate limit, the proof's shape
+  // and Turnstile, before anything is reserved; every refusal is one answer.
+  const voucherCode = normaliseVoucherCode(input.voucher);
+  const voucherId = voucherCode ? await claimableVoucherId(platformDb, voucherCode, now()) : null;
+  if (voucherCode !== undefined && !voucherId) return VOUCHER_REFUSED;
+
   const tenantId = newTenantId();
   const host = `${plan.slug}.${tenantHostSuffix(env)}`;
   const at = now().toISOString();
@@ -308,8 +318,13 @@ export async function signup(
     now: now().getTime(),
   });
   try {
-    const [, reserved] = await platformDb.batch([
+    // The redemption goes ahead of the tenant: its trigger throws when the
+    // voucher filled up, was disabled or passed its deadline since the check
+    // above, and the whole batch (the code's consumption too) rolls back.
+    const redemption = voucherId ? [redemptionInsert(platformDb, { voucherId, tenantId, at }, claim.guard, claim.guardBinds)] : [];
+    const results = await platformDb.batch([
       claim.consume,
+      ...redemption,
       platformDb
         .prepare(`INSERT INTO tenants (id, slug, store_name, owner_name, owner_email, owner_whatsapp, status, plan_id, created_at) SELECT ?, ?, ?, ?, ?, ?, 'provisioning', 'pilot', ? WHERE ${claim.guard}`)
         .bind(tenantId, plan.slug, plan.storeName, plan.ownerName, plan.email, plan.whatsapp, at, ...claim.guardBinds),
@@ -322,8 +337,11 @@ export async function signup(
         .prepare(`INSERT INTO platform_identities (identifier, tenant_id, kind, created_at) SELECT ?, ?, 'owner_email', ? WHERE ${claim.guard}`)
         .bind(plan.email, tenantId, at, ...claim.guardBinds),
     ]);
-    if (Number(reserved.meta?.changes ?? 0) !== 1) return CODE_INVALID;
+    const reserved = results[1 + redemption.length];
+    if (Number(reserved?.meta?.changes ?? 0) !== 1) return CODE_INVALID;
   } catch (error) {
+    // Before the generic constraint branch, which would answer "address taken".
+    if (String(error).includes(VOUCHER_UNAVAILABLE_ERROR)) return VOUCHER_REFUSED;
     if (/platform_identities|owner_email/i.test(String(error))) return EMAIL_TAKEN;
     if (/UNIQUE|PRIMARY KEY|constraint/i.test(String(error))) {
       const suggestions = await suggestFreeSlugs(platformDb, plan.slug, 3).catch(() => []);

@@ -34,12 +34,15 @@ const CYCLE_NOTES: Record<BillingCycle["code"], string> = {
   "12m": "Bayar 10 bulan, gratis 2 bulan",
 };
 
+
 const STATUS_LABELS: Record<BillingInvoice["status"], string> = {
   pending: "Menunggu bayar",
   paid: "Lunas",
   expired: "Kedaluwarsa",
   cancelled: "Diganti",
 };
+/** BILL-8: a paid invoice that credited no days must not read as plain "Lunas". */
+const HELD_LABEL = "Lunas, ditahan";
 
 const billingDateGroup = (iso: string | null) =>
   iso
@@ -291,6 +294,7 @@ export function BillingManager() {
 
   const summary = stateSummary(billing);
   const chosenCycle = billing.cycles.find((entry) => entry.code === cycle);
+  const voucher = billing.voucher ?? null;
 
   return (
     <div className="space-y-5">
@@ -336,6 +340,18 @@ export function BillingManager() {
           </div>
         </div>
 
+        {voucher && (
+          <div id="voucherNotice" role="note" className="mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950">
+            <p className="font-medium">
+              Voucher <span className="font-mono">{voucher.code}</span> ·{" "}
+              {voucher.kind === "percent" ? `diskon ${voucher.value}%` : `potongan ${billingIdr(voucher.value)}`}
+            </p>
+            <p className="mt-0.5 text-xs text-blue-900">
+              Berlaku untuk satu tagihan yang dibuat sebelum {billingWhen(voucher.openUntil)}. Perpanjangan berikutnya kembali ke harga normal.
+            </p>
+          </div>
+        )}
+
         <fieldset className="mt-4">
           <legend className="sr-only">Pilih paket langganan</legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -361,9 +377,17 @@ export function BillingManager() {
                     <span className="whitespace-nowrap font-semibold text-slate-950">{entry.label}</span>
                     {best && <Badge className="shrink-0">Hemat</Badge>}
                   </span>
-                  <span className="text-lg font-semibold tabular-nums text-slate-950">{billingIdr(entry.amount)}</span>
+                  <span className="text-lg font-semibold tabular-nums text-slate-950">
+                    {billingIdr(entry.amount)}
+                    {entry.listAmount ? (
+                      <s className="block text-xs font-normal text-slate-500">
+                        <span className="sr-only">harga normal </span>
+                        {billingIdr(entry.listAmount)}
+                      </s>
+                    ) : null}
+                  </span>
                   <span className="text-xs text-slate-600">
-                    {entry.days} hari · {CYCLE_NOTES[entry.code]}
+                    {entry.days} hari{entry.listAmount ? "" : ` · ${CYCLE_NOTES[entry.code]}`}
                   </span>
                   <span className="text-xs tabular-nums text-slate-500">
                     + {billing.vatLabel} {billingIdr(entry.vat)}
@@ -443,14 +467,16 @@ export function BillingManager() {
                       <TableCell>
                         <Badge
                           variant={
-                            invoice.status === "paid"
-                              ? "default"
-                              : invoice.status === "pending"
-                                ? "secondary"
-                                : "outline"
+                            invoice.held
+                              ? "outline"
+                              : invoice.status === "paid"
+                                ? "default"
+                                : invoice.status === "pending"
+                                  ? "secondary"
+                                  : "outline"
                           }
                         >
-                          {STATUS_LABELS[invoice.status]}
+                          {invoice.held ? HELD_LABEL : STATUS_LABELS[invoice.status]}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
@@ -488,8 +514,9 @@ export function BillingManager() {
                   {group.items.map((invoice) => {
                     const isOpenPending = invoice.id === open?.id;
                     const cycleLabel = billing.cycles.find((entry) => entry.code === invoice.cycle)?.label ?? invoice.cycle;
-                    const badgeVariant =
-                      invoice.status === "paid"
+                    const badgeVariant = invoice.held
+                      ? "outline"
+                      : invoice.status === "paid"
                         ? "default"
                         : invoice.status === "pending"
                           ? "secondary"
@@ -510,7 +537,7 @@ export function BillingManager() {
                           </p>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <Badge variant={badgeVariant}>{STATUS_LABELS[invoice.status]}</Badge>
+                          <Badge variant={badgeVariant}>{invoice.held ? HELD_LABEL : STATUS_LABELS[invoice.status]}</Badge>
                           {invoice.status === "paid" ? (
                             <a
                               href={`/api/admin/billing/${encodeURIComponent(invoice.id)}/invoice.pdf`}

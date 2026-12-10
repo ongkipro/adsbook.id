@@ -66,6 +66,54 @@ export function isCycleCode(value: unknown): value is CycleCode {
   return typeof value === "string" && Object.hasOwn(BILLING_CYCLES, value);
 }
 
+// ── Signup voucher (BILL-8, PR-45) ──────────────────────────────────────────
+
+/** The lowest price before PPN a voucher may leave (keeps a fixed-fee VA payable). */
+export const VOUCHER_NET_FLOOR_IDR = 10_000;
+/** A claimed voucher stays open this long after signup, judged when an invoice is created. */
+export const VOUCHER_OPEN_DAYS = 30;
+
+export type VoucherTerms = { kind: "percent" | "fixed_idr"; value: number; cycles: string | null };
+
+/** Whether a voucher covers this cycle (`cycles` NULL means every cycle). */
+export function voucherCoversCycle(terms: Pick<VoucherTerms, "cycles">, cycle: CycleCode): boolean {
+  return !terms.cycles || terms.cycles.split(",").includes(cycle);
+}
+
+/** The discounted price before PPN: max(price − discount, Rp10.000), rounded down to Rp100. */
+export function voucherNetIdr(price: number, terms: Pick<VoucherTerms, "kind" | "value">): number {
+  const discounted = terms.kind === "percent" ? (price * (100 - terms.value)) / 100 : price - terms.value;
+  return Math.floor(Math.max(discounted, VOUCHER_NET_FLOOR_IDR) / 100) * 100;
+}
+
+export type OpenVoucher = VoucherTerms & { redemptionId: string; code: string; claimedAt: string; openUntil: string };
+
+/**
+ * The store's redemption while it is open: unused and `now < claimed_at + 30
+ * days`. Disabling the voucher or passing its claim deadline does not close a
+ * redemption already claimed.
+ */
+export async function openVoucher(platformDb: D1Database, tenantId: string, now = new Date()): Promise<OpenVoucher | null> {
+  const openMs = VOUCHER_OPEN_DAYS * 86_400_000;
+  const row = await platformDb
+    .prepare(
+      `SELECT r.id, r.claimed_at, v.code, v.kind, v.value, v.cycles FROM voucher_redemptions r JOIN signup_vouchers v ON v.id = r.voucher_id
+       WHERE r.tenant_id = ? AND r.invoice_id IS NULL AND r.claimed_at > ?`,
+    )
+    .bind(tenantId, new Date(now.getTime() - openMs).toISOString())
+    .first<{ id: string; claimed_at: string; code: string; kind: VoucherTerms["kind"]; value: number; cycles: string | null }>();
+  if (!row) return null;
+  return {
+    redemptionId: row.id,
+    code: row.code,
+    kind: row.kind,
+    value: Number(row.value),
+    cycles: row.cycles,
+    claimedAt: row.claimed_at,
+    openUntil: new Date(Date.parse(row.claimed_at) + openMs).toISOString(),
+  };
+}
+
 export type BillingState = "preview" | "subscribed" | "grace" | "expired";
 
 /** BILL-5: the state of an active store, from its two control-plane timestamps. */
@@ -228,8 +276,12 @@ export type InvoiceRow = {
   tenant_id: string;
   cycle_code: CycleCode;
   days: number;
-  /** The cycle price, before PPN. */
+  /** The price billed before PPN: the cycle price, or its voucher net (BILL-8). */
   amount_idr: number;
+  /** BILL-8: the cycle price when a voucher discounted it; NULL means no discount (and every older row). */
+  list_amount_idr: number | null;
+  discount_idr: number | null;
+  voucher_redemption_id: string | null;
   /** PPN billed on top of the price; 0 on an invoice from before ADR-043. */
   vat_idr: number;
   /** What the gateway keeps. The platform's cost since ADR-043; billed to the seller before it. */
@@ -242,18 +294,36 @@ export type InvoiceRow = {
   virtual_account: string | null;
   payment_url: string | null;
   status: "pending" | "paid" | "expired" | "cancelled";
+  /** BILL-8: 1 when paid but held (INVOICE_HELD_SQL); only `listInvoices` reads it. */
+  held?: number;
   expires_at: string;
   paid_at: string | null;
   created_at: string;
 };
 
-const INVOICE_COLUMNS = `id, invoice_number, tenant_id, cycle_code, days, amount_idr, vat_idr, admin_fee_idr, total_idr, channel_code,
-  provider_trx_id, qr_payload, virtual_account, payment_url, status, expires_at, paid_at, created_at`;
+const INVOICE_COLUMNS = `id, invoice_number, tenant_id, cycle_code, days, amount_idr, list_amount_idr, discount_idr, voucher_redemption_id,
+  vat_idr, admin_fee_idr, total_idr, channel_code, provider_trx_id, qr_payload, virtual_account, payment_url, status, expires_at, paid_at, created_at`;
+
+/**
+ * BILL-8, the one definition of a held invoice: paid, discounted, and its
+ * redemption is not this invoice's (another invoice claimed it, or the row is
+ * gone), so its payment credited no days. Needs `subscription_invoices i LEFT
+ * JOIN voucher_redemptions r` (HELD_JOIN).
+ * lazy: held never clears; the owner settles it by hand (BILL-6 grant or a
+ * refund) and the row still reads held. Upgrade: record the resolution on the
+ * invoice and exclude resolved rows here.
+ */
+export const HELD_JOIN = "LEFT JOIN voucher_redemptions r ON r.id = i.voucher_redemption_id";
+export const INVOICE_HELD_SQL = "(i.status = 'paid' AND i.voucher_redemption_id IS NOT NULL AND COALESCE(r.invoice_id, '') <> i.id)";
 
 export async function listInvoices(platformDb: D1Database, tenantId: string, limit = 20): Promise<InvoiceRow[]> {
+  const columns = INVOICE_COLUMNS.split(",").map((column) => `i.${column.trim()}`).join(", ");
   return (
     await platformDb
-      .prepare(`SELECT ${INVOICE_COLUMNS} FROM subscription_invoices WHERE tenant_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`)
+      .prepare(
+        `SELECT ${columns}, ${INVOICE_HELD_SQL} AS held FROM subscription_invoices i ${HELD_JOIN}
+         WHERE i.tenant_id = ? ORDER BY i.created_at DESC, i.id DESC LIMIT ?`,
+      )
       .bind(tenantId, limit)
       .all<InvoiceRow>()
   ).results;
@@ -318,8 +388,12 @@ export async function createInvoice(
   if (!gateway) return { ok: false, status: 422, error: "Metode pembayaran tidak tersedia." };
 
   const cycle = BILLING_CYCLES[input.cycle];
-  const vat = vatIdr(cycle.amountIdr);
-  const billed = cycle.amountIdr + vat;
+  // BILL-8: an open redemption for an eligible cycle bills its net price; PPN on the net.
+  const voucher = await openVoucher(platformDb, input.tenantId, now);
+  const discounted = voucher && voucherCoversCycle(voucher, input.cycle) ? voucher : null;
+  const amount = discounted ? voucherNetIdr(cycle.amountIdr, discounted) : cycle.amountIdr;
+  const vat = vatIdr(amount);
+  const billed = amount + vat;
   const requested = gatewayRequestAmount(billed, gateway);
   if (requested < 1) return { ok: false, status: 422, error: "Metode pembayaran tidak tersedia." };
   const id = `inv_${crypto.randomUUID().replace(/-/g, "")}`;
@@ -328,10 +402,15 @@ export async function createInvoice(
   const expiresAt = new Date(now.getTime() + INVOICE_TTL_MS);
   await platformDb
     .prepare(
-      `INSERT INTO subscription_invoices (id, invoice_number, tenant_id, cycle_code, days, amount_idr, vat_idr, total_idr, channel_code, status, expires_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      `INSERT INTO subscription_invoices (id, invoice_number, tenant_id, cycle_code, days, amount_idr, list_amount_idr, discount_idr, voucher_redemption_id,
+         vat_idr, total_idr, channel_code, status, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
     )
-    .bind(id, invoiceNumber, input.tenantId, input.cycle, cycle.days, cycle.amountIdr, vat, billed, channel, expiresAt.toISOString(), now.toISOString())
+    .bind(
+      id, invoiceNumber, input.tenantId, input.cycle, cycle.days, amount,
+      discounted ? cycle.amountIdr : null, discounted ? cycle.amountIdr - amount : null, discounted?.redemptionId ?? null,
+      vat, billed, channel, expiresAt.toISOString(), now.toISOString(),
+    )
     .run();
 
   const token = typeof env.PLATFORM_AUTOLARIS_WEBHOOK_TOKEN === "string" ? env.PLATFORM_AUTOLARIS_WEBHOOK_TOKEN.trim() : "";
@@ -414,17 +493,25 @@ function extendSet(days: string): string {
  * one batch, and the extension is conditioned on this call's settlement id
  * being the one stored, so only the call that moved the invoice to `paid`
  * extends the store.
+ *
+ * BILL-8: the same batch claims the voucher redemption of a discounted
+ * invoice (first paid wins), and the extension also needs "no redemption, or
+ * the redemption is this invoice's". A second discounted invoice paid late is
+ * `paid` (money received) but credits no days: it writes
+ * `subscription_payment_held`, never `subscription_paid`, and returns `held`.
  */
 export async function settleInvoice(
   platformDb: D1Database,
   invoiceId: string,
   settledBy: "advice",
   now = new Date(),
-): Promise<"credited" | "already-paid" | "not-found"> {
+): Promise<"credited" | "held" | "already-paid" | "not-found"> {
   const settlement = crypto.randomUUID();
   const at = now.toISOString();
   // ?1 now, ?2 settlement id, ?3 how, ?4 invoice id.
   const won = "EXISTS (SELECT 1 FROM subscription_invoices WHERE id = ?4 AND settlement_id = ?2)";
+  const credits = `EXISTS (SELECT 1 FROM subscription_invoices i ${HELD_JOIN} WHERE i.id = ?4 AND i.settlement_id = ?2 AND NOT ${INVOICE_HELD_SQL})`;
+  const held = `EXISTS (SELECT 1 FROM subscription_invoices i ${HELD_JOIN} WHERE i.id = ?4 AND i.settlement_id = ?2 AND ${INVOICE_HELD_SQL})`;
   const results = await platformDb.batch([
     platformDb
       .prepare(
@@ -434,8 +521,15 @@ export async function settleInvoice(
       .bind(at, settlement, settledBy, invoiceId),
     platformDb
       .prepare(
+        `UPDATE voucher_redemptions SET invoice_id = ?4, used_at = ?1
+         WHERE id = (SELECT voucher_redemption_id FROM subscription_invoices WHERE id = ?4 AND settlement_id = ?2)
+           AND invoice_id IS NULL`,
+      )
+      .bind(at, settlement, settledBy, invoiceId),
+    platformDb
+      .prepare(
         `UPDATE tenants SET ${extendSet("(SELECT days FROM subscription_invoices WHERE id = ?4)")}
-         WHERE id = (SELECT tenant_id FROM subscription_invoices WHERE id = ?4) AND ${won}`,
+         WHERE id = (SELECT tenant_id FROM subscription_invoices WHERE id = ?4) AND ${won} AND ${credits}`,
       )
       .bind(at, settlement, settledBy, invoiceId),
     platformDb
@@ -443,13 +537,37 @@ export async function settleInvoice(
         `INSERT INTO tenant_events (tenant_id, kind, actor, at, detail_json)
          SELECT tenant_id, 'subscription_paid', 'platform-billing', ?1,
            json_object('invoice', invoice_number, 'cycle', cycle_code, 'days', days, 'total_idr', total_idr, 'vat_idr', vat_idr, 'channel', channel_code, 'by', ?3)
-         FROM subscription_invoices WHERE id = ?4 AND settlement_id = ?2`,
+         FROM subscription_invoices WHERE id = ?4 AND settlement_id = ?2 AND ${credits}`,
+      )
+      .bind(at, settlement, settledBy, invoiceId),
+    platformDb
+      .prepare(
+        `INSERT INTO tenant_events (tenant_id, kind, actor, at, detail_json)
+         SELECT tenant_id, 'subscription_payment_held', 'platform-billing', ?1,
+           json_object('invoice', invoice_number, 'cycle', cycle_code, 'days', days, 'total_idr', total_idr, 'vat_idr', vat_idr,
+             'channel', channel_code, 'by', ?3, 'redemption', voucher_redemption_id, 'reason', 'voucher_already_used')
+         FROM subscription_invoices WHERE id = ?4 AND settlement_id = ?2 AND ${held}`,
       )
       .bind(at, settlement, settledBy, invoiceId),
   ]);
-  if (Number(results[0]?.meta?.changes ?? 0) === 1) return "credited";
-  const exists = await platformDb.prepare("SELECT status FROM subscription_invoices WHERE id = ?").bind(invoiceId).first<{ status: string }>();
-  return exists ? "already-paid" : "not-found";
+  if (Number(results[0]?.meta?.changes ?? 0) === 1) return Number(results[4]?.meta?.changes ?? 0) === 1 ? "held" : "credited";
+  return paidOutcome(platformDb, invoiceId);
+}
+
+/**
+ * What an already-settled invoice reports on every later read: `held` while
+ * its voucher redemption belongs to another invoice (paid, no days credited),
+ * else `already-paid`; `not-found` for no such invoice.
+ */
+async function paidOutcome(platformDb: D1Database, invoiceId: string): Promise<"held" | "already-paid" | "not-found"> {
+  const row = await platformDb
+    .prepare(
+      `SELECT i.id, ${INVOICE_HELD_SQL} AS held FROM subscription_invoices i ${HELD_JOIN} WHERE i.id = ?`,
+    )
+    .bind(invoiceId)
+    .first<{ id: string; held: number }>();
+  if (!row) return "not-found";
+  return Number(row.held) === 1 ? "held" : "already-paid";
 }
 
 /**
@@ -482,11 +600,14 @@ export async function grantSubscription(
   return { ok: true, value: { subscriptionEndsAt: String(row?.subscription_ends_at ?? "") } };
 }
 
-export type CheckOutcome = "credited" | "already-paid" | "pending" | "unproven" | "no-transaction" | "unavailable";
+export type CheckOutcome = "credited" | "held" | "already-paid" | "pending" | "unproven" | "no-transaction" | "unavailable";
 
 /** Ask Advice about one invoice and settle it when, and only when, it says paid. */
 export async function checkInvoice(platformDb: D1Database, env: BillingEnv, invoice: InvoiceRow, now = new Date()): Promise<CheckOutcome> {
-  if (invoice.status === "paid") return "already-paid";
+  if (invoice.status === "paid") {
+    const outcome = await paidOutcome(platformDb, invoice.id);
+    return outcome === "not-found" ? "already-paid" : outcome;
+  }
   if (!invoice.provider_trx_id) return "no-transaction";
   const rail = platformRail(env);
   if (!rail) return "unavailable";
@@ -498,6 +619,11 @@ export async function checkInvoice(platformDb: D1Database, env: BillingEnv, invo
       console.info("platform-billing-advice-paid", { invoice: invoice.invoice_number, code: inquiry.code, status: inquiry.status.slice(0, 60) });
       const tenant = await platformDb.prepare("SELECT slug FROM tenants WHERE id = ?").bind(invoice.tenant_id).first<{ slug: string }>();
       await notifyOperator(env, platformDb, { tenantId: invoice.tenant_id, slug: tenant?.slug ?? invoice.tenant_id, kind: "subscription_paid", onceKey: invoice.invoice_number });
+    } else if (settled === "held") {
+      // BILL-8: money received, no days credited; the owner grants or refunds by hand.
+      console.error("platform-billing-payment-held", { invoice: invoice.invoice_number });
+      const tenant = await platformDb.prepare("SELECT slug FROM tenants WHERE id = ?").bind(invoice.tenant_id).first<{ slug: string }>();
+      await notifyOperator(env, platformDb, { tenantId: invoice.tenant_id, slug: tenant?.slug ?? invoice.tenant_id, kind: "subscription_payment_held", onceKey: invoice.invoice_number });
     }
     return settled === "not-found" ? "unavailable" : settled;
   }

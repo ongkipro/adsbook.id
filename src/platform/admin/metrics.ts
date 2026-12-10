@@ -7,7 +7,7 @@
  * Periods are WIB calendar periods (`Asia/Jakarta`, UTC+7, no DST): a "this
  * month" computed in UTC would be wrong for the first seven hours of every month.
  */
-import { BILLING_CYCLES } from "../billing.ts";
+import { BILLING_CYCLES, HELD_JOIN, INVOICE_HELD_SQL } from "../billing.ts";
 import { platformHealth } from "./health.ts";
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -106,10 +106,11 @@ export async function overviewKpis(platformDb: D1Database, now = new Date()): Pr
       .bind(thisMonth, lastMonth)
       .first<{ this_month: number; last_month: number }>(),
     // Latest paid invoice per paying store, normalised to 30 days. A store on
-    // granted days only has no paid invoice and counts 0.
+    // granted days only has no paid invoice and counts 0. BILL-8: at its list
+    // price, since the next renewal is billed in full.
     platformDb
       .prepare(
-        `SELECT COALESCE(SUM((SELECT i.amount_idr * 30.0 / i.days FROM subscription_invoices i
+        `SELECT COALESCE(SUM((SELECT COALESCE(i.list_amount_idr, i.amount_idr) * 30.0 / i.days FROM subscription_invoices i
             WHERE i.tenant_id = t.id AND i.status = 'paid' ORDER BY i.paid_at DESC, i.id DESC LIMIT 1)), 0) AS mrr
          FROM tenants t WHERE ${PAYING}`,
       )
@@ -289,6 +290,8 @@ export type PlatformInvoiceRow = {
   total_idr: number;
   channel_code: string;
   status: string;
+  /** BILL-8: 1 when paid but held (no days credited). */
+  held: number;
   expires_at: string;
   paid_at: string | null;
   created_at: string;
@@ -307,8 +310,9 @@ export async function listPlatformInvoices(
   return (
     await platformDb
       .prepare(
-        `SELECT i.id, i.invoice_number, i.tenant_id, t.slug, i.cycle_code, i.days, i.amount_idr, i.vat_idr, i.admin_fee_idr, i.total_idr, i.channel_code, i.status, i.expires_at, i.paid_at, i.created_at
-         FROM subscription_invoices i LEFT JOIN tenants t ON t.id = i.tenant_id
+        `SELECT i.id, i.invoice_number, i.tenant_id, t.slug, i.cycle_code, i.days, i.amount_idr, i.vat_idr, i.admin_fee_idr, i.total_idr, i.channel_code, i.status,
+           ${INVOICE_HELD_SQL} AS held, i.expires_at, i.paid_at, i.created_at
+         FROM subscription_invoices i LEFT JOIN tenants t ON t.id = i.tenant_id ${HELD_JOIN}
          WHERE (?1 IS NULL OR i.status = ?1)
            AND (?2 IS NULL OR i.invoice_number LIKE '%' || upper(?2) || '%' OR t.slug LIKE '%' || lower(?2) || '%')
          ORDER BY i.created_at DESC, i.id DESC LIMIT ${INVOICE_LIMIT}`,
@@ -431,6 +435,7 @@ export const EVENT_LABELS: Record<string, string> = {
   owner_recovery_completed: "Pemulihan owner selesai",
   owner_recovery_failed: "Pemulihan owner gagal",
   subscription_paid: "Langganan dibayar",
+  subscription_payment_held: "Pembayaran ditahan (voucher)",
   subscription_granted: "Langganan diberikan",
   migration_failed: "Migrasi gagal",
   platform_user_added: "Pengguna platform ditambah",
@@ -458,7 +463,7 @@ export function describeEvent(detailJson: string | null): string {
   const text = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : "");
   const WORDS: Record<string, string> = {
     platform_owner: "Owner", platform_support: "Support", active: "aktif", disabled: "nonaktif", suspended: "ditangguhkan",
-    access: "akses lama", reset: "akses baru",
+    access: "akses lama", reset: "akses baru", voucher_already_used: "voucher sudah dipakai tagihan lain",
   };
   const word = (value: unknown) => WORDS[text(value)] ?? text(value);
   if (detail.invoice) parts.push(text(detail.invoice));
@@ -472,7 +477,7 @@ export function describeEvent(detailJson: string | null): string {
   if (typeof detail.ttl_minutes === "number") parts.push(`${detail.ttl_minutes} mnt`);
   if (detail.step) parts.push(`langkah ${text(detail.step)}`);
   if (typeof detail.before === "string" && typeof detail.after === "string") parts.push(`${word(detail.before)} → ${word(detail.after)}`);
-  if (detail.reason) parts.push(`alasan: ${text(detail.reason)}`);
+  if (detail.reason) parts.push(`alasan: ${word(detail.reason)}`);
   return parts.filter(Boolean).join(" · ").slice(0, 300);
 }
 

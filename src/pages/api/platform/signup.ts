@@ -49,6 +49,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
       catalogMode: body.catalog_mode,
       challengeId: body.challenge_id,
       emailCode: body.email_code,
+      voucher: body.voucher,
     },
     getClientIp(request.headers),
   );

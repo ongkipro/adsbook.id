@@ -21,6 +21,8 @@ export type BillingCycle = {
   vat: number;
   total: number;
   label: string;
+  /** BILL-8: the list price when an open voucher discounts this cycle. */
+  listAmount?: number | null;
 };
 export type BillingChannel = { code: string; name: string; fee: number; feeType: string };
 export type BillingInvoice = {
@@ -37,6 +39,8 @@ export type BillingInvoice = {
   virtualAccount: string | null;
   paymentUrl: string | null;
   status: "pending" | "paid" | "expired" | "cancelled";
+  /** BILL-8: paid, but its voucher went to another invoice, so no days were added. */
+  held?: boolean;
   expiresAt: string;
   paidAt: string | null;
   createdAt: string;
@@ -49,6 +53,8 @@ export type BillingData = {
   cycles: BillingCycle[];
   vatLabel: string;
   invoices: BillingInvoice[];
+  /** BILL-8: the store's open signup voucher. */
+  voucher?: { code: string; kind: "percent" | "fixed_idr"; value: number; openUntil: string } | null;
   channels?: BillingChannel[];
   channelError?: string | null;
   demo?: boolean;

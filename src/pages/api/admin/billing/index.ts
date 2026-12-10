@@ -10,9 +10,13 @@ import {
   gatewayPhone,
   listBillingChannels,
   listInvoices,
+  openVoucher,
   VAT_LABEL,
   vatIdr,
+  voucherCoversCycle,
+  voucherNetIdr,
   type BillingEnv,
+  type CycleCode,
   type InvoiceRow,
 } from "../../../../platform/billing.ts";
 
@@ -25,6 +29,9 @@ export const invoiceView = (row: InvoiceRow) => ({
   cycle: row.cycle_code,
   days: row.days,
   amount: row.amount_idr,
+  // BILL-8: the cycle price and the voucher discount; null on an undiscounted invoice.
+  listAmount: row.list_amount_idr,
+  discount: row.discount_idr,
   vat: row.vat_idr,
   // What the seller was billed on top of price and PPN: the gateway fee on an
   // invoice from before ADR-043, nothing since (the platform's own cost is not theirs to see).
@@ -35,6 +42,8 @@ export const invoiceView = (row: InvoiceRow) => ({
   virtualAccount: row.status === "pending" ? row.virtual_account : null,
   paymentUrl: row.status === "pending" ? row.payment_url : null,
   status: row.status,
+  // BILL-8: paid but held (its voucher went to another invoice; no days added).
+  held: Number(row.held ?? 0) === 1,
   expiresAt: row.expires_at,
   paidAt: row.paid_at,
   createdAt: row.created_at,
@@ -58,12 +67,19 @@ export async function billingSummary(platformDb: D1Database, env: BillingEnv, te
     .first<{ subscription_ends_at: string | null; grace_ends_at: string | null }>();
   const subscriptionEndsAt = tenant?.subscription_ends_at ?? null;
   const graceEndsAt = tenant?.grace_ends_at ?? null;
+  // BILL-8: while a claimed voucher is open, each eligible cycle shows (and is billed) its net price.
+  const voucher = await openVoucher(platformDb, tenantId);
   return {
     state: billingState({ subscriptionEndsAt, graceEndsAt }, new Date()),
     subscriptionEndsAt,
     graceEndsAt,
     configured: billingConfigured(env),
-    cycles: Object.entries(BILLING_CYCLES).map(([code, cycle]) => ({ code, days: cycle.days, amount: cycle.amountIdr, vat: vatIdr(cycle.amountIdr), total: cycle.amountIdr + vatIdr(cycle.amountIdr), label: cycle.label })),
+    cycles: Object.entries(BILLING_CYCLES).map(([code, cycle]) => {
+      const discounted = voucher !== null && voucherCoversCycle(voucher, code as CycleCode);
+      const amount = discounted ? voucherNetIdr(cycle.amountIdr, voucher) : cycle.amountIdr;
+      return { code, days: cycle.days, amount, vat: vatIdr(amount), total: amount + vatIdr(amount), label: cycle.label, listAmount: discounted ? cycle.amountIdr : null };
+    }),
+    voucher: voucher ? { code: voucher.code, kind: voucher.kind, value: voucher.value, openUntil: voucher.openUntil } : null,
     vatLabel: VAT_LABEL,
     invoices: (await listInvoices(platformDb, tenantId)).map(invoiceView),
   };
