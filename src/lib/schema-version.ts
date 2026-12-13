@@ -345,7 +345,11 @@ async function runSchemaUpgrade(
   };
 }
 
-const readinessByDatabase = new WeakMap<object, Promise<SchemaUpgradeResult>>();
+// A finished result per database binding, never an upgrade in progress: the
+// binding is shared by every request of the isolate, and a request must not
+// await a promise another request created (tenant-db.ts `readyTenants`). The
+// runner is safe to race: a claim and its statements are one D1 batch.
+const readinessByDatabase = new WeakMap<object, SchemaUpgradeResult>();
 
 export async function ensureSchemaUpgraded(
   database: D1Database,
@@ -363,21 +367,17 @@ export async function ensureSchemaUpgraded(
     );
   }
 
+  const cache = options.cache ?? options.migrations === undefined;
+  if (cache) {
+    const settled = readinessByDatabase.get(database as object);
+    if (settled) return settled;
+  }
   const migrations =
     options.migrations ?? (await loadBundledMigrations());
   const expected = options.expected ?? CMS_VERSION.schemaVersion;
-  const cache = options.cache ?? options.migrations === undefined;
   if (!cache) return runSchemaUpgrade(database, migrations, expected);
-
-  const existing = readinessByDatabase.get(database as object);
-  if (existing) return existing;
-
-  const readiness = runSchemaUpgrade(database, migrations, expected).catch(
-    (error) => {
-      readinessByDatabase.delete(database as object);
-      throw error;
-    },
-  );
+  // A failure is not kept: the next request tries again.
+  const readiness = await runSchemaUpgrade(database, migrations, expected);
   readinessByDatabase.set(database as object, readiness);
   return readiness;
 }

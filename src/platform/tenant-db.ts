@@ -155,13 +155,21 @@ export type TenantRef = { tenantId: string; cacheVersion: number };
  * isolate — until its `cache_version` moves. Every operator action that can
  * move a store's schema backwards (a restore, re-activation after recovery)
  * bumps it, so every isolate checks again.
+ *
+ * It holds a finished state, never a check in progress. Workers runs a
+ * promise's continuations in the request that settles it, so a request that
+ * awaited another request's check resumed in that request and its next store
+ * call failed with "Cannot perform I/O on behalf of a different request"
+ * (seen in CI right after a cache-version bump with two admin requests in
+ * flight; workerd #8228). Requests that arrive before the first check ends
+ * each ask the store themselves: `migrateTenant` is safe to race.
  */
-const readyTenants = new Map<string, Promise<SchemaState>>();
+const readyTenants = new Map<string, SchemaState>();
 
 export type EnsureSchemaOptions = {
   now?: () => Date;
   /** A fresh map in tests; the module-level map in production. */
-  ready?: Map<string, Promise<SchemaState>>;
+  ready?: Map<string, SchemaState>;
 };
 
 /**
@@ -189,14 +197,14 @@ export async function ensureTenantSchema(
 ): Promise<SchemaState> {
   const ready = options.ready ?? readyTenants;
   const key = `${tenant.tenantId}\u0000${tenant.cacheVersion}\u0000${target}`;
-  const existing = ready.get(key);
-  if (existing) return existing;
-  const attempt = migrateTenant(platformDb, stub, tenant.tenantId, target, options.now ?? (() => new Date())).catch((error) => {
-    ready.delete(key);
-    throw error;
-  });
-  ready.set(key, attempt);
-  return attempt;
+  const settled = ready.get(key);
+  if (settled) return settled;
+  // A failure is not kept: the next request tries again.
+  const state = await migrateTenant(platformDb, stub, tenant.tenantId, target, options.now ?? (() => new Date()));
+  // Bounded like the credential key cache: an old `cache_version` entry is never read again.
+  if (!ready.has(key) && ready.size >= 512) ready.clear();
+  ready.set(key, state);
+  return state;
 }
 
 async function markRecovery(platformDb: D1Database, tenantId: string, at: Date, detail: Record<string, unknown>) {

@@ -170,6 +170,34 @@ test("concurrent boots claim each migration once", async () => {
   assert.deepEqual(fake.effects, ["CREATE TABLE only_once (id INTEGER);"]);
 });
 
+// A run shared between the two callers never passes the two-read barrier: the timeout is that failure.
+test("the per-isolate cache keeps a finished result, never a run in progress, and never a failure", { timeout: 5_000 }, async () => {
+  // Workers resumes an awaited promise in the request that settled it: two requests sharing one
+  // run in progress let one continue inside the other. Concurrent first callers each run (the
+  // runner is safe to race, above); a later caller is served the finished result.
+  const fake = new FakeMigrationDatabase();
+  const migrations = chain("CREATE TABLE cached_once (id INTEGER);");
+  fake.synchronizeNextHistoryReads(2);
+  const prepare = fake.binding.prepare.bind(fake.binding);
+  let prepared = 0;
+  (fake.binding as unknown as { prepare: typeof prepare }).prepare = (sql: string) => ((prepared += 1), prepare(sql));
+  const options = { migrations, expected: 1, cache: true } as const;
+  const [left, right] = await Promise.all([ensureSchemaUpgraded(fake.binding, options), ensureSchemaUpgraded(fake.binding, options)]);
+  assert.equal(left.state, "match");
+  assert.equal(right.state, "match");
+  assert.deepEqual(fake.effects, ["CREATE TABLE cached_once (id INTEGER);"], "applied once though both ran");
+  const before = prepared;
+  assert.equal((await ensureSchemaUpgraded(fake.binding, options)).state, "match");
+  assert.equal(prepared, before, "a finished result is served without touching the database");
+
+  // A failure is not kept: the next request runs again and can succeed.
+  const broken = new FakeMigrationDatabase();
+  const bad = chain("BROKEN MIGRATION;");
+  await assert.rejects(ensureSchemaUpgraded(broken.binding, { migrations: bad, expected: 1, cache: true }), SchemaUpgradeError);
+  const good = chain("CREATE TABLE recovered (id INTEGER);");
+  assert.equal((await ensureSchemaUpgraded(broken.binding, { migrations: good, expected: 1, cache: true })).state, "match");
+});
+
 test("a failed migration rolls back its claim and can be retried", async () => {
   const fake = new FakeMigrationDatabase();
   const broken = chain("CREATE TABLE first (id INTEGER);", "BROKEN MIGRATION;");
