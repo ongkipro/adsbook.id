@@ -138,7 +138,7 @@ can reach it.
 
 On a fresh clone, run `npm run check` rather than bare `npx tsc --noEmit`. `astro check` generates `.astro/types.d.ts` first; without it `tsc` reports phantom errors such as `Property 'env' does not exist on type 'ImportMeta'`.
 
-Current verified baseline: **1962 passing** (0 skipped, 2026-12-10, `main` @ `43ca799`; local full Playwright suite 137/137 with zero calls to the real Mengantar API, GitHub CI `Verify` green on the PR and on `main` for #154 and #155), 0 type errors, `astro check` 0 errors / 0 warnings (pre-existing hints in MCP and voucher test code). A change that reduces this baseline is not done.
+Current verified baseline: **1964 passing** (0 skipped, 2026-12-11, PR #159 on `2fa20c6`; local full Playwright suite 137/137 with zero `cross_request_io` lines and zero calls to the real Mengantar API), 0 type errors, `astro check` 0 errors / 0 warnings (pre-existing hints in MCP and voucher test code). A change that reduces this baseline is not done.
 
 New non-trivial logic — a branch, a parser, a money or auth path — leaves one runnable check behind. Trivial one-liners do not need a test.
 
