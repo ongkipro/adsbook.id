@@ -76,7 +76,7 @@
     "esbuild": "^0.28.2",
     "shadcn": "^4.16.2",
     "typescript": "^5.7.3",
-    "wrangler": "^4.148.0"
+    "wrangler": "^4.171.0"
   },
   "cloudflare": {
     "bindings": {
