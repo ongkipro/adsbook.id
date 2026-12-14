@@ -112,25 +112,25 @@ export function isSealedCredential(value: unknown): boolean {
 }
 
 // One derived key per (key version, tenant) per isolate; small and bounded.
-const derived = new Map<string, Promise<CryptoKey>>();
+// It holds a finished key, never a derivation in progress: a request must not
+// await a promise another request created (tenant-db.ts `readyTenants`).
+const derived = new Map<string, CryptoKey>();
 
-function dataKey(root: RootKey, tenantId: string): Promise<CryptoKey> {
+async function dataKey(root: RootKey, tenantId: string): Promise<CryptoKey> {
   const cacheKey = `${root.version}\u0000${encodeBase64Url(root.raw)}\u0000${tenantId}`;
-  let key = derived.get(cacheKey);
-  if (!key) {
+  const cached = derived.get(cacheKey);
+  if (cached) return cached;
+  const base = await crypto.subtle.importKey("raw", root.raw, "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode(tenantId), info: INFO },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+  // A concurrent request may have filled this entry while this one derived it.
+  if (!derived.has(cacheKey)) {
     if (derived.size >= 512) derived.clear();
-    key = crypto.subtle
-      .importKey("raw", root.raw, "HKDF", false, ["deriveKey"])
-      .then((base) =>
-        crypto.subtle.deriveKey(
-          { name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode(tenantId), info: INFO },
-          base,
-          { name: "AES-GCM", length: 256 },
-          false,
-          ["encrypt", "decrypt"],
-        ),
-      );
-    key.catch(() => derived.delete(cacheKey));
     derived.set(cacheKey, key);
   }
   return key;

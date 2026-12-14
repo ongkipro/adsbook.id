@@ -111,14 +111,40 @@ test("two tenants migrate N → N+1 concurrently, each file applied once per ten
   assert.equal(statusOf(db, "t-b").schema_version, CHAIN.length);
 });
 
-test("one isolate asks a ready tenant once, however many requests arrive", async () => {
+test("a request never waits on another request's schema check; once one answer is in, the isolate stops asking", async () => {
   const db = await platform("t-a");
   const a = objectFor(storeAt(CHAIN.length));
-  const ready = new Map<string, Promise<SchemaState>>();
-  await Promise.all(Array.from({ length: 10 }, () => ensureTenantSchema(db, a.stub, ref("t-a"), CHAIN.length, { ready })));
-  assert.deepEqual(a.calls, ["schemaState"]);
+  const ready = new Map<string, SchemaState>();
+  // Workers resumes an awaited promise in the request that settled it, so a
+  // shared check in progress let one request continue inside another
+  // ("Cannot perform I/O on behalf of a different request"). Hold the first
+  // request inside its check: the second must finish on its own.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let asked = 0;
+  const stub: TenantStoreStub = {
+    ...a.stub,
+    schemaState: async (protocol) => {
+      asked += 1;
+      if (asked === 1) await held;
+      return a.stub.schemaState(protocol);
+    },
+  };
+  const first = ensureTenantSchema(db, stub, ref("t-a"), CHAIN.length, { ready });
+  const second = ensureTenantSchema(db, stub, ref("t-a"), CHAIN.length, { ready });
+  const winner = await Promise.race([
+    second.then(() => "second"),
+    new Promise((resolve) => setTimeout(() => resolve("waited on the first request"), 1_000)),
+  ]);
+  assert.equal(winner, "second");
+  assert.equal(ready.get(`t-a\u00001\u0000${CHAIN.length}`)?.applied, CHAIN.length, "the cache holds the state, not a promise");
+  release();
+  await first;
+  assert.equal(asked, 2);
+  // Once an answer is in, a later request is served from it.
+  await Promise.all(Array.from({ length: 10 }, () => ensureTenantSchema(db, stub, ref("t-a"), CHAIN.length, { ready })));
+  assert.equal(asked, 2, "no call after the first answer");
 });
-
 test("a failed bookmark write starts no migration; a delayed one starts it only after the write", async () => {
   const failing = await platform("t-a");
   failing.failWhen = /migration_bookmarks/;
@@ -438,10 +464,53 @@ test("a state another release changed between calls is checked again before it i
   );
 });
 
+test("no module-level value holds a promise across requests (a request must not await another request's work)", () => {
+  // Workers resumes an awaited promise in the request that settled it (workerd #8228): a module-level
+  // promise, or a Map/WeakMap/Record of them, shared across requests is how "Cannot perform I/O on
+  // behalf of a different request" reached CI. Cache finished values instead.
+  // lazy: a text scan of each top-level `const`/`let` statement (multi-line included), not a type
+  // check; class fields and closures are not seen. Upgrade path: a TypeScript checker pass.
+  // Allowed, each with the evidence that keeps it safe (the evidence must match at least twice):
+  // keyed on the request's own `locals`; filled only in the browser (a React effect and a typed search).
+  const PER_REQUEST = new Map([
+    ["src/lib/catalog.ts:catalogByRequest", /catalogByRequest\.(get|set)\(locals[,)]/g],
+    ["src/components/admin/ProductForm.tsx:taxonomyRows", /useEffect\(\(\) => \{\n\s+loadTaxonomy\(\)|searchTaxonomy\(await loadTaxonomy\(\)/g],
+  ]);
+  const files = (readdirSync("src", { recursive: true }) as string[])
+    .map((file) => `src/${file.replaceAll("\\", "/")}`)
+    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !/(?:^|\/)testing(?:\/|\.tsx?$)/.test(file));
+  const offenders: string[] = [];
+  for (const file of files) {
+    const lines = readFileSync(file, "utf8").split("\n");
+    for (let index = 0; index < lines.length; index += 1) {
+      const head = /^(?:export )?(?:const|let|var) (\w+)/.exec(lines[index]);
+      if (!head) continue;
+      // The statement runs until the next line that starts a new top-level statement.
+      let end = index + 1;
+      while (end < lines.length && (lines[end] === "" || /^[\s})\]>.]/.test(lines[end]))) end += 1;
+      const statement = lines.slice(index, end).join("\n");
+      const initializer = statement.slice(statement.indexOf("=") + 1).trimStart();
+      // A function is not a stored promise, whatever it returns; an async function called on the spot is.
+      const invokedAsync = /\basync\b/.test(initializer) && /\)\s*\([^)]*\)\s*;?\s*$/.test(statement.trim());
+      if (!invokedAsync && /^(async\s+)?(function\b|\([^)]*\)\s*(:[^=]+)?=>|\w+\s*=>)/.test(initializer)) continue;
+      if (!invokedAsync && !/\bPromise\b/.test(statement)) continue;
+      const name = `${file}:${head[1]}`;
+      const perRequest = PER_REQUEST.get(name);
+      const source = readFileSync(file, "utf8");
+      if (perRequest && (source.match(perRequest) ?? []).length >= 2) {
+        // ProductForm: the evidence also means no other caller can reach the cache.
+        if (head[1] !== "taxonomyRows" || (source.match(/loadTaxonomy\(\)/g) ?? []).length === 2) continue;
+      }
+      offenders.push(name);
+    }
+  }
+  assert.deepEqual(offenders, []);
+  assert.ok(files.includes("src/platform/tenant-db.ts") && files.includes("src/lib/catalog.ts"), "the scan reached the sources");
+});
 test("an isolate checks a tenant again when its generation moves (restore, re-activation)", async () => {
   const db = await platform("t-a");
   const store = objectFor(storeAt(CHAIN.length));
-  const ready = new Map<string, Promise<SchemaState>>();
+  const ready = new Map<string, SchemaState>();
   await ensureTenantSchema(db, store.stub, ref("t-a", 1), CHAIN.length, { ready });
   await ensureTenantSchema(db, store.stub, ref("t-a", 1), CHAIN.length, { ready });
   assert.deepEqual(store.calls, ["schemaState"]);
