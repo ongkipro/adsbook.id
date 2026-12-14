@@ -7,7 +7,7 @@ test("passwords that clear the length floor but top breach lists are refused", (
     "password123", "Password123!", "P@ssw0rd2026", "passw0rd!!", "1234567890", "0987654321", "12345678910",
     "qwerty12345", "qwertyuiop", "Qwertyuiop1", "asdfghjkl;", "1qaz2wsx3edc", "aaaaaaaaaa", "1111111111",
     "123123123123", "abcdefghij", "admin123456", "bismillah123", "Indonesia2026", "sayangsayang", "iloveyou12",
-    "katasandi123", "rahasia1234", "welcome2026!", "adsbook12345",
+    "katasandi123", "rahasia1234", "welcome2026!", "qwerty2026!!",
   ]) {
     assert.equal(isCommonPassword(password), true, password);
   }
