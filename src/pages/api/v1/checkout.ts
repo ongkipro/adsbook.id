@@ -138,6 +138,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       courierService: shipping.courierService,
       adClickIds: storedClickIds,
       metaRequestContext,
+      plainEventId: true,
       sourcePagePath: String(body.source_page_path || "").slice(0, 500) || undefined,
     }, { platformMengantar: platformMengantarAvailable(getRuntimeEnv(locals)) });
     scheduleOrderCreated(database, order.id, locals);

@@ -4,8 +4,8 @@
  *
  * The browser Purchase fires from `/thanks`, and a buyer whose VA is confirmed
  * by an operator hours later never revisits it. This enqueues the same event
- * from the order row alone — `event_id` is the order number on both legs, and
- * the outbox's unique index on it means a Purchase already sent by `/thanks`
+ * from the order row alone — `event_id` is `conversionEventId` on both legs, and
+ * the outbox's unique index on the order number means a Purchase already sent by `/thanks`
  * (or already queued) is a no-op here. It is deliberately best-effort: a
  * failure to enqueue must never undo a payment confirmation.
  */
@@ -17,10 +17,12 @@ import { parseMetaOrderContext } from "./meta-order-context.ts";
 import { parseClickIds } from "./click-ids.ts";
 import { matchableCustomerEmail } from "./autolaris-payment.ts";
 import { isVoidOrder, markDigitalOrderDelivered } from "./order-lifecycle.ts";
+import { conversionEventId } from "./conversion-event-id.ts";
 import { enqueueTikTokCompletePayment } from "./tiktok-outbox.ts";
 
 type PaidOrderRow = {
   order_number: string;
+  event_suffix?: string | null;
   payment_method: string;
   customer_name: string;
   customer_phone: string;
@@ -113,7 +115,7 @@ async function enqueueMetaPurchaseForPaidOrder(
   }
   const order = await database
     .prepare(
-      `SELECT o.order_number, o.payment_method, o.customer_name, o.customer_phone, o.customer_email,
+      `SELECT o.order_number, o.event_suffix, o.payment_method, o.customer_name, o.customer_phone, o.customer_email,
               o.province, o.city, o.postal_code, o.payment_status, o.fulfillment_type,
               o.shipping_status, o.stock_restored_at,
               o.ad_click_ids, o.meta_request_context,
@@ -192,6 +194,7 @@ async function enqueueMetaPurchaseForPaidOrder(
       value: Number(order.product_value ?? 0),
       currency: "IDR",
       orderNumber: order.order_number,
+      conversionEventId: conversionEventId(order.order_number, order.event_suffix),
     },
   });
   if (!queued) return { status: "deduplicated" };

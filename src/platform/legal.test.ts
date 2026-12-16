@@ -20,6 +20,8 @@ const PUBLISHED: Record<string, string> = {
   "platform-privacy@0.1": "f4849347f4b174a7374af09732997cde447d3bf91bb674ba6565b5cd36979e4b",
   // v0.2 (2026-12-01): names AutoLaris for platform subscription invoices (ADR-041/ADR-043), TikTok, owner personal profile, and audited read-only inspection (PR #127–#128).
   "platform-privacy@0.2": "498d4057659ab9e65d2f2da8f6814a49f6b129e6769c83fc9cd3abcca309adf6",
+  // v0.3 (2026-12-17): the Meta login data, how to delete it, and what reaches Meta unhashed (T-85).
+  "platform-privacy@0.3": "e650ca9c86067661ccb4a5b00e1adf7f19860d1410704b247d0f2cf4015e3c15",
   "store-privacy@0.1": "db557f2aa4be2e0a22345460c04961c25ca8c2d84f1a07841711b259763e827e",
   "store-privacy@0.2": "7b56891efde31eb618d09ec5ae726820daca3df4704d0ac95423479b853697ea",
 };

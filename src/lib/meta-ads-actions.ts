@@ -33,6 +33,32 @@ export async function readMetaCredentials(database: D1Database): Promise<{ pixel
   };
 }
 
+export const LOGIN_PIXEL_REFUSAL =
+  "Pixel ini terhubung lewat login Meta. Pakai Hubungkan ulang untuk ganti Pixel, atau Putuskan untuk melepasnya, di admin › Iklan & tracking › Meta.";
+
+/**
+ * PR-49: Meta login saves the Pixel and its token as one pair, so changing only
+ * the Pixel ID would leave a token that may not reach the new one. Null: allowed.
+ */
+export async function loginPixelChangeRefusal(database: D1Database, pixelId: string): Promise<string | null> {
+  const row = await database
+    .prepare("SELECT meta_pixel_id, meta_connection_source FROM stores ORDER BY id LIMIT 1")
+    .first<{ meta_pixel_id: string | null; meta_connection_source: string | null }>();
+  if (row?.meta_connection_source !== "login" || (row.meta_pixel_id ?? "") === pixelId) return null;
+  return LOGIN_PIXEL_REFUSAL;
+}
+
+/** Saves the Pixel ID alone. No row changes when a login connection with another Pixel landed since the check. */
+export function savePixelOnly(database: D1Database, pixelId: string) {
+  return database
+    .prepare(
+      `UPDATE stores SET meta_pixel_id = ?1 WHERE id = (SELECT id FROM stores ORDER BY id LIMIT 1)
+       AND (meta_connection_source IS NOT 'login' OR meta_pixel_id IS ?1)`,
+    )
+    .bind(pixelId || null)
+    .run();
+}
+
 /**
  * Checks a Pixel ID before it is saved. A digit check cannot tell a pixel from
  * a Business Manager ID, and saving the wrong one kills the browser Pixel and

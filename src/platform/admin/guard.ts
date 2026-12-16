@@ -22,7 +22,32 @@ export const PLATFORM_PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/api/platform/masuk",
   "/platform/lupa-password",
   "/api/platform/owner-reset",
+  // PR-49: authenticated by their own one-time ticket, cookie and OAuth state.
+  "/platform/hubungkan-meta",
+  "/api/platform/meta-connect/callback",
+  "/platform/hapus-data-meta",
 ]);
+
+/** Meta's own server POSTs (PR-52): no session and no Origin, authenticated by the app secret's signature. */
+export const META_SIGNED_PATHS: ReadonlySet<string> = new Set([
+  "/api/platform/meta-connect/deauthorize",
+  "/api/platform/meta-connect/data-deletion",
+]);
+
+/**
+ * Astro refuses every form POST without this site's Origin before middleware
+ * runs (`security.checkOrigin`), and Meta's callbacks are exactly that. For
+ * those two paths only, the Worker entry presents the request as same-origin;
+ * the route then trusts nothing but the signature.
+ */
+export function prepareMetaCallbackRequest(request: Request): Request {
+  const url = new URL(request.url);
+  if (request.method !== "POST" || !META_SIGNED_PATHS.has(url.pathname)) return request;
+  const headers = new Headers(request.headers);
+  headers.set("origin", url.origin);
+  headers.set("sec-fetch-site", "same-origin");
+  return new Request(request, { headers });
+}
 
 /** Whether a platform path is public: the signup and sign-in surfaces and the marketing site (T-40). */
 /**
@@ -47,7 +72,7 @@ const json = (status: number, body: Record<string, unknown>) =>
 export async function platformGuard(request: Request, url: URL, env: Record<string, unknown>): Promise<GuardResult> {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const isApi = path === "/api/platform" || path.startsWith("/api/platform/");
-  if (request.method === "POST" && isPlatformWebhookPath(path)) return { kind: "pass", user: null };
+  if (request.method === "POST" && (isPlatformWebhookPath(path) || META_SIGNED_PATHS.has(path))) return { kind: "pass", user: null };
   // Strict CSRF for every unsafe call, the public sign-in and signup included:
   // being reachable without a session is no exemption from IAM-5.
   if (UNSAFE.has(request.method)) {

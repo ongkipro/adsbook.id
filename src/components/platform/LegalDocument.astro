@@ -33,7 +33,7 @@ const page = doc === 'seller-terms' ? SITE_PAGES.syarat : SITE_PAGES.privasi;
         {entry ? (
           <>
             {/* The accepted text states its own version and date; only other versions are linked here. */}
-            {versions.length > 1 && <p class="muted">Versi lain: {versions.filter((v) => v !== entry.version).map((v) => <a href={`?v=${v}`}>{v}</a>)}</p>}
+            {versions.length > 1 && <p class="muted">Versi lain: {versions.filter((v) => v !== entry.version).map((v, i) => <>{i > 0 && ', '}<a href={`?v=${v}`}>{v}</a></>)}</p>}
             <article class="legal" set:html={html} />
             <p class="legal-cta"><a class="btn" href={SIGNUP_PATH}>{SIGNUP_LABEL}</a></p>
           </>

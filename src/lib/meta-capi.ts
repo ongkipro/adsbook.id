@@ -39,6 +39,8 @@ export type MetaCustomData = {
   currency?: string;
   /** Canonical order number. Required for Purchase event deduplication. */
   orderNumber?: string;
+  /** What both legs send as a Purchase's `event_id` (`conversionEventId`); the order number when absent. */
+  conversionEventId?: string;
 };
 
 /** Meta matches on lowercased, punctuation-free text. */
@@ -81,8 +83,9 @@ export function resolveMetaEventId(
   eventName: string,
   eventId: string,
   orderNumber?: string,
+  purchaseEventId?: string,
 ): string | undefined {
-  const resolved = eventName === 'Purchase' ? orderNumber : eventId;
+  const resolved = eventName === 'Purchase' ? orderNumber && (purchaseEventId || orderNumber) : eventId;
   return cleanRawSignal(resolved);
 }
 
@@ -109,7 +112,7 @@ export async function sendMetaCapiEvent(
   response?: unknown;
   reason?: string;
 }> {
-  const resolvedEventId = resolveMetaEventId(eventName, eventId, customData.orderNumber);
+  const resolvedEventId = resolveMetaEventId(eventName, eventId, customData.orderNumber, customData.conversionEventId);
   if (!resolvedEventId) {
     return {
       success: false,

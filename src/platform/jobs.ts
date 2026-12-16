@@ -92,6 +92,11 @@ export async function runPlatformJobs(
     ),
   );
 
+  // PR-50: an abandoned Meta connect attempt, with any sealed token it held.
+  await step("platform-job-meta-connect-failed", () =>
+    run("DELETE FROM meta_connect_sessions WHERE id IN (SELECT id FROM meta_connect_sessions WHERE expires_at <= ? LIMIT ?)", iso(now.getTime()), JOB_BATCH),
+  );
+
   const signupChallenges = await step("platform-job-signup-challenges-failed", async () =>
     changes(await deleteRetiredChallenges(platformDb, now.getTime(), JOB_BATCH).run()),
   );

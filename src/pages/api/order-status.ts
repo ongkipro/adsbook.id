@@ -5,7 +5,7 @@ import {
   RETRYABLE_PAYMENT_STATUSES,
 } from "../../lib/autolaris-payment.ts";
 import { isAutoLarisCheckoutChannel } from "../../lib/autolaris-client.ts";
-import { loadPublicOrderStatus, resolvePublicOrderId } from "../../lib/order-status.ts";
+import { loadPublicOrderStatus, readConversionEventId, resolvePublicOrderId } from "../../lib/order-status.ts";
 import { enqueuePurchaseForPaidOrder } from "../../lib/paid-order-purchase.ts";
 import { checkRateLimit, getClientIp, rateLimitHeaders } from "../../lib/rate-limit.ts";
 import { markDigitalAccessed, readDigitalAccess } from "../../lib/digital-access.ts";
@@ -181,6 +181,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ...orderStatus,
       advice_outcome: adviceOutcome,
       tiktok_complete_payment: tiktokCompletePayment,
+      conversion_event_id: await readConversionEventId(database, orderIdentity, statusToken),
       fulfillment_type: digital?.fulfillmentType ?? "physical",
       digital_access: digital?.access ?? null,
     });

@@ -68,7 +68,13 @@
     "CF_SAAS_ZONE_ID": "0ae55a699f5905bb5d44af6860f29f86",
     // Turnstile widget `adsbook-platform` (managed; adsbook.id, app.adsbook.id).
     // The site key is public; the secret is TURNSTILE_SECRET_KEY.
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGZb7FB1syYV0bKO"
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGZb7FB1syYV0bKO",
+    // "Hubungkan dengan Meta" (PR-49, ADR-046). Both IDs are public: they are in
+    // the login URL. The app secret is PLATFORM_META_APP_SECRET. The stores that
+    // see the button are the secret PLATFORM_META_CONNECT_TENANTS, so the pilot
+    // list stays out of this public file and changes without a deploy.
+    "PLATFORM_META_APP_ID": "1096643423391989",
+    "PLATFORM_META_LOGIN_CONFIG_ID": "1992777561699977"
   },
   // Hourly evaluation catches a stalled conversion outbox even when no operator
   // opens the dashboard. Alert transitions are deduplicated in the install's KV.

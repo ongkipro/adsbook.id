@@ -4,10 +4,13 @@ import { z } from "zod/v4";
 import { countRecoverableEvents } from "../../capi-outbox.ts";
 import {
   checkMetaPixelForSave,
+  LOGIN_PIXEL_REFUSAL,
+  loginPixelChangeRefusal,
   metaRequestContext,
   META_TEST_CODE_PATTERN,
   readMetaCredentials,
   requeueMetaCapi,
+  savePixelOnly,
   sendMetaTestEvent,
 } from "../../meta-ads-actions.ts";
 import { defineTool, McpToolError } from "./define.ts";
@@ -55,10 +58,12 @@ export const trackingTools = [
     input: z.object({ pixel_id: z.string().max(25).describe("Digits only, from Events Manager › Data Sources › Settings; empty to remove") }),
     async run(ctx, args) {
       const pixelId = args.pixel_id.trim();
+      const refusal = await loginPixelChangeRefusal(ctx.db, pixelId);
+      if (refusal) throw new McpToolError(refusal);
       const current = await credentials(ctx.db);
       const check = await checkMetaPixelForSave(pixelId, current.pixelId || null, current.token);
       if (!check.ok) throw new McpToolError(check.error);
-      await ctx.db.prepare("UPDATE stores SET meta_pixel_id = ? WHERE id = (SELECT id FROM stores ORDER BY id LIMIT 1)").bind(pixelId || null).run();
+      if (!(await savePixelOnly(ctx.db, pixelId)).meta.changes) throw new McpToolError(LOGIN_PIXEL_REFUSAL);
       return { saved: true, meta_pixel_id: pixelId || null, warning: check.warning ?? null };
     },
   }),

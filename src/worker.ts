@@ -1,6 +1,7 @@
 import type { ExportedHandler } from "@cloudflare/workers-types";
 import { handle } from "@astrojs/cloudflare/handler";
 import { runPlatformCron } from "./platform/cron.ts";
+import { prepareMetaCallbackRequest } from "./platform/admin/guard.ts";
 import { prepareHandoffRequest } from "./platform/handoff.ts";
 // One SQLite Durable Object per tenant (ADR-039, TD-3); src/platform/tenant-db.ts opens it.
 // The module exports only handlers and the Durable Object class: workerd
@@ -12,8 +13,8 @@ export default {
   fetch(request, env, ctx) {
     // @astrojs/cloudflare's public handler uses the DOM Request type while
     // ExportedHandler supplies the structurally compatible Workers Request.
-    // IAM-8: the one cross-site form POST, carried past Astro's origin check.
-    const prepared = prepareHandoffRequest(request as unknown as Request);
+    // The cross-site form POSTs carried past Astro's origin check: IAM-8's handoff and Meta's signed callbacks.
+    const prepared = prepareMetaCallbackRequest(prepareHandoffRequest(request as unknown as Request));
     return handle(prepared as unknown as AstroRequest, env, ctx);
   },
 

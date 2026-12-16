@@ -32,6 +32,17 @@ interface SharedEnvVars {
   PLATFORM_META_PIXEL_ID?: string;
   PLATFORM_META_CAPI_TOKEN?: string;
   PLATFORM_META_TEST_EVENT_CODE?: string;
+  /**
+   * "Hubungkan dengan Meta" (PR-49): the platform's Meta app, its Facebook Login
+   * for Business configuration, the app secret (a Worker secret) and the pilot
+   * store slugs. Any of them missing keeps the feature hidden.
+   */
+  PLATFORM_META_APP_ID?: string;
+  PLATFORM_META_LOGIN_CONFIG_ID?: string;
+  PLATFORM_META_APP_SECRET?: string;
+  PLATFORM_META_CONNECT_TENANTS?: string;
+  /** Local development only: a stand-in for www.facebook.com's Login dialog. */
+  PLATFORM_META_DIALOG_BASE?: string;
   PLATFORM_SUPPORT_EMAIL?: string;
   PLATFORM_SUPPORT_WHATSAPP?: string;
   /** Cloudflare for SaaS (T-25): the SaaS zone id and a zone-scoped "SSL and Certificates Write" token. */

@@ -432,7 +432,13 @@ test("a CS-converted lead becomes one Purchase carrying the buyer's own captured
   scheduleCodPurchase(batchDatabase, locals, converted.id, "cod");
   await Promise.all(waits);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].event_id, converted.orderNumber);
+  // The wire ID is unique per order across stores; the browser leg reads the same one; the outbox keeps the number.
+  assert.match(sent[0].event_id, new RegExp(`^${converted.orderNumber}-[0-9a-f]{8}$`));
+  const { readConversionEventId } = await import("./order-status.ts");
+  const { public_status_token: token } = sqlite.prepare("SELECT public_status_token FROM orders WHERE id = ?").get(converted.id) as { public_status_token: string };
+  assert.equal(await readConversionEventId(batchDatabase, String(converted.id), token), sent[0].event_id);
+  assert.equal(await readConversionEventId(batchDatabase, String(converted.id), "wrong"), null);
+  assert.equal((sqlite.prepare("SELECT event_id FROM capi_event_outbox").get() as { event_id: string }).event_id, converted.orderNumber);
   assert.match(converted.orderNumber, /^INV-/);
   // The buyer's capture, not the operator's browser.
   assert.equal(sent[0].user_data.fbc, "fb.1.1700000000000.click");

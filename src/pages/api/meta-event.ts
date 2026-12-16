@@ -13,6 +13,7 @@ import {
   resolveMetaPurchaseContentIds,
   type MetaPurchaseOrder,
 } from '../../lib/meta-purchase-order';
+import { conversionEventId } from '../../lib/conversion-event-id.ts';
 import { tenantDatabase } from '../../lib/tenant-database.ts';
 
 export const prerender = false;
@@ -201,6 +202,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         value: purchaseOrder?.product_value ?? payload.value,
         currency: payload.currency,
         orderNumber: purchaseOrderNumber,
+        conversionEventId: purchaseOrder ? conversionEventId(purchaseOrder.order_number, purchaseOrder.event_suffix) : undefined,
       },
     };
 

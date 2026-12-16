@@ -360,6 +360,7 @@ export async function convertAbandonedLead(
       .prepare(
         `UPDATE orders
          SET order_number = ?,
+             event_suffix = lower(hex(randomblob(4))),
              submit_token = ?,
              public_status_token = COALESCE(public_status_token, ?),
              customer_name = ?,
@@ -515,6 +516,7 @@ export async function convertDigitalLead(
       .prepare(
         `UPDATE orders
          SET order_number = ?,
+             event_suffix = lower(hex(randomblob(4))),
              submit_token = ?,
              public_status_token = COALESCE(public_status_token, ?),
              customer_name = ?,

@@ -1,8 +1,8 @@
-import { CREDENTIAL_KEY_UNAVAILABLE_MESSAGE, CredentialKeyUnavailableError, openCredential, sealCredential } from '../../../lib/credential-crypto';
+import { CREDENTIAL_KEY_UNAVAILABLE_MESSAGE, CredentialKeyUnavailableError, openCredential, sealCredential } from '../../../lib/credential-crypto.ts';
 import type { APIRoute } from 'astro';
-import { maskSecretValue } from '../../../lib/env';
-import { checkMetaPixelForSave, metaRequestContext, requeueMetaCapi, sendMetaTestEvent } from '../../../lib/meta-ads-actions';
-import { countRecoverableEvents } from '../../../lib/capi-outbox';
+import { maskSecretValue } from '../../../lib/env.ts';
+import { checkMetaPixelForSave, LOGIN_PIXEL_REFUSAL, loginPixelChangeRefusal, metaRequestContext, requeueMetaCapi, savePixelOnly, sendMetaTestEvent } from '../../../lib/meta-ads-actions.ts';
+import { countRecoverableEvents } from '../../../lib/capi-outbox.ts';
 import {
   GOOGLE_ADS_CONVERSION_ID_PATTERN,
   GOOGLE_ADS_CONVERSION_LABEL_PATTERN,
@@ -10,7 +10,7 @@ import {
   TIKTOK_PIXEL_ID_PATTERN,
   TIKTOK_TEST_CODE_PATTERN,
   normalizeTikTokCodTrigger,
-} from '../../../lib/store-ads';
+} from '../../../lib/store-ads.ts';
 import { describeTikTokResult, sendTikTokEvents, tikTokProperties } from '../../../lib/tiktok-events.ts';
 import {
   countRecoverableTikTokEvents,
@@ -27,7 +27,7 @@ import {
   openGoogleAdsOfflineSecrets,
   sealGoogleAdsOfflineSecrets,
   type GoogleAdsOfflineRow,
-} from '../../../lib/google-ads-offline';
+} from '../../../lib/google-ads-offline.ts';
 import { tenantDatabase } from '../../../lib/tenant-database.ts';
 
 export const prerender = false;
@@ -102,7 +102,8 @@ async function getAdsRow(database: D1Database) {
 
 async function readAdsRow(database: D1Database) {
   return await database.prepare(`
-    SELECT meta_pixel_id, meta_capi_token, google_tag_manager_id, google_ads_conversion_id, google_ads_conversion_label,
+    SELECT meta_pixel_id, meta_capi_token,
+      google_tag_manager_id, google_ads_conversion_id, google_ads_conversion_label,
       google_ads_customer_id, google_ads_offline_conversion_action_id, google_ads_login_customer_id,
       google_ads_offline_start_at, google_ads_developer_token, google_ads_client_id, google_ads_client_secret,
       google_ads_refresh_token, google_ads_api_mode, google_ads_cod_trigger,
@@ -258,15 +259,21 @@ export const PUT: APIRoute = async ({ request, locals }) => {
 
     let identityWarning: string | undefined;
     if (body.action === 'save-meta') {
+      const refusal = submittedToken ? null : await loginPixelChangeRefusal(database, submittedPixelId);
+      if (refusal) return json({ success: false, error: refusal }, 409);
       const pixelCheck = await checkMetaPixelForSave(submittedPixelId, current.meta_pixel_id, storedToken);
       if (!pixelCheck.ok) return json({ success: false, error: pixelCheck.error }, 400);
       identityWarning = pixelCheck.warning;
-      await database.prepare(`
-        UPDATE stores
-        SET meta_pixel_id = ?,
-            meta_capi_token = CASE WHEN ? = '' THEN meta_capi_token ELSE ? END
-        WHERE id = (SELECT id FROM stores ORDER BY id LIMIT 1)
-      `).bind(submittedPixelId || null, submittedToken, submittedToken && await sealCredential(database, 'meta_capi_token', submittedToken)).run();
+      // A token typed by hand ends a login connection (PR-53) and any "connect again" notice, in the same write.
+      const written = submittedToken
+        ? await database.prepare(`
+            UPDATE stores
+            SET meta_pixel_id = ?, meta_capi_token = ?, meta_connection_source = 'manual', meta_dataset_name = NULL,
+                meta_connected_at = NULL, meta_token_expires_at = NULL, meta_auth_failed_at = NULL
+            WHERE id = (SELECT id FROM stores ORDER BY id LIMIT 1)
+          `).bind(submittedPixelId || null, await sealCredential(database, 'meta_capi_token', submittedToken)).run()
+        : await savePixelOnly(database, submittedPixelId);
+      if (!written.meta.changes) return json({ success: false, error: LOGIN_PIXEL_REFUSAL }, 409);
     } else if (body.action === 'save-google') {
       const googleTagManagerId = clean(body.google_tag_manager_id, 24).toUpperCase();
       const googleId = clean(body.google_ads_conversion_id, 24);

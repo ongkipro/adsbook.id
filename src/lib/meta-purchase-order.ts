@@ -2,7 +2,7 @@
  * The one server-authoritative read behind every Meta Purchase.
  *
  * Both Purchase surfaces need the same three facts from D1 — the canonical
- * `order_number` that becomes the `event_id` on both legs, the customer
+ * `order_number` the `event_id` on both legs is made from, the customer
  * identity to match on, and `product_value`, the goods rather than the invoice.
  * They differ only in how the caller earned the right to ask.
  *
@@ -14,6 +14,7 @@
 
 export type MetaPurchaseOrder = {
   order_number: string;
+  event_suffix?: string | null;
   customer_name: string;
   customer_phone: string;
   customer_email: string | null;
@@ -90,7 +91,7 @@ export function resolveMetaPurchaseContentIds(
 
 const PURCHASE_ORDER_SELECT = `
   SELECT
-    o.order_number, o.customer_name, o.customer_phone, o.customer_email,
+    o.order_number, o.event_suffix, o.customer_name, o.customer_phone, o.customer_email,
     o.province, o.city, o.postal_code, o.total_amount, o.fulfillment_type,
     o.payment_method, o.payment_status, o.shipping_status,
     o.ad_click_ids, o.meta_request_context,

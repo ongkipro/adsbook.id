@@ -168,6 +168,7 @@ class SqliteD1Database {
         seller_account_holder TEXT,
         seller_account_number TEXT,
         meta_request_context TEXT,
+        event_suffix TEXT,
         checkout_fingerprint TEXT,
         checkout_dedupe_expires_at TEXT,
         fulfillment_type TEXT NOT NULL DEFAULT 'physical',

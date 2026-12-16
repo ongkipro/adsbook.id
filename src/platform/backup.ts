@@ -32,7 +32,7 @@
  */
 
 /** Tables whose rows are never written to a backup (their `CREATE TABLE` is). */
-export const EPHEMERAL_TABLES: ReadonlySet<string> = new Set(["platform_sessions", "handoff_tokens", "rate_limits"]);
+export const EPHEMERAL_TABLES: ReadonlySet<string> = new Set(["platform_sessions", "handoff_tokens", "rate_limits", "meta_connect_sessions"]);
 
 /** The UTC hour from which the cron writes the day's file (01:07 UTC, 08:07 WIB). */
 export const BACKUP_FROM_UTC_HOUR = 1;

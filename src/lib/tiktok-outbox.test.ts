@@ -38,7 +38,7 @@ async function store(options: { trigger?: "order_created" | "delivered"; token?:
     CREATE TABLE orders (id INTEGER PRIMARY KEY, order_number TEXT NOT NULL, payment_method TEXT NOT NULL,
       payment_status TEXT NOT NULL, shipping_status TEXT NOT NULL, stock_restored_at TEXT, customer_name TEXT,
       customer_phone TEXT, customer_email TEXT, province TEXT, city TEXT, postal_code TEXT,
-      ad_click_ids TEXT, meta_request_context TEXT, created_at TEXT NOT NULL);
+      ad_click_ids TEXT, meta_request_context TEXT, event_suffix TEXT, created_at TEXT NOT NULL);
     CREATE TABLE order_items (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, variant_id INTEGER NOT NULL,
       unit_price INTEGER NOT NULL, quantity INTEGER NOT NULL);
     INSERT INTO products (id, title) VALUES (10012, 'Paket Serum Brightening');
@@ -159,6 +159,22 @@ test("a COD order sends CompletePayment once, keyed on its order number, matched
   assert.equal(calls.length, 1);
   assert.equal(outbox(database)[0].status, "sent");
   assert.doesNotMatch(outbox(database)[0].payload, /0812|6281234567890/, "the outbox never holds the phone in clear");
+});
+
+test("two stores' INV-10042 leave with different event IDs, and the outbox still dedupes on the order number", async () => {
+  const ids: string[] = [];
+  for (const suffix of ["aaaa1111", "bbbb2222"]) {
+    const database = await store();
+    addOrder(database, 42);
+    database.sqlite.prepare("UPDATE orders SET event_suffix = ? WHERE id = 42").run(suffix);
+    const { calls, fetchImpl } = recordingFetch();
+    assert.deepEqual(await enqueueTikTokCompletePayment(database, locals(database), 42, { fetchImpl }), { status: "queued", delivered: true });
+    assert.deepEqual(await enqueueTikTokCompletePayment(database, locals(database), 42, { fetchImpl }), { status: "deduplicated" });
+    assert.equal(outbox(database)[0].event_id, "INV-10042", "the key the reports join on");
+    assert.equal(calls[0].body.data[0].properties.order_id, "INV-10042");
+    ids.push(calls[0].body.data[0].event_id);
+  }
+  assert.deepEqual(ids, ["INV-10042-aaaa1111", "INV-10042-bbbb2222"]);
 });
 
 test("a funnel event cannot occupy a CompletePayment's order-number id (key is event_name + event_id)", async () => {

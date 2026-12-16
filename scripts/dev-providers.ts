@@ -159,6 +159,24 @@ export function createDevProviderServer(): Server {
       return send(response, 200, { success: form.get("response") === DEV_TURNSTILE_TOKEN && Boolean(form.get("secret")) });
     }
 
+    // ---- Meta Login for Business stand-in (PR-49) ---------------------------
+    if (/^\/meta\/v[\d.]+\/dialog\/oauth$/.test(url.pathname) && method === "GET") {
+      const back = new URL(url.searchParams.get("redirect_uri") ?? "");
+      back.searchParams.set("code", "dev-meta-code");
+      back.searchParams.set("state", url.searchParams.get("state") ?? "");
+      response.writeHead(302, { location: back.toString() });
+      return response.end();
+    }
+    if (url.pathname.startsWith("/graph/") && (method === "GET" || method === "DELETE")) {
+      const path = url.pathname.replace(/^\/graph\/v[\d.]+\//, "");
+      if (path === "oauth/access_token") return send(response, 200, { access_token: "dev-meta-business-token", token_type: "bearer" });
+      if (path === "me") return send(response, 200, { id: "100000000000004", client_business_id: "100000000000005" });
+      if (path.endsWith("/owned_pixels")) return send(response, 200, { data: [{ id: "100000000000011", name: "Pixel Toko Utama" }, { id: "100000000000012", name: "Pixel Uji Coba" }] });
+      if (path.endsWith("/client_pixels")) return send(response, 200, { data: [{ id: "100000000000013", name: "Pixel dari Agensi" }] });
+      if (path.endsWith("/permissions") && method === "DELETE") return send(response, 200, { success: true });
+      return send(response, 200, { id: path.split("/")[0] });
+    }
+
     // ---- Meta Graph stand-in for the platform's CAPI (T-40) -----------------
     if (url.pathname.startsWith("/graph/") && method === "POST") {
       const raw = await readRaw(request);

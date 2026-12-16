@@ -78,9 +78,9 @@ const { tenantName } = Astro.props;
     };
 
     // event_id dipakai untuk event funnel awal (ViewContent/AddToCart/InitiateCheckout).
-    // Purchase TIDAK memakai id buatan browser: server CAPI selalu memakai
-    // order_number sebagai event_id (lihat resolveMetaEventId), jadi leg browser
-    // wajib memakai order_number yang sama - dibaca ulang dari /api/order-status
+    // Purchase TIDAK memakai id buatan browser: server CAPI memakai
+    // conversionEventId dari baris order (lihat resolveMetaEventId), jadi leg browser
+    // wajib memakai nilai yang sama - dibaca ulang dari /api/order-status
     // di dalam fire() supaya dua leg mengutip baris order yang sama.
     const orderId = pick('order_id', '');
     const productName = pick('product_name', tenantName);
@@ -124,6 +124,7 @@ const { tenantName } = Astro.props;
       // still holds the track until MetaPixelBase's single init is issued.
       window.__PS_LOAD_META_PIXEL__?.();
       let finalEventId = '';
+      let conversionEventId = '';
       let tiktokEligible = false;
       try {
         const resp = await fetch('/api/order-status', {
@@ -134,11 +135,13 @@ const { tenantName } = Astro.props;
         });
         const statusData = await resp.json().catch(() => ({}));
         if (!resp.ok || !statusData?.success) return;
-        // The event_id for both legs. The server CAPI leg substitutes this exact
-        // column, so an order that cannot be resolved gets no Purchase at all -
+        // The server makes the event_id for both legs; the order number itself is
+        // the key here and the fallback for orders without one. An order that
+        // cannot be resolved gets no Purchase at all -
         // firing a browser-minted id here would be an undeduplicatable double count.
         finalEventId = String(statusData.order_number || '').trim();
         if (!finalEventId) return;
+        conversionEventId = String(statusData.conversion_event_id || finalEventId);
         // The server's own TikTok rule, the seller's COD trigger included.
         tiktokEligible = statusData.tiktok_complete_payment === true;
         if (tiktokEligible) window.__PS_LOAD_TIKTOK_PIXEL__?.();
@@ -238,7 +241,7 @@ const { tenantName } = Astro.props;
           }
           // Through the ordered hook: the init above is issued a digest later,
           // and a Purchase replayed ahead of it is discarded without a word.
-          window.__PS_META_TRACK__?.(eventName, data, { eventID: finalEventId });
+          window.__PS_META_TRACK__?.(eventName, data, { eventID: conversionEventId });
         }
       } catch (error) {
         console.error('meta-browser-purchase', error);
@@ -255,7 +258,7 @@ const { tenantName } = Astro.props;
           item_variant: pick('variant_unique_id', '') || undefined,
           // The server's order number: it is the dedup key, and a fresh tab has no stored one.
           transaction_id: finalEventId || orderId || undefined,
-          event_id: finalEventId,
+          event_id: conversionEventId,
         });
       } catch (error) {
         console.error('gtm-purchase', error);
@@ -305,7 +308,7 @@ const { tenantName } = Astro.props;
       try {
         // TikTokPixelBase defines this only for a store with TikTok and live ad
         // signals. Browser leg only: the server CompletePayment is enqueued
-        // from the order itself, on the same order-number event_id.
+        // from the order itself, on the same event_id.
         if (tiktokEligible && typeof window.__PS_TIKTOK_TRACK__ === 'function') {
           window.__PS_TIKTOK_TRACK__(
             'CompletePayment',
@@ -318,7 +321,7 @@ const { tenantName } = Astro.props;
               currency: 'IDR',
               order_id: finalEventId,
             },
-            finalEventId,
+            conversionEventId,
             phone ? { phone } : undefined,
           );
         }
@@ -328,7 +331,7 @@ const { tenantName } = Astro.props;
 
       postMeta({
         event_name: eventName,
-        event_id: finalEventId,
+        event_id: conversionEventId,
         // The order reference the server re-resolves the Purchase from. Sent
         // explicitly instead of leaving the route to parse the address bar.
         order_number: finalEventId,

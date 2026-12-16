@@ -84,6 +84,8 @@ test("the control-plane chain creates every table of the data model, with the pi
     .map((row) => (row as { name: string }).name);
   assert.deepEqual(tables, [
     "handoff_tokens",
+    "meta_connect_sessions",
+    "meta_connections",
     "migration_bookmarks",
     "operator_notices",
     "plans",

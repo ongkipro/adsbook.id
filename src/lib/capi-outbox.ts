@@ -1,3 +1,4 @@
+import { openCredential } from "./credential-crypto.ts";
 import { sendMetaCapiEvent, type MetaCustomData, type MetaUserData } from "./meta-capi.ts";
 
 /**
@@ -95,6 +96,20 @@ export async function enqueueCapiEvent(
   return Boolean(result.meta?.changes);
 }
 
+/**
+ * PR-52: the admin says "connect again" instead of failing quietly. Only while
+ * the refused token is still the stored one: a late answer for the old token
+ * must not mark a connection that was just replaced.
+ */
+async function markMetaTokenRefused(database: D1Database, refusedToken: string, at: string) {
+  const row = await database.prepare("SELECT meta_capi_token FROM stores ORDER BY id LIMIT 1").first<{ meta_capi_token: string | null }>();
+  if (!row || (await openCredential(database, "meta_capi_token", row.meta_capi_token)) !== refusedToken) return;
+  await database
+    .prepare("UPDATE stores SET meta_auth_failed_at = ? WHERE meta_capi_token = ? AND meta_auth_failed_at IS NULL")
+    .bind(at, row.meta_capi_token)
+    .run();
+}
+
 async function transmit(
   database: D1Database,
   row: OutboxRow,
@@ -129,12 +144,12 @@ async function transmit(
     event.eventTime,
   );
 
-  const decision = decideRetry(
-    { success: result.success, errorCode: readErrorCode(result.response) },
-    row.attempts,
-    row.max_attempts,
-  );
+  const errorCode = readErrorCode(result.response);
+  const decision = decideRetry({ success: result.success, errorCode }, row.attempts, row.max_attempts);
   const now = Date.now();
+  if (errorCode === INVALID_TOKEN_CODE) {
+    await markMetaTokenRefused(database, accessToken, new Date(now).toISOString()).catch(() => undefined);
+  }
 
   await database
     .prepare(

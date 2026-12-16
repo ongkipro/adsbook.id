@@ -182,6 +182,18 @@ test("browser and server Purchase legs derive the same event_id for one order", 
   assert.equal(run.postedPayloads[0].status_token, "status-token-42");
 });
 
+test("an order with its own event ID: both legs quote it, and the order is still found by its number", async () => {
+  const run = await runTracker({
+    success: true, order_number: "INV-10042", conversion_event_id: "INV-10042-aaaa1111",
+    payment_status: "unpaid", payment_method: "cod", is_paid: false, total_amount: 189_000,
+  });
+  const serverEventId = resolveMetaEventId("Purchase", "INV-10042", "INV-10042", "INV-10042-aaaa1111");
+  assert.equal(serverEventId, "INV-10042-aaaa1111");
+  assert.deepEqual(run.pixelEventIds, [serverEventId]);
+  assert.equal(run.postedPayloads[0].event_id, serverEventId);
+  assert.equal(run.postedPayloads[0].order_number, "INV-10042");
+});
+
 test("the browser Pixel's Purchase advanced-matching object hashes city, state, zip and country, not just phone and name", async () => {
   // The CAPI leg (postedPayloads[0].user_data, asserted below) has always
   // carried the buyer's address on Purchase. The browser Pixel's own
