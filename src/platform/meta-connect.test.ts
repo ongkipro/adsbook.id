@@ -457,3 +457,45 @@ test("PR-52: only Meta's two callback paths pass the origin checks without an Or
   assert.deepEqual(await guard(META_CONNECT_PAGE), { origin: null, kind: "deny" });
   assert.deepEqual(await guard("/api/platform/tenants"), { origin: null, kind: "deny" });
 });
+
+test("PR-50: a double click on Pakai answers success twice; a session cancelled meanwhile changes no record", async () => {
+  const ctx = setup();
+  const { cookie, state } = await toMeta(ctx);
+  await back(ctx, cookie, `code=c&state=${state}`);
+  const session = await sessionOf(ctx, cookie);
+  const click = (dataset = "444444444444442") => metaConnectPost(ctx.env, req(META_CONNECT_PAGE, cookie, { session, action: "choose", dataset }), ctx.deps);
+  const answers = await Promise.all([click(), click()]);
+  assert.deepEqual(answers.map((response) => response.status), [200, 200]);
+  for (const response of answers) assert.match(await response.text(), /Pixel Agensi/);
+  assert.equal((await click()).status, 200, "a later repeat too");
+  assert.equal((await click("444444444444441")).status, 400, "another Pixel is not what was saved");
+  assert.equal(storeRow(ctx).meta_pixel_id, "444444444444442");
+
+  // Reconnect to another business; the session disappears after it was read and before it is spent.
+  ctx.graph.me = { id: "333333333333334", client_business_id: "700000000000002" };
+  ctx.graph["700000000000002/owned_pixels"] = { data: [{ id: "444444444444443", name: "Lain" }] };
+  ctx.graph["700000000000002/client_pixels"] = { data: [] };
+  const again = await toMeta(ctx);
+  await back(ctx, again.cookie, `code=c&state=${again.state}`);
+  const form = { session: await sessionOf(ctx, again.cookie), action: "choose", dataset: "444444444444443" };
+  const openStore = async (tenantId: string) => {
+    ctx.platformDb.sqlite.exec("DELETE FROM meta_connect_sessions");
+    return ctx.stores.get(tenantId)!;
+  };
+  assert.equal((await metaConnectPost(ctx.env, req(META_CONNECT_PAGE, again.cookie, form), { ...ctx.deps, openStore })).status, 400);
+  assert.deepEqual(ctx.platformDb.sqlite.prepare("SELECT client_business_id FROM meta_connections").all().map((row) => row.client_business_id), [BUSINESS]);
+});
+
+test("PR-53: a disconnect that stops halfway can be tried again; no revoke while another store is exchanging its code", async () => {
+  const ctx = await connected("toko-a");
+  const store = ctx.stores.get("tenant-toko-a")!;
+  store.failWhen = /UPDATE stores SET meta_pixel_id = NULL/;
+  await assert.rejects(disconnectMeta(ctx.env, "tenant-toko-a", store, ctx.fetchImpl));
+  store.failWhen = null;
+  assert.deepEqual(connections(ctx), ["tenant-toko-a"]);
+  assert.equal(storeRow(ctx).meta_connection_source, "login");
+  await toMeta(ctx, "toko-b");
+  ctx.platformDb.sqlite.prepare("UPDATE meta_connect_sessions SET stage = 'exchange', expires_at = '2999-01-01' WHERE tenant_id = 'tenant-toko-b'").run();
+  assert.deepEqual(await disconnectMeta(ctx.env, "tenant-toko-a", store, ctx.fetchImpl), { disconnected: true, revoked: false });
+  assert.deepEqual(connections(ctx), []);
+});

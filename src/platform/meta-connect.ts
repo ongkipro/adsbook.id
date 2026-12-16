@@ -76,6 +76,7 @@ type Session = {
   client_business_id: string | null;
   app_scoped_id: string | null;
   datasets_json: string | null;
+  created_at: string;
   slug: string;
   cache_version: number;
 };
@@ -309,13 +310,35 @@ export async function handleMetaCallback(
   }
 }
 
+/**
+ * The second of two quick clicks on "Pakai": the first one is saving or has
+ * saved this Pixel, and the browser shows only this answer. Waits briefly for
+ * the store to hold it, so the seller is not told that nothing changed.
+ */
+async function savedByFirstClick(store: D1Database, session: Session, datasetId: unknown): Promise<MetaDataset | null> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 250));
+    const row = await store
+      .prepare("SELECT meta_pixel_id AS id, meta_dataset_name AS name FROM stores WHERE meta_connection_source = 'login' AND meta_pixel_id = ? AND meta_connected_at >= ? ORDER BY id LIMIT 1")
+      .bind(String(datasetId), session.created_at)
+      .first<MetaDataset>();
+    if (row) return row;
+  }
+  return null;
+}
+
 /** The seller's choice: Pixel ID and token saved together, in the store that was confirmed. */
 export async function saveMetaChoice(env: Env, browser: unknown, sessionId: unknown, datasetId: unknown, deps: MetaConnectDeps = {}): Promise<{ ok: true; dataset: MetaDataset; returnOrigin: string } | { ok: false; error: MetaConnectError; returnOrigin?: string }> {
   const platformDb = env.PLATFORM_DB as D1Database;
   const now = deps.now ?? new Date();
   const session = await readSession(platformDb, browser, now);
-  if (!session || session.id !== sessionId || session.stage !== "choose") return fail("expired");
+  if (!session || session.id !== sessionId || (session.stage !== "choose" && session.stage !== "done")) return fail("expired");
   const returnOrigin = session.return_origin;
+  const repeated = async (opened: D1Database) => {
+    const saved = await savedByFirstClick(opened, session, datasetId);
+    return saved ? ({ ok: true, dataset: saved, returnOrigin } as const) : { ...fail("expired"), returnOrigin };
+  };
+  if (session.stage === "done") return repeated(await openStore(env, session, deps));
   const dataset = (JSON.parse(session.datasets_json ?? "[]") as MetaDataset[]).find((item) => item.id === datasetId);
   if (!dataset) return { ...fail("not_allowed"), returnOrigin };
   const token = await openCredential(sealer(env, session.tenant_id), SEALED_COLUMN, session.sealed_token);
@@ -326,17 +349,19 @@ export async function saveMetaChoice(env: Env, browser: unknown, sessionId: unkn
   const previous = await platformDb.prepare("SELECT * FROM meta_connections WHERE tenant_id = ?").bind(session.tenant_id).first<Record<string, string>>();
   // Spends the session and records the business in one batch. The record comes before the
   // store write: an extra record only spares a revoke, a missing one could cut another store off.
-  const [spent] = await platformDb.batch([
-    platformDb.prepare("UPDATE meta_connect_sessions SET stage = 'done', sealed_token = NULL, datasets_json = NULL WHERE id = ? AND stage = 'choose'").bind(session.id),
+  // Only for a session that is still open: one cancelled meanwhile must not replace the record.
+  const [, spent] = await platformDb.batch([
     platformDb
       .prepare(
-        `INSERT INTO meta_connections (tenant_id, client_business_id, app_scoped_id, dataset_id, connected_at) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO meta_connections (tenant_id, client_business_id, app_scoped_id, dataset_id, connected_at)
+         SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM meta_connect_sessions WHERE id = ? AND stage = 'choose')
          ON CONFLICT (tenant_id) DO UPDATE SET client_business_id = excluded.client_business_id, app_scoped_id = excluded.app_scoped_id,
            dataset_id = excluded.dataset_id, connected_at = excluded.connected_at`,
       )
-      .bind(session.tenant_id, session.client_business_id, session.app_scoped_id, dataset.id, now.toISOString()),
+      .bind(session.tenant_id, session.client_business_id, session.app_scoped_id, dataset.id, now.toISOString(), session.id),
+    platformDb.prepare("UPDATE meta_connect_sessions SET stage = 'done', sealed_token = NULL, datasets_json = NULL WHERE id = ? AND stage = 'choose'").bind(session.id),
   ]);
-  if (!spent.meta?.changes) return { ...fail("expired"), returnOrigin };
+  if (!spent.meta?.changes) return repeated(store);
   try {
     await store
       .prepare(
@@ -394,6 +419,8 @@ export async function readMetaConnection(store: D1Database | null | undefined): 
  * "Putuskan": the store forgets the Pixel and the token. Access is revoked at
  * Meta only when no other store here uses, or is right now connecting, the same business, because Meta
  * revokes per business. The local disconnect stands even if Meta does not answer.
+ * The business record goes first and comes back if the store write fails, so a
+ * disconnect that stopped halfway can be tried again with the token still there.
  */
 export async function disconnectMeta(env: Env, tenantId: string, store: D1Database, fetchImpl: typeof fetch = fetch): Promise<{ disconnected: boolean; revoked: boolean }> {
   const platformDb = env.PLATFORM_DB as D1Database;
@@ -402,23 +429,34 @@ export async function disconnectMeta(env: Env, tenantId: string, store: D1Databa
     .first<{ meta_capi_token: string | null; meta_connection_source: string | null }>();
   if (row?.meta_connection_source !== "login") return { disconnected: false, revoked: false };
   const token = await openCredential(store, "meta_capi_token", row.meta_capi_token);
-  await store
-    .prepare(
-      `UPDATE stores SET meta_pixel_id = NULL, meta_capi_token = NULL, meta_connection_source = NULL, meta_dataset_name = NULL,
-         meta_connected_at = NULL, meta_token_expires_at = NULL, meta_auth_failed_at = NULL
-       WHERE id = (SELECT id FROM stores ORDER BY id LIMIT 1)`,
-    )
-    .run();
   const connection = await platformDb
-    .prepare("DELETE FROM meta_connections WHERE tenant_id = ? RETURNING client_business_id, app_scoped_id")
+    .prepare("DELETE FROM meta_connections WHERE tenant_id = ? RETURNING client_business_id, app_scoped_id, dataset_id, connected_at")
     .bind(tenantId)
-    .first<{ client_business_id: string; app_scoped_id: string }>();
+    .first<{ client_business_id: string; app_scoped_id: string; dataset_id: string; connected_at: string }>();
+  try {
+    await store
+      .prepare(
+        `UPDATE stores SET meta_pixel_id = NULL, meta_capi_token = NULL, meta_connection_source = NULL, meta_dataset_name = NULL,
+           meta_connected_at = NULL, meta_token_expires_at = NULL, meta_auth_failed_at = NULL
+         WHERE id = (SELECT id FROM stores ORDER BY id LIMIT 1)`,
+      )
+      .run();
+  } catch (error) {
+    if (connection) {
+      await platformDb
+        .prepare("INSERT OR IGNORE INTO meta_connections (tenant_id, client_business_id, app_scoped_id, dataset_id, connected_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(tenantId, connection.client_business_id, connection.app_scoped_id, connection.dataset_id, connection.connected_at)
+        .run();
+    }
+    throw error;
+  }
   const config = metaConnectConfig(env);
   if (!connection || !token || !config) return { disconnected: true, revoked: false };
+  // A session in 'exchange' may already hold a token, and its business is not known yet: it counts as shared.
   const shared = await platformDb
     .prepare(
       `SELECT 1 AS yes FROM meta_connections WHERE client_business_id = ?1
-       UNION ALL SELECT 1 FROM meta_connect_sessions WHERE client_business_id = ?1 AND stage = 'choose' AND expires_at > ?2 LIMIT 1`,
+       UNION ALL SELECT 1 FROM meta_connect_sessions WHERE ((client_business_id = ?1 AND stage = 'choose') OR stage = 'exchange') AND expires_at > ?2 LIMIT 1`,
     )
     .bind(connection.client_business_id, new Date().toISOString())
     .first();
