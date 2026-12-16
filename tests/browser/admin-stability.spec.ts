@@ -203,7 +203,7 @@ test("the sidebar stays where the operator clicked, and admin pages load without
   await mPage.goto(`${origin(store.slug)}/admin/settings/access`);
   await mPage.waitForLoadState("networkidle");
   await mPage.getByRole("button", { name: "Buka menu navigasi" }).click();
-  const visibleInSheet = await mPage.evaluate(() => {
+  const visibleInSheet = () => mPage.evaluate(() => {
     const current = document.querySelector('[data-slot="sheet-content"] [aria-current="page"]');
     const scroller = current?.closest("[data-menu-scroll]");
     if (!current || !scroller) return false;
@@ -211,6 +211,7 @@ test("the sidebar stays where the operator clicked, and admin pages load without
     const box = scroller.getBoundingClientRect();
     return item.top >= box.top && item.bottom <= Math.min(box.bottom, window.innerHeight);
   });
-  expect(visibleInSheet, "mobile menu opens with Akses Pengguna in view").toBe(true);
+  // The sheet slides in: measured mid-animation, the item is still outside it.
+  await expect.poll(visibleInSheet, { message: "mobile menu opens with Akses Pengguna in view" }).toBe(true);
   await mobile.close();
 });

@@ -241,7 +241,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
     <h3>Kapan Purchase dikirim</h3>
     <DocsDiagram
       kind="tracking-flow"
-      caption="Sinyal konversi dikirim paralel lewat browser (Pixel/gtag) dan server (CAPI/Events API) memakai event_id nomor pesanan yang sama agar Meta, Google, dan TikTok menduplikasi 1:1 tanpa hitung ganda."
+      caption="Sinyal konversi dikirim paralel lewat browser (Pixel/gtag) dan server (CAPI/Events API) memakai event_id yang sama agar Meta, Google, dan TikTok menduplikasi 1:1 tanpa hitung ganda."
     />
     <div class="table-wrap">
       <table>
@@ -253,7 +253,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
         </tbody>
       </table>
     </div>
-    <p>Browser dan server memakai <code>event_id</code> yang sama, yaitu nomor pesanan (<code>INV-…</code>), sehingga Meta tidak menghitungnya dua kali. Pesanan yang gagal, batal, di-refund, atau RTS tidak dikirim sebagai Purchase.</p>
+    <p>Browser dan server memakai <code>event_id</code> yang sama, yaitu nomor pesanan dengan akhiran unik (<code>INV-…-…</code>), sehingga Meta tidak menghitungnya dua kali. Pesanan yang gagal, batal, di-refund, atau RTS tidak dikirim sebagai Purchase.</p>
     <p>Event server dicatat dulu di antrean, lalu dikirim. Yang gagal dicoba ulang otomatis sampai 5 kali (15 menit bila Meta membatasi, selebihnya jeda makin panjang sampai 1 jam). Token yang mati langsung gagal; perbaiki tokennya di halaman Meta.</p>
 
     <h3>Google Ads &amp; Merchant Center</h3>
@@ -264,7 +264,7 @@ const dateFilters = ADMIN_DATE_FILTER_OPTIONS.map((option) => option.label).join
 
     <h3>TikTok Pixel &amp; Events API</h3>
     <ul>
-      <li>Isi "TikTok Pixel ID" dan "Events API Access Token" di <strong>Iklan &amp; tracking › TikTok Ads</strong>. Browser dan server berbagi <code>event_id</code> yang sama (nomor pesanan) agar konversi <code>CompletePayment</code> tidak terhitung ganda.</li>
+      <li>Isi "TikTok Pixel ID" dan "Events API Access Token" di <strong>Iklan &amp; tracking › TikTok Ads</strong>. Browser dan server berbagi <code>event_id</code> yang sama agar konversi <code>CompletePayment</code> tidak terhitung ganda.</li>
       <li>Pilih waktu kirim konversi COD: saat pesanan dibuat (rekomendasi agar cepat keluar dari learning phase) atau saat paket terkirim.</li>
     </ul>
 

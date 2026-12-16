@@ -19,6 +19,12 @@
  *                server CompleteRegistration to the local Graph stand-in
  *                (GET <providers>/__dev/meta/events). Off by default: with an
  *                id set, the browser loads Meta's script for real.
+ *   --meta-live  "Hubungkan dengan Meta" against the real Meta app (Development
+ *                mode: only people with a role on it can sign in) instead of the
+ *                stand-in. The App Secret is read with `secrets-env get
+ *                META_STORE_CONNECT_APP_SECRET` and reaches wrangler through its
+ *                environment only. The platform origin becomes http://localhost,
+ *                the one http callback host Meta accepts in Development mode.
  *   --ip=<addr>  listen on this address instead of localhost — e.g. the
  *                machine's Tailscale IP, to open the store from another
  *                device on the tailnet. Providers stay on 127.0.0.1, and
@@ -48,6 +54,20 @@ if (!/^[a-z0-9-]+$/.test(stateName)) {
 }
 const stateDir = `${root}.wrangler/${stateName}`;
 const envFile = `${root}.wrangler/dev-local.env`;
+
+// App and configuration ids are public: both appear in the Login dialog's URL.
+const META_LIVE = { appId: "1096643423391989", configId: "1992777561699977" };
+const metaLive = args.has("--meta-live");
+let metaAppSecret = "dev-meta-app-secret";
+if (metaLive) {
+  const read = spawnSync("secrets-env", ["get", "META_STORE_CONNECT_APP_SECRET"], { encoding: "utf8" });
+  metaAppSecret = read.stdout?.trim() ?? "";
+  if (read.status !== 0 || !/^[0-9a-f]{32}$/.test(metaAppSecret)) {
+    console.error("[dev:local] --meta-live needs META_STORE_CONNECT_APP_SECRET (32 hex characters) in secrets-env.");
+    process.exit(1);
+  }
+}
+const platformHost = metaLive ? "localhost" : "app.localhost";
 
 // A second run while the first is still up used to die inside wrangler with
 // "Address already in use" — after --reset had already wiped the state the
@@ -90,7 +110,11 @@ writeFileSync(envFile, "");
 const builtConfig = `${root}dist/server/wrangler.json`;
 const devConfig = `${root}dist/server/wrangler.dev-local.json`;
 const { routes: _routes, ...withoutRoutes } = JSON.parse(readFileSync(builtConfig, "utf8"));
-writeFileSync(devConfig, JSON.stringify(withoutRoutes));
+writeFileSync(devConfig, JSON.stringify({
+  ...withoutRoutes,
+  // Wrangler takes a declared secret from its environment: never in argv, where `ps` shows it.
+  secrets: { required: ["PLATFORM_META_APP_SECRET"] },
+}));
 
 // ADR-040: stored provider credentials are sealed with a platform key. Locally
 // it is random per state directory and kept inside it, so a restart still
@@ -121,7 +145,7 @@ const worker = spawn(
     // The local platform host. Tenants answer on `<slug>.localhost`, which
     // Chrome treats as a secure context, so the `__Host-` session cookie is set,
     // sent and deleted there (T-22, proven in a real browser 2026-11-16).
-    "--var", "PLATFORM_HOSTS:app.localhost",
+    "--var", `PLATFORM_HOSTS:app.localhost${metaLive ? ",localhost" : ""}`,
     // Seller hosts are <slug>.localhost; signup's Turnstile and the custom
     // hostname API answer from the local stand-ins (scripts/dev-providers.ts).
     "--var", "TENANT_HOST_SUFFIX:localhost",
@@ -142,6 +166,17 @@ const worker = spawn(
     "--var", "PLATFORM_AUTOLARIS_WEBHOOK_TOKEN:dev-local-billing-webhook-token-0123456789",
     // T-57: seller two-step enrollment is open locally (production keeps it off until its gates pass).
     "--var", "SELLER_TWO_STEP:on",
+    "--var", `PLATFORM_SITE_URL:http://${platformHost}:${port}`,
+    // PR-49: "Hubungkan dengan Meta" against the local Meta stand-in, for every local store.
+    "--var", `PLATFORM_META_APP_ID:${metaLive ? META_LIVE.appId : "100000000000002"}`,
+    "--var", `PLATFORM_META_LOGIN_CONFIG_ID:${metaLive ? META_LIVE.configId : "100000000000003"}`,
+    "--var", "PLATFORM_META_CONNECT_TENANTS:*",
+    ...(metaLive
+      ? []
+      : [
+          "--var", `PLATFORM_META_DIALOG_BASE:${providerBase}/meta`,
+          "--var", `PLATFORM_META_GRAPH_BASE:${providerBase}/graph`,
+        ]),
     "--var", "CF_SAAS_ZONE_ID:dev-zone",
     "--var", "CF_SAAS_TOKEN:dev-token",
     "--var", `CF_API_BASE:${providerBase}/client/v4`,
@@ -149,7 +184,6 @@ const worker = spawn(
       ? [
           "--var", "PLATFORM_META_PIXEL_ID:100000000000001",
           "--var", "PLATFORM_META_CAPI_TOKEN:dev-platform-capi-token",
-          "--var", `PLATFORM_META_GRAPH_BASE:${providerBase}/graph`,
         ]
       : []),
     "--test-scheduled",
@@ -161,15 +195,15 @@ const worker = spawn(
     // The Explorer trusts HTTP headers, not the remote peer. Only expose it on loopback.
     // A local store sends no Wrangler telemetry: it is a network call a local run does not need.
     env: !host || ["127.0.0.1", "::1", "localhost"].includes(host)
-      ? { ...process.env, WRANGLER_SEND_METRICS: "false" }
-      : { ...process.env, WRANGLER_SEND_METRICS: "false", X_LOCAL_EXPLORER: "false" },
+      ? { ...process.env, PLATFORM_META_APP_SECRET: metaAppSecret, WRANGLER_SEND_METRICS: "false" }
+      : { ...process.env, PLATFORM_META_APP_SECRET: metaAppSecret, WRANGLER_SEND_METRICS: "false", X_LOCAL_EXPLORER: "false" },
   },
 );
 
 console.log(`
   AdsBookCMS local store
   ─────────────────────────────────────────────
-  Platform   http://app.localhost:${port}/platform/signup
+  Platform   http://${platformHost}:${port}/platform/signup
   Tenants    http://<slug>.localhost:${port}   (a tenant exists once PLATFORM_DB names it)
   Providers  ${providerBase}   (Mengantar + AutoLaris stand-ins)
   Cron       http://${host || "localhost"}:${port}/cdn-cgi/handler/scheduled?cron=7+*+*+*+*

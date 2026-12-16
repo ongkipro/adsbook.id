@@ -26,6 +26,7 @@ import { bumpTenantCacheVersion, type TenantContext } from './platform/control-p
 import { isStoreReady, readReadiness, servedBeforeReady } from './platform/readiness.ts';
 import { platformMengantarAvailable } from './platform/platform-mengantar.ts';
 import { demoRefusal } from './platform/demo.ts';
+import { META_CONNECT_PAGE, metaDialogBase } from './platform/meta-connect.ts';
 import { hasInspectCookie, inspectRefusal, resolveInspectSession } from './platform/inspect.ts';
 import { billingState, isLive, subscriptionRefusal } from './platform/billing.ts';
 import { notifyOperator, type Notice } from './platform/notify.ts';
@@ -130,10 +131,15 @@ export const STOREFRONT_CSP = [
 export const ADMIN_CSP = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 
 /** Platform pages: the admin policy, except a form may also post to a seller subdomain (IAM-8). */
-function platformCsp(env: ReturnType<typeof getRuntimeEnv>): string {
+function platformCsp(env: ReturnType<typeof getRuntimeEnv>, pathname: string): string {
   const suffix = tenantHostSuffix((env ?? {}) as Record<string, unknown>);
   const sellers = suffix === 'localhost' ? 'http://*.localhost:*' : `https://*.${suffix}`;
-  return `frame-ancestors 'none'; base-uri 'self'; form-action 'self' ${sellers}; object-src 'none'`;
+  // PR-49: the confirmation form's answer is a redirect to Meta's dialog, and
+  // browsers apply form-action to that redirect. That one page only.
+  // Any facebook.com host: Meta may hand a phone to another one of its own.
+  const dialog = new URL(metaDialogBase(env as Record<string, unknown> | undefined)).origin;
+  const meta = pathname.replace(/\/+$/, '') === META_CONNECT_PAGE ? ` ${dialog === 'https://www.facebook.com' ? 'https://*.facebook.com' : dialog}` : '';
+  return `frame-ancestors 'none'; base-uri 'self'; form-action 'self' ${sellers}${meta}; object-src 'none'`;
 }
 
 async function loadStoredEmbedAllowedOrigins(
@@ -247,7 +253,7 @@ export function createMiddleware(
           response = applySecurityHeaders(sitePath ? await next(`${sitePath}${context.url.search}`) : await next(), !sitePath);
         }
         // The signup page posts the IAM-8 handoff to the new seller host.
-        response.headers.set('Content-Security-Policy', platformCsp(getRuntimeEnv(context.locals)));
+        response.headers.set('Content-Security-Policy', platformCsp(getRuntimeEnv(context.locals), context.url.pathname));
         // PLATFORM-SEO-AND-VISUAL-BANNERS-SPEC §2: register, login, console and APIs never reach an index.
         if (platformNoindex(result.host, context.url.pathname)) response = withNoindex(response);
       } else {

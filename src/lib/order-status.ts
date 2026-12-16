@@ -1,4 +1,5 @@
 import { effectivePaymentStatus } from "./autolaris-payment.ts";
+import { conversionEventId } from "./conversion-event-id.ts";
 
 export type PublicPaymentStatus = {
   channel_code: string;
@@ -174,4 +175,25 @@ export async function resolvePublicOrderId(
     .bind(orderIdentity, orderIdentity, statusToken)
     .first<{ id: number }>();
   return row ? Number(row.id) : null;
+}
+
+/**
+ * The `event_id` `/thanks` gives the browser Purchase, the same one the server
+ * sends. Outside `PublicOrderStatus` for the reason above.
+ */
+export async function readConversionEventId(
+  database: D1Database,
+  orderIdentity: string,
+  statusToken: string,
+): Promise<string | null> {
+  const row = await database
+    .prepare(
+      `SELECT order_number, event_suffix FROM orders
+        WHERE (CAST(id AS TEXT) = ? OR order_number = ?)
+          AND public_status_token = ?
+        LIMIT 1`,
+    )
+    .bind(orderIdentity, orderIdentity, statusToken)
+    .first<{ order_number: string; event_suffix: string | null }>();
+  return row ? conversionEventId(row.order_number, row.event_suffix) : null;
 }

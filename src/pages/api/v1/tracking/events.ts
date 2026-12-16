@@ -10,6 +10,7 @@ import { enqueueCapiEvent, deliverCapiEvent, drainCapiOutbox } from '../../../..
 import { findPurchaseOrderForApiKeyCaller, isMetaPurchaseOrderEligible, resolveMetaPurchaseContentIds } from '../../../../lib/meta-purchase-order';
 import { toE164Digits } from '../../../../lib/meta-capi';
 import { matchableCustomerEmail } from '../../../../lib/autolaris-payment';
+import { conversionEventId } from '../../../../lib/conversion-event-id.ts';
 import { tenantDatabase } from '../../../../lib/tenant-database.ts';
 
 export const prerender = false;
@@ -128,6 +129,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         value: purchaseOrder?.product_value ?? payload.value,
         currency: payload.currency,
         orderNumber: purchaseOrder?.order_number,
+        conversionEventId: purchaseOrder ? conversionEventId(purchaseOrder.order_number, purchaseOrder.event_suffix) : undefined,
       },
     };
 

@@ -34,6 +34,7 @@ function createDatabase(options: {
           }
           if (sql.includes("INSERT INTO rate_limits")) return { count: 1 };
           if (sql.includes("SELECT id FROM orders")) return { id: 41 };
+          if (sql.includes("SELECT order_number, event_suffix FROM orders")) return { order_number: "INV-10041", event_suffix: "aaaa1111" };
           if (sql.includes("FROM orders o") && sql.includes("LEFT JOIN payment_transactions pt")) {
             if (values[2] !== "tok-41") return null;
             return {
@@ -98,6 +99,7 @@ test("a plain status read never reaches the payment orchestration", async () => 
   const { database, reached } = createDatabase({ transactionStatus: "failed" });
   const response = await call(database, { order_pk: "41", status_token: "tok-41" });
   assert.equal(response.status, 200);
+  assert.equal(((await response.clone().json()) as { conversion_event_id: string }).conversion_event_id, "INV-10041-aaaa1111", "the browser leg gets the server's event ID");
   const body = (await response.json()) as { payment: { status: string } };
   assert.equal(body.payment.status, "failed");
   assert.equal(reached.orchestration, 0);

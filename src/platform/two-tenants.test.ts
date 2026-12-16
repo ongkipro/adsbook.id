@@ -2690,14 +2690,16 @@ test("T-39/PR-24: signup without the terms is refused; an accepted signup stores
   const event = platformDb.sqlite.prepare("SELECT detail_json FROM tenant_events WHERE kind = 'signup' AND tenant_id = ?").get((created as { tenantId: string }).tenantId) as { detail_json: string };
   // Seller terms v0.4 (2026-11-30, ADR-043): prices exclude PPN and the platform bears the
   // subscription payment fee. Platform privacy v0.2 (2026-12-01) names AutoLaris subscription
-  // billing, TikTok, owner personal profile and audited read-only inspection; v0.1 stays served.
-  assert.deepEqual(JSON.parse(event.detail_json), { terms_version: "0.4", privacy_version: "0.2" });
+  // billing, TikTok, owner personal profile and audited read-only inspection; v0.3 (2026-12-17) adds the Meta login data
+  // and how to delete it. Older versions stay served.
+  assert.deepEqual(JSON.parse(event.detail_json), { terms_version: "0.4", privacy_version: "0.3" });
   assert.equal(TERMS_VERSION, "0.4");
   assert.ok(
     legalText("seller-terms", "0.4") &&
       legalText("seller-terms", "0.3") &&
       legalText("seller-terms", "0.2") &&
       legalText("seller-terms", "0.1") &&
+      legalText("platform-privacy", "0.3") &&
       legalText("platform-privacy", "0.2") &&
       legalText("platform-privacy", "0.1"),
     "every accepted version is served",
@@ -2874,7 +2876,9 @@ test("T-47/A-55: an order from /embed/form through the real middleware and route
     await Promise.all(tasks);
     const purchases = graph.flatMap((call) => call.body.data).filter((event) => event.event_name === "Purchase");
     assert.equal(purchases.length, 1, "exactly one server Purchase");
-    assert.equal(purchases[0].event_id, payload.order!.order_number, "keyed by the order number, as the browser leg");
+    const { event_suffix: suffix } = store.sql.prepare("SELECT event_suffix FROM orders").get() as { event_suffix: string };
+    assert.match(suffix, /^[0-9a-f]{8}$/);
+    assert.equal(purchases[0].event_id, `${payload.order!.order_number}-${suffix}`, "unique across stores that share a Pixel");
     const outbox = store.sql.prepare("SELECT COUNT(*) AS n FROM capi_event_outbox WHERE event_name = 'Purchase'").get() as { n: number };
     assert.equal(outbox.n, 1, "one Purchase row in the outbox");
   } finally {

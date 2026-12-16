@@ -84,6 +84,8 @@ test("the control-plane chain creates every table of the data model, with the pi
     .map((row) => (row as { name: string }).name);
   assert.deepEqual(tables, [
     "handoff_tokens",
+    "meta_connect_sessions",
+    "meta_connections",
     "migration_bookmarks",
     "operator_notices",
     "plans",
@@ -415,7 +417,7 @@ test("OBS-1: invocation logs are off in wrangler.jsonc, and PLATFORM_DB has its 
   // Public configuration only: a secret (CF_SAAS_TOKEN, TURNSTILE_SECRET_KEY,
   // PLATFORM_*_SECRET/KEY) is a `wrangler secret`, never a var in this file.
   assert.equal(config.vars.CF_SAAS_ZONE_ID, "0ae55a699f5905bb5d44af6860f29f86");
-  assert.deepEqual(Object.keys(config.vars).sort(), ["CF_SAAS_ZONE_ID", "TURNSTILE_SITE_KEY"]);
+  assert.deepEqual(Object.keys(config.vars).sort(), ["CF_SAAS_ZONE_ID", "PLATFORM_META_APP_ID", "PLATFORM_META_LOGIN_CONFIG_ID", "TURNSTILE_SITE_KEY"]);
 });
 
 test("Paduka 2026-11-16: the seller zone's apex and www go to the platform's main domain; DCV paths still pass through", async () => {

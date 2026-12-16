@@ -8,6 +8,7 @@ import { paymentBrandLabel } from "./payment-brand.ts";
 import { physicalShippingReady, readReadiness } from "../platform/readiness.ts";
 import { buildOrderNotification, recordNotification } from "./notifications.ts";
 import { isValidWa62, normalizePhone } from "./validation.ts";
+import { newEventSuffix } from "./conversion-event-id.ts";
 
 export type PersistOrderInput = {
   submitToken: string;
@@ -31,6 +32,8 @@ export type PersistOrderInput = {
   adClickIds?: string;
   metaRequestContext?: string;
   sourcePagePath?: string;
+  /** Headless: the storefront's own browser event already quotes the order number. */
+  plainEventId?: boolean;
 };
 
 export type PersistedOrder = {
@@ -659,6 +662,7 @@ export async function persistOrder(
     : (await allocateOrderNumber(database, "INV"));
   const publicStatusToken =
     abandonedOrder?.public_status_token || crypto.randomUUID();
+  const eventSuffix = input.plainEventId ? null : newEventSuffix();
 
   try {
     const orderStatement = abandonedOrder
@@ -692,6 +696,7 @@ export async function persistOrder(
                  ad_click_ids = COALESCE(?, ad_click_ids),
                  meta_request_context = COALESCE(?, meta_request_context),
                  source_page_path = COALESCE(?, source_page_path),
+                 event_suffix = ?,
                  seller_bank_account_id = ?,
                  seller_bank_code = ?,
                  seller_bank_name = ?,
@@ -733,6 +738,7 @@ export async function persistOrder(
             input.adClickIds || null,
             input.metaRequestContext || null,
             input.sourcePagePath || null,
+            eventSuffix,
             sellerBankAccount?.id || null,
             sellerBankAccount?.bank_code || null,
             sellerBankAccount
@@ -755,13 +761,13 @@ export async function persistOrder(
               total_amount, shipping_cost, cod_service_fee, cod_service_fee_vat,
               cod_fee_bearer, payment_method, payment_status, shipping_status,
               destination_area_id, courier_code, courier_service, ad_click_ids,
-              meta_request_context, source_page_path,
+              meta_request_context, source_page_path, event_suffix,
               seller_bank_account_id, seller_bank_code, seller_bank_name,
               seller_account_holder, seller_account_number, created_at,
               checkout_fingerprint, checkout_dedupe_expires_at, fulfillment_type, shipping_channel
             ) VALUES (
               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending',
-              ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+              ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )`,
           )
           .bind(
@@ -791,6 +797,7 @@ export async function persistOrder(
             input.adClickIds || null,
             input.metaRequestContext || null,
             input.sourcePagePath || null,
+            eventSuffix,
             sellerBankAccount?.id || null,
             sellerBankAccount?.bank_code || null,
             sellerBankAccount

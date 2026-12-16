@@ -18,6 +18,7 @@
 import { catalogProductIdOrNull } from "./catalog-feed.ts";
 import { matchableCustomerEmail } from "./autolaris-payment.ts";
 import { parseClickIds } from "./click-ids.ts";
+import { conversionEventId } from "./conversion-event-id.ts";
 import { parseMetaOrderContext } from "./meta-order-context.ts";
 import { isVoidOrder } from "./order-lifecycle.ts";
 import { getStoreAdsConfig, normalizeTikTokCodTrigger, type TikTokCodTrigger } from "./store-ads.ts";
@@ -47,8 +48,8 @@ export const TIKTOK_DRAIN_LEASE_MS = 5 * 60_000;
 export const TIKTOK_CRON_DRAIN_BATCHES = 3;
 const UNREADABLE_PAYLOAD = "payload tidak dapat dibaca";
 
-/** Records the event as pending; false when (event_name, event_id) is already known. */
-export async function enqueueTikTokEvent(database: D1Database, event: TikTokEventData, now = new Date()): Promise<boolean> {
+/** Records the event as pending; false when (event_name, key) is already known. An order's key is its number, not its wire `event_id`. */
+export async function enqueueTikTokEvent(database: D1Database, event: TikTokEventData, now = new Date(), key = event.event_id): Promise<boolean> {
   const stamp = now.toISOString();
   const result = await database
     .prepare(
@@ -56,7 +57,7 @@ export async function enqueueTikTokEvent(database: D1Database, event: TikTokEven
          (event_id, event_name, payload, status, next_retry_at, created_at, updated_at)
        VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
     )
-    .bind(event.event_id, event.event, JSON.stringify(event), stamp, stamp, stamp)
+    .bind(key, event.event, JSON.stringify(event), stamp, stamp, stamp)
     .run();
   return Boolean(result.meta?.changes);
 }
@@ -301,6 +302,7 @@ export function tiktokOrderQualifies(order: TikTokOrderState, trigger: TikTokCod
 
 type OrderRow = TikTokOrderState & {
   order_number: string;
+  event_suffix?: string | null;
   customer_phone: string;
   customer_email: string | null;
   ad_click_ids: string | null;
@@ -328,7 +330,7 @@ export async function enqueueTikTokCompletePayment(
   if (!ads.tiktokPixelId || !ads.tiktokAccessToken) return { status: "skipped", reason: "tiktok-not-configured" };
   const order = await database
     .prepare(
-      `SELECT o.order_number, o.payment_method, o.payment_status, o.shipping_status, o.stock_restored_at,
+      `SELECT o.order_number, o.event_suffix, o.payment_method, o.payment_status, o.shipping_status, o.stock_restored_at,
               o.customer_phone, o.customer_email, o.ad_click_ids, o.meta_request_context,
               (SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS product_value
          FROM orders o WHERE o.id = ? LIMIT 1`,
@@ -369,7 +371,7 @@ export async function enqueueTikTokCompletePayment(
   const event: TikTokEventData = {
     event: "CompletePayment",
     event_time: (!deliveredCod && options.eventTime) || Math.floor(now.getTime() / 1000),
-    event_id: order.order_number,
+    event_id: conversionEventId(order.order_number, order.event_suffix),
     user: await buildTikTokUserData({
       phone: order.customer_phone,
       email: matchableCustomerEmail(order.customer_email, siteUrl),
@@ -382,7 +384,7 @@ export async function enqueueTikTokCompletePayment(
     properties: tikTokProperties({ value: Number(order.product_value ?? 0), orderNumber: order.order_number, contents }),
     page: { url: new URL("/thanks", siteUrl).toString() },
   };
-  const queued = await enqueueTikTokEvent(database, event, now);
+  const queued = await enqueueTikTokEvent(database, event, now, order.order_number);
   if (!queued) return { status: "deduplicated" };
   const destination = { pixelId: ads.tiktokPixelId, accessToken: ads.tiktokAccessToken };
   const delivered = await deliverTikTokEvent(database, "CompletePayment", order.order_number, destination, now, options.fetchImpl);
