@@ -22,6 +22,8 @@ const PUBLISHED: Record<string, string> = {
   "platform-privacy@0.2": "498d4057659ab9e65d2f2da8f6814a49f6b129e6769c83fc9cd3abcca309adf6",
   // v0.3 (2026-12-17): the Meta login data, how to delete it, and what reaches Meta unhashed (T-85).
   "platform-privacy@0.3": "e650ca9c86067661ccb4a5b00e1adf7f19860d1410704b247d0f2cf4015e3c15",
+  // v0.4 (2026-12-17): the operator's legal name, address and privacy email.
+  "platform-privacy@0.4": "0e4a75973555a22b412bb8667d83ebb236ab4108808db884045d53efb40ae578",
   "store-privacy@0.1": "db557f2aa4be2e0a22345460c04961c25ca8c2d84f1a07841711b259763e827e",
   "store-privacy@0.2": "7b56891efde31eb618d09ec5ae726820daca3df4704d0ac95423479b853697ea",
 };
