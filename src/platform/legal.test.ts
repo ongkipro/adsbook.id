@@ -17,6 +17,8 @@ const PUBLISHED: Record<string, string> = {
   "seller-terms@0.3": "60aaf8d5344f57ad083dbb0c42a1017816148035d5bbbe471a46a6202d82c0f9",
   // v0.4 (2026-11-30): plan prices exclude PPN, added on the invoice; the platform bears the subscription payment fee (ADR-043).
   "seller-terms@0.4": "c2c116e491f400e1351846c23a1cc0daff980b2db19e6664b29be684011dc35f",
+  // v0.5 (2026-12-17): the operator's legal name, address, contacts and the court for disputes.
+  "seller-terms@0.5": "3be54a195842e9183bfecd4286c071dd76cae7ebd7051b9c126d1b21ca9ff9d1",
   "platform-privacy@0.1": "f4849347f4b174a7374af09732997cde447d3bf91bb674ba6565b5cd36979e4b",
   // v0.2 (2026-12-01): names AutoLaris for platform subscription invoices (ADR-041/ADR-043), TikTok, owner personal profile, and audited read-only inspection (PR #127–#128).
   "platform-privacy@0.2": "498d4057659ab9e65d2f2da8f6814a49f6b129e6769c83fc9cd3abcca309adf6",

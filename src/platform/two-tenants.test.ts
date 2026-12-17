@@ -2689,13 +2689,14 @@ test("T-39/PR-24: signup without the terms is refused; an accepted signup stores
   assert.equal(created.status, 201);
   const event = platformDb.sqlite.prepare("SELECT detail_json FROM tenant_events WHERE kind = 'signup' AND tenant_id = ?").get((created as { tenantId: string }).tenantId) as { detail_json: string };
   // Seller terms v0.4 (2026-11-30, ADR-043): prices exclude PPN and the platform bears the
-  // subscription payment fee. Platform privacy v0.2 (2026-12-01) names AutoLaris subscription
+  // subscription payment fee; v0.5 (2026-12-17) fills the operator and contact details. Platform privacy v0.2 (2026-12-01) names AutoLaris subscription
   // billing, TikTok, owner personal profile and audited read-only inspection; v0.3 (2026-12-17) adds the Meta login data
   // and how to delete it; v0.4 (2026-12-17) fills the operator's name, address and email. Older versions stay served.
-  assert.deepEqual(JSON.parse(event.detail_json), { terms_version: "0.4", privacy_version: "0.4" });
-  assert.equal(TERMS_VERSION, "0.4");
+  assert.deepEqual(JSON.parse(event.detail_json), { terms_version: "0.5", privacy_version: "0.4" });
+  assert.equal(TERMS_VERSION, "0.5");
   assert.ok(
-    legalText("seller-terms", "0.4") &&
+    legalText("seller-terms", "0.5") &&
+      legalText("seller-terms", "0.4") &&
       legalText("seller-terms", "0.3") &&
       legalText("seller-terms", "0.2") &&
       legalText("seller-terms", "0.1") &&
