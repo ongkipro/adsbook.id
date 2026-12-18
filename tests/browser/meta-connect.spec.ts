@@ -31,6 +31,11 @@ for (const width of [390, 1280]) {
     await page.goto(`${origin(store.slug)}/admin/ads/meta`);
     await expect(page.locator("#metaForm")).not.toHaveAttribute("inert", /.*/);
     await shot("admin-offer");
+    await page.getByRole("button", { name: "Panduan setup" }).click();
+    await expect(page.getByRole("region", { name: "Hubungkan lewat login Meta" }).getByRole("listitem")).toHaveCount(6);
+    expect(await noSideways(page)).toBe(true);
+    await shot("guide");
+    await page.getByRole("button", { name: "Konfigurasi" }).click();
 
     const visited: string[] = [];
     page.on("request", (request) => { if (request.isNavigationRequest()) visited.push(request.url()); });
