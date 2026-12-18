@@ -146,4 +146,48 @@
   },
   // No per-store `vars` (T-21): store identity — name, URL, logo, locale,
   // template — is a row in each tenant's own store, never a Worker-wide value.
+
+  // Dev environment (ADR-047): `npm run deploy:dev` builds with CLOUDFLARE_ENV=dev
+  // and deploys the Worker `adsbook-platform-dev` on dev.adsbook.id only, behind
+  // Cloudflare Access. Its own D1, KV, R2 and Durable Objects: it never reads or
+  // writes production data. Bindings and vars are not inherited, so every one
+  // the dev Worker needs is listed here; anything missing keeps its feature off
+  // (no Meta login, no custom domains, no platform Pixel). No seller zone route:
+  // stores cannot be opened in dev yet.
+  "env": {
+    "dev": {
+      "name": "adsbook-platform-dev",
+      // workers.dev and preview URLs would bypass Access.
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "dev.adsbook.id", "custom_domain": true }],
+      // `triggers` is inherited: without this the hourly jobs would run here too.
+      "triggers": { "crons": [] },
+      "vars": {
+        "PLATFORM_HOSTS": "dev.adsbook.id",
+        "PLATFORM_SITE_URL": "https://dev.adsbook.id",
+        "PLATFORM_ADMIN_URL": "https://dev.adsbook.id",
+        // Cloudflare's documented Turnstile test site key (always passes); the
+        // matching test secret is the dev Worker's TURNSTILE_SECRET_KEY.
+        "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+      },
+      "kv_namespaces": [{ "binding": "SESSION", "id": "d311af9495a74348a6e5e4e71de1d0ea" }],
+      "d1_databases": [
+        {
+          "binding": "PLATFORM_DB",
+          "database_name": "adsbook-platform-dev",
+          "database_id": "f7da57b2-453d-433a-b33c-b79cef490551",
+          "migrations_dir": "src/platform/migrations"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [{ "name": "TENANT_STORE", "class_name": "TenantStore" }]
+      },
+      "r2_buckets": [{ "binding": "ASSET_BUCKET", "bucket_name": "adsbook-platform-dev-media" }],
+      "ai": { "binding": "AI" },
+      "send_email": [
+        { "name": "EMAIL", "allowed_sender_addresses": ["noreply@adsbook.id"] }
+      ]
+    }
+  }
 }

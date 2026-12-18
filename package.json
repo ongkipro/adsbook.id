@@ -32,6 +32,7 @@
     "cf:deploy": "wrangler deploy",
     "predeploy": "npm run preflight:deploy && npm run build",
     "deploy": "wrangler deploy",
+    "deploy:dev": "npm run preflight:deploy && CLOUDFLARE_ENV=dev npm run build && wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply OMS_DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply OMS_DB --remote",
     "platform-visuals": "node scripts/generate-platform-visuals.mjs",
