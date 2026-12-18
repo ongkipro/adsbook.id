@@ -21,6 +21,16 @@ const outline = buttonVariants({ variant: 'outline' });
 const offerLogin = metaConnectOffered((getRuntimeEnv(Astro.locals) ?? {}) as Record<string, unknown>, Astro.locals.tenantContext);
 const database = tenantDatabase(Astro.locals);
 const connection = await readMetaConnection(database);
+// PR-52: the login guide shows wherever the login card does; a store without it sees only the manual steps.
+const showLoginGuide = offerLogin || connection?.source === 'login';
+const loginGuide = [
+  ['Siapkan akun Meta', 'Pakai akun Facebook yang punya kontrol penuh atas bisnis pemilik Pixel di Meta. Kalau bisnis itu belum punya Pixel, buat dulu di Meta Events Manager.'],
+  ['Hubungkan', 'Di tab Konfigurasi, klik Hubungkan dengan Meta. Pastikan nama tokonya benar, lalu klik Lanjut ke Meta. Masuk, pilih bisnis dan Pixel, lalu setujui izinnya.'],
+  ['Pilih Pixel untuk toko ini', 'Setelah kembali dari Meta, klik Pakai di samping Pixel yang benar. Pixel lama baru diganti setelah langkah ini. Pixel ID dan token terisi otomatis.'],
+  ['Uji koneksi', 'Salin kode dari tab Test Events di Events Manager ke Meta Test Event Code, lalu klik Kirim test event. Event itu harus muncul di Events Manager.'],
+  ['Ganti Pixel atau perbaiki token', 'Klik Hubungkan ulang, lalu ulangi langkah di atas. Kalau Meta sempat menolak token, klik Kirim ulang event gagal setelah terhubung lagi.'],
+  ['Putuskan', 'Klik Putuskan untuk menghapus Pixel ID dan token dari toko ini. Event berhenti terkirim ke Meta. Data yang sudah diterima Meta tidak ikut terhapus. Toko lain yang memakai bisnis Meta yang sama tetap terhubung.'],
+];
 const failedEvents = database && connection?.authFailedAt ? await countRecoverableEvents(database).catch(() => 0) : 0;
 ---
 
@@ -211,6 +221,23 @@ const failedEvents = database && connection?.authFailedAt ? await countRecoverab
 
     <!-- TAB 2: TUTORIAL STEP-BY-STEP -->
     <div id="tabTutorial" class="tab-content hidden space-y-6">
+      {showLoginGuide && (
+        <section aria-labelledby="metaLoginGuide" class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h3 id="metaLoginGuide" class="text-base font-semibold text-slate-900">Hubungkan lewat login Meta</h3>
+          <p class="mt-1 text-sm text-slate-600">Cara ini tidak perlu menyalin token. Kalau sudah terhubung lewat login, lewati langkah 1 dan 2 di panduan manual di bawah.</p>
+          <ol class="mt-6 space-y-5">
+            {loginGuide.map(([title, text], index) => (
+              <li class:list={['flex gap-4', index > 0 && 'border-t border-slate-100 pt-5']}>
+                <span aria-hidden="true" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold text-sky-800">{index + 1}</span>
+                <div class="min-w-0 space-y-1">
+                  <h4 class="text-sm font-semibold text-slate-900">{title}</h4>
+                  <p class="text-sm leading-relaxed text-slate-600">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 class="text-base font-semibold text-slate-900">Panduan Setup Meta Pixel & Conversions API (CAPI)</h3>
         <p class="mt-1 text-xs text-slate-500">Ikuti 5 langkah mudah di bawah ini untuk menghubungkan Meta Pixel browser & server-side Conversions API ke {storeName}.</p>
