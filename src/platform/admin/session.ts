@@ -13,6 +13,7 @@
 import { verifyPasswordHash } from "../../lib/auth.ts";
 import { checkRateLimit } from "../../lib/rate-limit.ts";
 import { ensureControlPlane } from "../control-plane.ts";
+import { accessPlatformUser } from "./access.ts";
 import { verifyTotp } from "./totp.ts";
 
 export const PLATFORM_COOKIE_NAME = "__Host-adsbook_platform";
@@ -100,8 +101,15 @@ export async function platformLogin(
   return { ok: true, cookie: `${id}.${await hmac(secret, id)}`, user: { id: row.id, email: row.email, role: row.role } };
 }
 
-/** The signed-in platform user for this request, or null. */
+/**
+ * The signed-in platform user for this request, or null: the session cookie
+ * first, then (dev only, ADR-047) a verified Cloudflare Access identity.
+ */
 export async function resolvePlatformUser(env: Record<string, unknown>, request: Request, now = new Date()): Promise<PlatformUser | null> {
+  return (await sessionPlatformUser(env, request, now)) ?? (await accessPlatformUser(env, request, now.getTime()));
+}
+
+async function sessionPlatformUser(env: Record<string, unknown>, request: Request, now: Date): Promise<PlatformUser | null> {
   const platformDb = env.PLATFORM_DB as D1Database | undefined;
   const secret = platformSecret(env);
   const cookie = readPlatformCookie(request);
