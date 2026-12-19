@@ -34,7 +34,7 @@ export const opsOpenApiDocument = {
   },
   servers: [{ url: "/api/ops/v1", description: "This store" }],
   security: [{ bearerAuth: [] }, { appKeyAuth: [] }],
-  tags: [{ name: "Orders" }, { name: "Contract" }],
+  tags: [{ name: "Orders" }, { name: "Contract" }, { name: "MCP" }],
   paths: {
     "/orders": {
       get: {
@@ -121,6 +121,25 @@ export const opsOpenApiDocument = {
             description: "OpenAPI 3.1 document",
             content: { "application/vnd.oai.openapi+json;version=3.1": { schema: { type: "object" } } },
           },
+          ...authenticatedErrors,
+        },
+      },
+    },
+    "/mcp": {
+      post: {
+        operationId: "mcp",
+        tags: ["MCP"],
+        summary: "Model Context Protocol endpoint (Streamable HTTP, stateless, read-only tools)",
+        description:
+          "One JSON-RPC 2.0 message per POST, one JSON reply. Methods: initialize, ping, tools/list, tools/call. Tools: list_orders (= listOrders) and get_order (= getOrder), each metered and audited as that operation. GET and DELETE answer 405.",
+        "x-required-scope": "ops:orders:read",
+        "x-api-operation": "mcp",
+        requestBody: { required: true, content: json({ type: "object", required: ["jsonrpc", "method"] }) },
+        responses: {
+          "200": { description: "JSON-RPC response", content: json({ type: "object" }) },
+          "202": { description: "Notification accepted" },
+          "400": { description: "Parse error, invalid message or unsupported MCP-Protocol-Version" },
+          "404": { description: "JSON-RPC method not found" },
           ...authenticatedErrors,
         },
       },

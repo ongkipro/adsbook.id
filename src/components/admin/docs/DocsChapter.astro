@@ -41,6 +41,7 @@ const OPS_DESCRIPTIONS: Record<OpsOperation, string> = {
   ordersList: 'Daftar order dan lead: browse terbaru, atau sinkronisasi sejak waktu tertentu.',
   orderDetail: 'Detail satu order berdasarkan nomornya, termasuk item dan instruksi bayar terakhir.',
   openApiRead: 'Kontrak OpenAPI 3.1 Operations API.',
+  mcp: 'Pintu MCP untuk asisten AI: tool list_orders dan get_order, hanya baca.',
 };
 const SCOPE_DESCRIPTIONS: Record<ApiKeyScope, string> = {
   'storefront:read': 'Membaca konfigurasi toko dan kontrak OpenAPI headless.',
@@ -243,6 +244,14 @@ const method = (value: string) => value === 'GET' ? 'bg-blue-50 text-blue-700 ri
       <li>Detail order menambahkan item (dengan berat saat order dibuat) dan instruksi pembayaran terakhir.</li>
     </ul>
     <DocsCode code={`curl -H "Authorization: Bearer $ADSBOOK_KEY" ${origin}/api/ops/v1/orders/INV-10023`} />
+    <h3>Asisten AI (MCP)</h3>
+    <p>Asisten AI yang mendukung Model Context Protocol (MCP) dapat membaca order dan lead toko ini lewat <code>{origin}/api/ops/v1/mcp</code>, dengan key dan aturan yang sama: scope, batas per menit, kuota harian, dan audit per panggilan.</p>
+    <ul>
+      <li>Tool <code>list_orders</code> sama dengan <code>GET /orders</code>, dan <code>get_order</code> sama dengan <code>GET /orders/{'{number}'}</code>.</li>
+      <li>Hanya membaca. Tidak ada tool yang mengubah order, merilis ke kurir, atau mengubah pengaturan.</li>
+      <li>Data pembeli hanya muncul bila key membawa <code>ops:orders:read_pii</code>, dan data itu ikut terkirim ke penyedia AI yang Anda pakai. Buat key khusus untuk asisten AI, tanpa <code>ops:orders:read_pii</code> bila tidak perlu.</li>
+    </ul>
+    <DocsCode code={`claude mcp add --transport http adsbook ${origin}/api/ops/v1/mcp \\\n  --header "Authorization: Bearer $ADSBOOK_KEY"`} />
   </>
 )}
 

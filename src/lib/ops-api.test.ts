@@ -28,6 +28,7 @@ const resolver = registerHooks({
 const { GET: listRoute } = await import("../pages/api/ops/v1/orders/index.ts");
 const { GET: detailRoute } = await import("../pages/api/ops/v1/orders/[number].ts");
 const { GET: openApiRoute } = await import("../pages/api/ops/v1/openapi.json.ts");
+const mcpRoute = await import("../pages/api/ops/v1/mcp.ts");
 const developerRoute = await import("../pages/api/admin/settings/developer.ts");
 const { GET: adminOrderRoute } = await import("../pages/api/admin/orders/[id].ts");
 resolver.deregister();
@@ -527,4 +528,87 @@ test("REQ-260: the CLI logs in, lists and shows orders equal to the API, and nev
 
   assert.equal((await run(["logout"])).code, 0);
   assert.throws(() => statPath(credentialsPath(home)));
+});
+
+async function mcp(locals: App.Locals, message: unknown, secret?: string, headers: Record<string, string> = {}) {
+  const request = new Request("https://toko.test/api/ops/v1/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(secret ? { authorization: `Bearer ${secret}` } : {}), ...headers },
+    body: typeof message === "string" ? message : JSON.stringify(message),
+  });
+  const response = await mcpRoute.POST({ request, locals } as never);
+  const text = await response.text();
+  return { response, body: text ? (JSON.parse(text) as Record<string, any>) : null };
+}
+
+test("A0 MCP: initialize, tools/list and tools/call need an ops key; tools are the REST operations, audited as them", async () => {
+  const { locals, addOrder, addKey, audit } = store();
+  await addKey("ops-only", "ops:orders:read");
+  await addKey("storefront-all", "storefront:read,catalog:read,orders:read");
+  addOrder();
+  addOrder({ order_number: "INV-LEAD", shipping_status: "abandoned" });
+
+  const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } };
+  assert.equal((await mcp(locals, init)).response.status, 401, "no key");
+  assert.equal((await mcp(locals, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_orders", arguments: {} } })).response.status, 401);
+  assert.equal((await mcp(locals, init, "storefront-all")).response.status, 403, "a storefront key never opens the ops door");
+
+  const started = await mcp(locals, init, "ops-only");
+  assert.equal(started.response.status, 200);
+  assert.equal(started.body!.result.protocolVersion, "2025-06-18");
+  assert.equal(started.response.headers.get("mcp-session-id"), null, "stateless: no session");
+  const future = await mcp(locals, { ...init, params: { ...init.params, protocolVersion: "2099-01-01" } }, "ops-only");
+  assert.equal(future.body!.result.protocolVersion, "2025-11-25", "an unknown version gets our latest");
+
+  assert.equal((await mcp(locals, { jsonrpc: "2.0", method: "notifications/initialized" }, "ops-only")).response.status, 202);
+
+  const listed = await mcp(locals, { jsonrpc: "2.0", id: 3, method: "tools/list" }, "ops-only");
+  assert.deepEqual(listed.body!.result.tools.map((tool: { name: string }) => tool.name), ["list_orders", "get_order"]);
+  for (const tool of listed.body!.result.tools) assert.equal(tool.annotations.readOnlyHint, true);
+  assert.ok("utm_campaign" in listed.body!.result.tools[0].inputSchema.properties, "schema comes from the OpenAPI parameters");
+
+  const orders = await mcp(locals, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "list_orders", arguments: { kind: "all" } } }, "ops-only");
+  assert.equal(orders.body!.result.isError, false);
+  const listedNumbers = orders.body!.result.structuredContent.orders.map((order: { number: string }) => order.number).sort();
+  assert.deepEqual(listedNumbers, ["INV-10001", "INV-LEAD"]);
+  assert.ok(!JSON.stringify(orders.body!.result).includes("081234567890"), "no PII without read_pii");
+
+  const rest = await call(listRoute, locals, "/api/ops/v1/orders", "ops-only", {});
+  const one = await mcp(locals, { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "get_order", arguments: { number: "inv-10001" } } }, "ops-only");
+  assert.equal(one.body!.result.structuredContent.order.number, "INV-10001");
+  assert.deepEqual(one.body!.result.structuredContent.order.amounts, rest.body.data[0].amounts);
+
+  const missing = await mcp(locals, { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "get_order", arguments: { number: "NOPE" } } }, "ops-only");
+  assert.equal(missing.body!.result.isError, true);
+  const bad = await mcp(locals, { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "list_orders", arguments: { limit: 9999 } } }, "ops-only");
+  assert.equal(bad.body!.result.isError, true, "the REST validation answers through the tool");
+  const unknownArg = await mcp(locals, { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "list_orders", arguments: { drop: "table" } } }, "ops-only");
+  assert.equal(unknownArg.body!.error.code, -32602);
+  const unknownTool = await mcp(locals, { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "release_order", arguments: {} } }, "ops-only");
+  assert.equal(unknownTool.body!.error.code, -32602, "no write tool exists");
+
+  const operations = audit().map((row) => `${row.operation}:${row.outcome}:${row.status_code}`);
+  assert.ok(operations.includes("ops.mcp:scope_denied:403"));
+  assert.ok(operations.includes("ops.mcp:allowed:200"));
+  assert.ok(operations.includes("ops.ordersList:allowed:200"), "a tool call is audited as its operation");
+  assert.ok(operations.includes("ops.orderDetail:allowed:404"));
+  assert.ok(operations.includes("ops.ordersList:allowed:400"));
+});
+
+test("A0 MCP transport: other origins, unknown versions, bad JSON, unknown methods, GET and DELETE are refused", async () => {
+  const { locals, addKey } = store();
+  await addKey("ops-only", "ops:orders:read");
+  const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+  assert.equal((await mcp(locals, ping, "ops-only")).response.status, 200);
+  assert.equal((await mcp(locals, ping, "ops-only", { origin: "https://evil.test" })).response.status, 403);
+  assert.equal((await mcp(locals, ping, "ops-only", { origin: "https://toko.test" })).response.status, 200);
+  assert.equal((await mcp(locals, ping, "ops-only", { "mcp-protocol-version": "1999-01-01" })).response.status, 400);
+  assert.equal((await mcp(locals, ping, "ops-only", { "mcp-protocol-version": "2025-11-25" })).response.status, 200);
+  assert.equal((await mcp(locals, "{not json", "ops-only")).body!.error.code, -32700);
+  assert.equal((await mcp(locals, [ping], "ops-only")).response.status, 400, "no batches");
+  const discover = await mcp(locals, { jsonrpc: "2.0", id: 2, method: "server/discover" }, "ops-only");
+  assert.equal(discover.response.status, 404);
+  assert.equal(discover.body!.error.code, -32601, "a 2026-07-28 client falls back to initialize");
+  assert.equal((await mcpRoute.GET({} as never)).status, 405);
+  assert.equal((await mcpRoute.DELETE({} as never)).status, 405);
 });

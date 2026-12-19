@@ -23,6 +23,9 @@ export const OPS_OPERATIONS = {
   // lazy: the contract reads with the base read scope; a key holding only
   // `ops:catalog:read` (A-441) cannot fetch it until this accepts any ops scope.
   openApiRead: { scope: "ops:orders:read", method: "GET", path: "/api/ops/v1/openapi.json" },
+  // The MCP door (`ops-mcp.ts`): initialize and tools/list are metered here;
+  // each tools/call is metered and audited as the operation the tool runs.
+  mcp: { scope: "ops:orders:read", method: "POST", path: "/api/ops/v1/mcp" },
 } as const satisfies Record<string, { scope: OpsApiScope; method: "GET" | "POST"; path: string }>;
 
 export type OpsOperation = keyof typeof OPS_OPERATIONS;
