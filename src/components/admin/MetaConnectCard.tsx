@@ -1,4 +1,5 @@
 import * as React from "react";
+import { CircleCheck, Plug, TriangleAlert } from "lucide-react";
 
 import type { MetaConnection } from "../../platform/meta-connect.ts";
 import { Button } from "../ui/button";
@@ -60,12 +61,27 @@ export default function MetaConnectCard({ offered, initial, failedEvents }: { of
     await run(async () => { await call("DELETE"); location.reload(); });
   };
 
+  // The store's connection to Meta is the first thing to see on this page: tint, icon and pill follow its state.
+  const tone = broken
+    ? { card: "border-rose-200 bg-rose-50", icon: "bg-rose-100 text-rose-700", pill: "bg-rose-100 text-rose-800", label: "Token ditolak", Icon: TriangleAlert }
+    : connected
+      ? { card: "border-emerald-200 bg-emerald-50/60", icon: "bg-emerald-100 text-emerald-700", pill: "bg-emerald-100 text-emerald-800", label: "Terhubung", Icon: CircleCheck }
+      : { card: "border-sky-200 bg-sky-50/60", icon: "bg-sky-100 text-sky-700", pill: "bg-white text-slate-700 ring-1 ring-slate-200", label: "Belum terhubung", Icon: Plug };
+
   return (
-    <section aria-labelledby="metaConnectTitle" className="rounded-xl border border-slate-200 bg-white p-5 text-slate-950 shadow-sm md:p-6">
+    <section aria-labelledby="metaConnectTitle" className={`rounded-xl border p-5 text-slate-950 shadow-sm md:p-6 ${tone.card}`}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 id="metaConnectTitle" className="text-sm font-semibold text-slate-900">Hubungkan dengan Meta</h2>
-          <p className={`mt-1 break-words text-sm ${broken ? "text-rose-700" : "text-slate-600"}`}>{describe(initial, failedEvents)}</p>
+        <div className="flex min-w-0 items-start gap-4">
+          <span className={`grid size-11 shrink-0 place-items-center rounded-full ${tone.icon}`} aria-hidden="true">
+            <tone.Icon className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="metaConnectTitle" className="text-base font-semibold text-slate-900">Akun Meta</h2>
+              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone.pill}`}>{tone.label}</span>
+            </div>
+            <p className={`mt-1 break-words text-sm ${broken ? "text-rose-800" : "text-slate-700"}`}>{describe(initial, failedEvents)}</p>
+          </div>
         </div>
         <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
           {offered && <Button type="button" variant={connected && !broken ? "outline" : "default"} disabled={busy} onClick={connect}>{connected ? "Hubungkan ulang" : "Hubungkan dengan Meta"}</Button>}
