@@ -160,11 +160,18 @@
       // workers.dev and preview URLs would bypass Access.
       "workers_dev": false,
       "preview_urls": false,
-      "routes": [{ "pattern": "dev.adsbook.id", "custom_domain": true }],
+      // Dev stores live at <slug>.dev.adsbook.id. Universal SSL does not cover a
+      // second level, but a Workers Custom Domain gets its own certificate, so
+      // each dev store is one entry here (a signup with another slug has no route).
+      "routes": [
+        { "pattern": "dev.adsbook.id", "custom_domain": true },
+        { "pattern": "tokouji.dev.adsbook.id", "custom_domain": true }
+      ],
       // `triggers` is inherited: without this the hourly jobs would run here too.
       "triggers": { "crons": [] },
       "vars": {
         "PLATFORM_HOSTS": "dev.adsbook.id",
+        "TENANT_HOST_SUFFIX": "dev.adsbook.id",
         "PLATFORM_SITE_URL": "https://dev.adsbook.id",
         "PLATFORM_ADMIN_URL": "https://dev.adsbook.id",
         // Cloudflare's documented Turnstile test site key (always passes); the
