@@ -57,7 +57,7 @@ interface SharedEnvVars {
   TURNSTILE_VERIFY_URL?: string;
   /** Platform admin sessions (IAM-3), 32+ characters. */
   PLATFORM_AUTH_SECRET?: string;
-  /** Local development only: seller hosts under `localhost` instead of `adsbook.my.id`. */
+  /** Seller hosts under another suffix than `adsbook.my.id`: `localhost` (dev:local) or `dev.adsbook.id` (env.dev). */
   TENANT_HOST_SUFFIX?: string;
 }
 
