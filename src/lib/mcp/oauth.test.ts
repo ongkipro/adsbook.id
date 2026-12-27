@@ -83,6 +83,64 @@ test("authorize: PKCE S256 required, redirect URI must match, consent needs a se
   assert.equal(view.options[0]!.locked, true, "mcp:read is always granted");
 });
 
+test("authorize: a loopback redirect may come back on another port (RFC 8252 §7.3)", async () => {
+  const db = mcpTenant("toko-a");
+  for (const host of ["127.0.0.1", "[::1]", "localhost"]) {
+    const { client_id } = (await (await registerClient(db, { client_name: "c", redirect_uris: [`http://${host}:5001/callback`] }, NOW)).json()) as { client_id: string };
+    const view = await authorize(db, { response_type: "code", client_id, redirect_uri: `http://${host}:5002/callback`, code_challenge: "a".repeat(43), code_challenge_method: "S256" });
+    assert.ok(!(view instanceof Response), `${host}: the consent view, not the 400 page`);
+    assert.equal(view.redirectHost, `${host}:5002`);
+  }
+});
+
+test("authorize: only the port of a loopback redirect may differ", async () => {
+  const db = mcpTenant("toko-a");
+  const redirect_uris = ["http://127.0.0.1:5001/callback?app=1", "https://app.example:5001/callback", "https://127.0.0.1:5001/secure"];
+  const { client_id } = (await (await registerClient(db, { client_name: "c", redirect_uris }, NOW)).json()) as { client_id: string };
+  for (const redirect_uri of [
+    "http://127.0.0.1:5002/other?app=1",
+    "http://127.0.0.1:5002/callback?app=2",
+    "http://127.0.0.1:5002/callback",
+    "http://localhost:5002/callback?app=1",
+    "http://127.0.0.1.example.com:5002/callback?app=1",
+    "http://user:pass@127.0.0.1:5002/callback?app=1",
+    "http://@127.0.0.1:5002/callback?app=1",
+    "http://127.0.0.1:5002/callback?app=1#frag",
+    "http://127.0.0.1:5002/callback?app=1#",
+    "https://app.example:5002/callback",
+    "https://127.0.0.1:5002/callback?app=1",
+    "http://127.0.0.1:5002/secure",
+    "http://127.0.0.1:65536/callback?app=1",
+  ]) {
+    const refused = await authorize(db, { response_type: "code", client_id, redirect_uri, code_challenge: "a".repeat(43), code_challenge_method: "S256" });
+    assert.equal(refused.status, 400, redirect_uri);
+    assert.equal(refused.headers.get("location"), null, redirect_uri);
+    assert.doesNotMatch(await refused.text(), /http-equiv="refresh"/, redirect_uri);
+  }
+  const query = { response_type: "code", client_id, code_challenge: "a".repeat(43), code_challenge_method: "S256" };
+  assert.ok(!((await authorize(db, { ...query, redirect_uri: redirect_uris[1]! })) instanceof Response), "an exact https match still passes");
+  for (const stored of ["null", "{}", '"http://127.0.0.1:5001/callback"', "[null, 5]"]) {
+    db.sqlite.prepare("UPDATE mcp_clients SET redirect_uris = ? WHERE id = ?").run(stored, client_id);
+    assert.equal((await authorize(db, { ...query, redirect_uri: "http://127.0.0.1:5002/callback" })).status, 400, `corrupt row ${stored}`);
+  }
+});
+
+test("a code for a changed loopback port is redeemed only with that port", async () => {
+  const db = mcpTenant("toko-a");
+  const { client_id } = (await (await registerClient(db, { client_name: "c", redirect_uris: ["http://127.0.0.1:5001/callback"] }, NOW)).json()) as { client_id: string };
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const redirect_uri = "http://127.0.0.1:5002/callback";
+  const redeem = async (tokenRedirect: string) => {
+    const body = new URLSearchParams({ response_type: "code", client_id, redirect_uri, code_challenge: challenge, code_challenge_method: "S256", decision: "approve", permission: "mcp:read" });
+    const consent = await authorize(db, {}, { method: "POST", body, headers: { origin: A, "sec-fetch-site": "same-origin" } });
+    const target = new URL(/url=([^"]+)"/.exec(await consent.text())![1]!.replace(/&amp;/g, "&"));
+    assert.equal(target.origin + target.pathname, redirect_uri);
+    return exchangeToken(db, new URLSearchParams({ grant_type: "authorization_code", code: target.searchParams.get("code")!, redirect_uri: tokenRedirect, client_id, code_verifier: VERIFIER }), A, NOW);
+  };
+  assert.equal((await redeem("http://127.0.0.1:5001/callback")).status, 400, "the registered port is not the authorized one");
+  assert.equal((await redeem(redirect_uri)).status, 200);
+});
+
 test("authorize: the consent POST must come from this origin (IAM-5)", async () => {
   const db = mcpTenant("toko-a");
   const { client_id } = (await (await registerClient(db, { client_name: "c", redirect_uris: [REDIRECT] }, NOW)).json()) as { client_id: string };

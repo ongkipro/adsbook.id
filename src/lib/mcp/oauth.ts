@@ -106,6 +106,26 @@ export function isAllowedRedirectUri(value: unknown): value is string {
   return url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
 }
 
+/**
+ * RFC 8252 §7.3: a native client may come back on another port of the same loopback
+ * host; host, path and query still match. `localhost` is our addition to the RFC's IP literals.
+ */
+function matchesLoopbackRedirect(registered: string[], redirectUri: string): boolean {
+  // On the raw string: URL parsing hides an empty user info ("http://@127.0.0.1") and a bare "#".
+  if (!/^http:\/\/[\w.:[\]]+(?:[/?][^#]*)?$/i.test(redirectUri) || !isAllowedRedirectUri(redirectUri)) return false;
+  const requested = new URL(redirectUri);
+  return registered.some((entry) => {
+    if (!isAllowedRedirectUri(entry)) return false;
+    const known = new URL(entry);
+    return (
+      known.protocol === "http:" &&
+      known.hostname === requested.hostname &&
+      known.pathname === requested.pathname &&
+      known.search === requested.search
+    );
+  });
+}
+
 /** RFC 7591 dynamic client registration. */
 export async function registerClient(db: D1Database, body: unknown, nowMs: number): Promise<Response> {
   if (!body || typeof body !== "object") return oauthError("invalid_client_metadata", "JSON body required.");
@@ -184,7 +204,8 @@ export async function checkAuthorizeRequest(
   } catch {
     registered = [];
   }
-  if (!registered.includes(redirectUri)) {
+  if (!Array.isArray(registered)) registered = [];
+  if (!registered.includes(redirectUri) && !matchesLoopbackRedirect(registered, redirectUri)) {
     return { ok: false, error: "invalid_request", description: "Alamat kembali (redirect_uri) tidak cocok dengan pendaftaran aplikasi." };
   }
   const fail = (error: string, description: string): AuthorizeCheck => ({
