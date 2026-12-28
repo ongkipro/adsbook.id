@@ -6,10 +6,10 @@ import Warehouses from '../../../components/admin/Warehouses';
 export const prerender = false;
 ---
 
-<AdminLayout title="Gudang & pickup" activeMenu="settings">
+<AdminLayout title="Gudang" activeMenu="settings">
   <SettingsLayout
-    title="Gudang & pickup"
-    description="Asal kirim dan alamat pickup; ongkir dari gudang terdekat."
+    title="Gudang"
+    description="Asal kirim pesanan; ongkir dihitung dari gudang terdekat."
   >
     <Warehouses client:load />
   </SettingsLayout>

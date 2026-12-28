@@ -189,7 +189,7 @@ test("adding registers the pickup at Mengantar (stubbed) and the first warehouse
 test("REQ-238: without an origin it is refused; without a pickup address it is stored as not ready", async (context) => {
   noNetwork(context);
   const { database } = createDatabase(0);
-  await rejectsWith(addWarehouse(database, { ...SURABAYA, origin_area_id: "" }, null), 422, /origin/);
+  await rejectsWith(addWarehouse(database, { ...SURABAYA, origin_area_id: "" }, null), 422, /kecamatan gudang/);
   await rejectsWith(addWarehouse(database, { ...SURABAYA, contact_phone: "12" }, null), 422, /Telepon/);
   // No Mengantar key: the pickup id stays as given (empty), so not ready.
   await addWarehouse(database, SURABAYA, null);

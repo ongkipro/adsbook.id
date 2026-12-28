@@ -74,7 +74,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         hint: "Asal kirim & template WA",
         icon: Warehouse,
         tabs: [
-          { href: "/admin/settings/warehouse", label: "Gudang & pickup", keywords: "gudang warehouse pickup alamat kirim" },
+          { href: "/admin/settings/warehouse", label: "Gudang", keywords: "gudang warehouse pickup alamat kirim" },
           { href: "/admin/settings/crm", label: "Template CRM", keywords: "crm template pesan whatsapp follow up" },
         ],
       },

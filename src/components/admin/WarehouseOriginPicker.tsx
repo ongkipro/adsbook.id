@@ -51,11 +51,11 @@ export default function WarehouseOriginPicker() {
       province: String(item.province_name || item.province || ""),
       postal_code: String(item.postal_code || ""),
     }));
-    // Without a Mengantar key the search answers from the local district
-    // list, which carries no Mengantar area id; pinning one would save an
-    // empty origin. Say what to do instead of listing unusable rows.
+    // When the provider search is unavailable the answer comes from the local
+    // district list, which carries no Mengantar area id; pinning one would save
+    // an empty origin. Say so instead of listing unusable rows.
     if (items.length && items.every((item) => !item.id)) {
-      throw new Error("Kecamatan ditemukan, tetapi ID area Mengantar belum bisa diambil. Simpan API key Mengantar di menu Profil dulu, lalu cari lagi.");
+      throw new Error("Pencarian kecamatan sedang tidak tersedia. Coba lagi beberapa saat lagi.");
     }
     return groupLocationResults(items.filter((item) => item.id)).flatMap((group) =>
       group.items.map((item) => {
