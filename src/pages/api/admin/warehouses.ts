@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { jsonError, jsonOk } from "../../../lib/api";
 import { MengantarClient } from "../../../lib/mengantar-client";
-import { getProviderConfig } from "../../../lib/provider-config";
+import { getProviderConfig, mengantarKeySaved } from "../../../lib/provider-config";
 import {
   addWarehouse,
   deleteWarehouse,
@@ -44,8 +44,10 @@ async function pickupRegistrar(db: D1Database, locals: App.Locals): Promise<Ensu
   return (input) => client.ensurePickupAddress(input);
 }
 
+/** `mengantar_own_key`: the store saved its own Mengantar key, so pickup addresses are registered (ADR-045). */
 async function answer(db: D1Database, status = 200) {
-  return jsonOk({ data: await listWarehouses(db), max: WAREHOUSES_MAX }, status);
+  const [data, ownKey] = await Promise.all([listWarehouses(db), mengantarKeySaved(db)]);
+  return jsonOk({ data, max: WAREHOUSES_MAX, mengantar_own_key: ownKey }, status);
 }
 
 function failure(error: unknown, fallback: string) {

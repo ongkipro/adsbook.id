@@ -18,7 +18,8 @@ const WarehouseOriginPicker = lazy(() => import("./WarehouseOriginPicker"));
 
 const ENDPOINT = "/api/admin/warehouses";
 
-type ApiAnswer = { data?: Warehouse[]; max?: number; error?: string };
+type ApiAnswer = { data?: Warehouse[]; max?: number; mengantar_own_key?: boolean; error?: string };
+type Answer = { rows: Warehouse[]; max: number; ownKey: boolean };
 
 type Draft = {
   id: number | null;
@@ -48,7 +49,7 @@ const EMPTY_DRAFT: Draft = {
   served_provinces: [],
 };
 
-async function send(method: string, body?: unknown): Promise<{ rows: Warehouse[]; max: number }> {
+async function send(method: string, body?: unknown): Promise<Answer> {
   const response = await fetch(ENDPOINT, {
     method,
     headers: body === undefined ? { Accept: "application/json" } : { "Content-Type": "application/json" },
@@ -56,7 +57,7 @@ async function send(method: string, body?: unknown): Promise<{ rows: Warehouse[]
   });
   const answer = (await response.json().catch(() => ({}))) as ApiAnswer;
   if (!response.ok) throw new Error(answer.error || "Permintaan gagal. Coba lagi.");
-  return { rows: answer.data ?? [], max: answer.max ?? 10 };
+  return { rows: answer.data ?? [], max: answer.max ?? 10, ownKey: answer.mengantar_own_key === true };
 }
 
 const provinceNames = (codes: string[]) => codes.map((code) => getProvinceName(code) || code).join(", ");
@@ -70,6 +71,8 @@ const provinceNames = (codes: string[]) => codes.map((code) => getProvinceName(c
 export default function Warehouses() {
   const [rows, setRows] = useState<Warehouse[] | null>(null);
   const [max, setMax] = useState(10);
+  // Pickup addresses exist only in the store's own Mengantar account (ADR-045).
+  const [ownKey, setOwnKey] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,9 +83,10 @@ export default function Warehouses() {
 
   useEffect(() => {
     send("GET")
-      .then(({ rows: next, max: limit }) => {
+      .then(({ rows: next, max: limit, ownKey: own }) => {
         setRows(next);
         setMax(limit);
+        setOwnKey(own);
       })
       .catch((error: Error) => setLoadError(error.message));
   }, []);
@@ -107,13 +111,14 @@ export default function Warehouses() {
     if (draft) editorRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [draft?.id, draft === null]);
 
-  async function run(action: () => Promise<{ rows: Warehouse[]; max: number }>, success?: string) {
+  async function run(action: () => Promise<Answer>, success?: string) {
     setBusy(true);
     setMessage(null);
     try {
-      const { rows: next, max: limit } = await action();
+      const { rows: next, max: limit, ownKey: own } = await action();
       setRows(next);
       setMax(limit);
+      setOwnKey(own);
       if (success) setMessage({ tone: "success", text: success });
       return true;
     } catch (error) {
@@ -151,7 +156,7 @@ export default function Warehouses() {
     event.preventDefault();
     if (!draft) return;
     if (!draft.origin_area_id) {
-      setMessage({ tone: "error", text: "Pilih kecamatan origin dari pencarian Mengantar." });
+      setMessage({ tone: "error", text: "Pilih kecamatan gudang dari hasil pencarian." });
       return;
     }
     if (!event.currentTarget.reportValidity()) return;
@@ -200,7 +205,7 @@ export default function Warehouses() {
             </h2>
             <p className="mt-1 text-xs leading-5 text-slate-500">
               Ongkir dihitung dari gudang yang melayani provinsi pembeli, lalu gudang di pulau yang sama, lalu gudang
-              utama. Hanya gudang yang siap di Mengantar yang dipilih.
+              utama. Hanya gudang siap yang dipilih.
             </p>
           </div>
           <Button type="button" disabled={busy || full || draft !== null} onClick={() => openEditor()}>
@@ -219,7 +224,10 @@ export default function Warehouses() {
           <p className="p-5 text-sm text-slate-500 md:p-6">Belum ada gudang — tambahkan gudang pertama agar ongkir bisa dihitung.</p>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {rows.map((row) => (
+            {rows.map((row) => {
+              // Without its own key the store quotes from the primary's origin alone (readiness.ts `primaryWarehouse`).
+              const ready = row.ready || (!ownKey && row.is_primary && Boolean(row.origin_area_id));
+              return (
               <li key={row.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:px-6">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -230,8 +238,8 @@ export default function Warehouses() {
                         Utama
                       </Badge>
                     )}
-                    {row.ready ? (
-                      <Badge variant="secondary">Siap di Mengantar</Badge>
+                    {ready ? (
+                      <Badge variant="secondary">Siap</Badge>
                     ) : (
                       <Badge variant="destructive">Belum lengkap</Badge>
                     )}
@@ -245,10 +253,13 @@ export default function Warehouses() {
                     Melayani: {provinceNames(row.served_provinces) || "—"}
                     {row.order_count > 0 ? ` · ${row.order_count} order` : ""}
                   </p>
-                  {!row.ready && (
+                  {!ready && (
                     <p className="mt-1 text-xs text-rose-700">
-                      {row.origin_area_id ? "Pickup address Mengantar belum terdaftar." : "Origin Mengantar belum dipilih."}{" "}
-                      Gudang ini tidak dipakai untuk ongkir sampai dilengkapi.
+                      {!row.origin_area_id
+                        ? "Kecamatan gudang belum dipilih. Gudang ini tidak dipakai untuk ongkir sampai dilengkapi."
+                        : ownKey
+                          ? "Pickup address Mengantar belum terdaftar. Gudang ini tidak dipakai untuk ongkir sampai dilengkapi."
+                          : "Gudang tambahan dipakai untuk ongkir setelah toko menghubungkan akun Mengantar sendiri di Profil."}
                     </p>
                   )}
                 </div>
@@ -298,7 +309,8 @@ export default function Warehouses() {
                   )}
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
 
@@ -317,9 +329,11 @@ export default function Warehouses() {
             <h2 id="warehouse-editor-title" className="text-sm font-semibold text-slate-900">
               {draft.id ? `Ubah ${draft.name || "gudang"}` : "Gudang baru"}
             </h2>
-            <p className="mt-1 text-xs leading-5 text-slate-500">
-              Alamat pickup didaftarkan ke Mengantar saat disimpan.
-            </p>
+            {ownKey && (
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Alamat pickup didaftarkan ke Mengantar saat disimpan.
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-5 border-b border-slate-100 p-5 md:grid-cols-2 md:p-6">
@@ -361,7 +375,7 @@ export default function Warehouses() {
           </div>
 
           <div className="space-y-3 border-b border-slate-100 p-5 md:p-6">
-            <p className="text-xs font-semibold text-slate-700">Kecamatan origin (Mengantar)</p>
+            <p className="text-xs font-semibold text-slate-700">Kecamatan gudang</p>
             {draft.origin_area_id && !changingOrigin ? (
               <div className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-start">
                 <div className="min-w-0 flex-1">
@@ -385,7 +399,7 @@ export default function Warehouses() {
                   <WarehouseOriginPicker />
                 </Suspense>
                 <p id="originSearchHint" className="mt-1.5 text-xs text-slate-500">
-                  Pilih kecamatan atau kelurahan gudang dari database Mengantar.
+                  Pilih kecamatan atau kelurahan gudang dari hasil pencarian.
                 </p>
               </div>
             )}
@@ -404,19 +418,21 @@ export default function Warehouses() {
                 onChange={(event) => setDraft({ ...draft, address: event.target.value })}
               />
             </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Pickup Address ID <span className="font-medium text-slate-400">(opsional)</span>
-              </span>
-              <Input
-                maxLength={120}
-                autoComplete="off"
-                placeholder="Dibuat otomatis jika kosong"
-                className="font-mono"
-                value={draft.pickup_address_id}
-                onChange={(event) => setDraft({ ...draft, pickup_address_id: event.target.value })}
-              />
-            </label>
+            {ownKey && (
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Pickup Address ID <span className="font-medium text-slate-400">(opsional)</span>
+                </span>
+                <Input
+                  maxLength={120}
+                  autoComplete="off"
+                  placeholder="Dibuat otomatis jika kosong"
+                  className="font-mono"
+                  value={draft.pickup_address_id}
+                  onChange={(event) => setDraft({ ...draft, pickup_address_id: event.target.value })}
+                />
+              </label>
+            )}
           </div>
 
           <fieldset className="border-b border-slate-100 p-5 md:p-6">

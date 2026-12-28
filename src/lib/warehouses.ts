@@ -155,7 +155,7 @@ function validated(input: WarehouseInput) {
   // REQ-238: the origin must be a precise Mengantar sub-district, which the
   // picker only yields with its area id, city and province together.
   if (!fields.origin_area_id || !fields.city || !fields.province) {
-    throw new WarehouseError("Pilih kecamatan origin dari pencarian Mengantar.", 422);
+    throw new WarehouseError("Pilih kecamatan gudang dari hasil pencarian.", 422);
   }
   if (!PHONE_PATTERN.test(fields.contact_phone)) {
     throw new WarehouseError("Telepon PIC harus berisi 9-15 digit.", 422);
@@ -285,7 +285,7 @@ export async function setPrimaryWarehouse(database: D1Database, id: number): Pro
     .first<{ is_primary: number }>();
   if (!row) throw new WarehouseError("Gudang tidak ditemukan.", 404);
   if (Number(row.is_primary) === 1) return;
-  throw new WarehouseError("Hanya gudang aktif yang siap di Mengantar yang bisa dijadikan utama.", 409);
+  throw new WarehouseError("Hanya gudang aktif dan siap yang bisa dijadikan utama.", 409);
 }
 
 /** REQ-248: the primary cannot be made inactive. */

@@ -32,6 +32,17 @@ function subscribe() {
   if (result.status !== 0) throw new Error(`subscribe failed: ${result.stderr}`);
 }
 
+/** Pengaturan › Gudang › Tambah gudang at a phone and a desktop width, screenshots kept with the run. */
+async function openNewWarehouse(page: Page, name: string) {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${STORE}/admin/settings/warehouse`);
+    await page.getByRole("button", { name: "Tambah gudang" }).click();
+    await expect(page.getByRole("heading", { name: "Gudang baru" })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath(`${name}-${width}.png`), fullPage: true });
+  }
+}
+
 async function adminFetch(page: Page, path: string, method = "GET", body?: unknown) {
   return page.evaluate(async ([path, method, body]) => {
     const response = await fetch(path as string, { method: method as string, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -78,6 +89,44 @@ test("ADR-045: a store with no Mengantar key opens and quotes on adsbook.id's ke
   await expect(page.locator("#mengantarPlatformNote")).toContainText("Cek ongkir di toko Anda sudah berjalan");
   await expect(page.locator("#integrasi-mengantar")).not.toContainText(/tarif standar|adsbook\.id/i);
 
+  // Pengaturan › Gudang without the store's own key: the kecamatan picker answers, and the
+  // form asks for no Mengantar account (no pickup address, no key, no hint of whose key quotes).
+  await page.goto(`${STORE}/admin/settings/warehouse`);
+  const list = page.locator("section[aria-labelledby='warehouse-list-title']");
+  await expect(list).toContainText("Gudang Bawaan");
+  await expect(list).not.toContainText(/pickup|Mengantar|adsbook|API key/i);
+  // The primary quotes from its origin alone, so it reads ready (readiness.ts `primaryWarehouse`).
+  const primaryRow = list.locator("li", { hasText: "Gudang Bawaan" });
+  await expect(primaryRow).toContainText("Siap");
+  await expect(primaryRow).not.toContainText("Belum lengkap");
+  await openNewWarehouse(page, "warehouse-new-keyless");
+  const editor = page.locator("form[aria-labelledby='warehouse-editor-title']");
+  await expect(editor).toContainText("Kecamatan gudang");
+  await expect(editor).not.toContainText(/pickup|Mengantar|adsbook|API key/i);
+  await page.locator("#originSearch").fill("Menteng");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await expect(page.getByText(/API key Mengantar/i)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("warehouse-picker-keyless-1280.png"), fullPage: true });
+  // Saving needs no key either; the extra warehouse waits for the store's own account, said plainly.
+  await page.getByRole("option").first().click();
+  await editor.getByLabel("Nama gudang").fill("Gudang Kedua");
+  await editor.getByLabel("Nama PIC").fill("Operator Dua");
+  await editor.getByLabel("Nomor HP PIC").fill("081234500020");
+  await editor.getByLabel("Alamat jalan").fill("Jl. Menteng Raya No. 3");
+  await editor.getByRole("button", { name: "Simpan gudang" }).click();
+  await expect(list).toContainText("Gudang ditambahkan.");
+  await expect(list).toContainText("Gudang tambahan dipakai untuk ongkir setelah toko menghubungkan akun Mengantar sendiri di Profil.");
+  await expect(list.locator("li", { hasText: "Gudang Bawaan" })).toContainText("Siap");
+  await expect(list.locator("li", { hasText: "Gudang Kedua" })).toContainText("Belum lengkap");
+  await page.screenshot({ path: test.info().outputPath("warehouse-list-keyless-1280.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.screenshot({ path: test.info().outputPath("warehouse-list-keyless-390.png"), fullPage: true });
+  const listed = await adminFetch(page, "/api/admin/warehouses");
+  expect(listed.json.mengantar_own_key).toBe(false);
+  const second = listed.json.data.find((row: { name: string }) => row.name === "Gudang Kedua");
+  expect((await adminFetch(page, "/api/admin/warehouses", "DELETE", { id: second.id })).status).toBe(200);
+  await page.setViewportSize({ width: 1366, height: 900 });
+
   // The storefront is open, and a buyer is quoted.
   const home = await page.request.get(`${STORE}/`);
   expect(home.status(), "the storefront opens on the platform's rates").toBe(200);
@@ -96,4 +145,12 @@ test("ADR-045: a store with no Mengantar key opens and quotes on adsbook.id's ke
   await expect(page.locator("li", { hasText: "Hubungkan akun Mengantar Anda" })).toHaveCount(0);
   await expect(page.locator("li", { hasText: "Simpan API key Mengantar" }).first()).toContainText("selesai");
   await expect(page.locator("li", { hasText: "Lengkapi alamat pickup / gudang utama" }).first()).toContainText("selesai");
+
+  // With its own key the store registers pickup addresses, so the editor says so and offers the id.
+  expect((await adminFetch(page, "/api/admin/warehouses")).json.mengantar_own_key).toBe(true);
+  await openNewWarehouse(page, "warehouse-new-own-key");
+  const ownEditor = page.locator("form[aria-labelledby='warehouse-editor-title']");
+  await expect(ownEditor).toContainText("Alamat pickup didaftarkan ke Mengantar saat disimpan.");
+  await expect(ownEditor.getByText("Pickup Address ID")).toBeVisible();
+  await expect(ownEditor).not.toContainText(/adsbook/i);
 });
